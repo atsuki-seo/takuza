@@ -396,7 +396,7 @@ fn check(&mut self, e: &mut Expr, want: &Expect) -> Ty; // may wrap e in a coerc
 
 A literal here is an `IntLit`, or a `Neg` whose operand is an `IntLit`, because the source writes `-3` as unary minus ([SPEC.md section 3.6](SPEC.md#36-literals)).
 
-Some expressions take their type from the expectation. `none` checks against `Exact(Opt(T))` and gets `Opt(T)`. `[]` checks against `Exact(List(T))` or `Exact(Set(T))`. A list literal checked against `Set(T)` gets `Set(T)` directly, without `ToSet`. Inferring `none` or `[]` without an expectation is `E0201`, with the help "add a type, for example `var xs: list of Card = []`".
+Some expressions take their type from the expectation. `none` checks against `Exact(Opt(T))` and gets `Opt(T)`. `[]` checks against `Exact(List(T))` or `Exact(Set(T))`. A list literal checked against `Set(T)` gets `Set(T)` directly, without `ToSet`. Inferring `none` or `[]` without an expectation is `E0201`, with the help "add a type, for example `var xs: list of Card = []`". A position that takes `Player` or `Coll<Player>`, such as `winner E`, the players of `reveal X to P`, and `simultaneous ... for S`, checks a list literal against `Exact(List(Player))`. So `winner []` is an empty `List(Player)` ([SPEC.md section 3.6](SPEC.md#36-literals)).
 
 The member rule comes before the collection rule ([SPEC.md section 4.8](SPEC.md#48-zones-as-collections)). `market.count` is a `Member` of the zone, because `.count` is a zone member. The coercion applies only where a collection is expected.
 
@@ -606,7 +606,7 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 | Action | Each domain has a collection type: a zone, a cell, a list, a set, an enum type, a `Range`, or `subsets` ([SPEC.md section 9.1](SPEC.md#91-finite-domains)). Any other type is `E0302`. The parameter gets the element type. `when ⇐ Bool`. |
 | Function | The body checks against the return type. It is not a range entry ([section 4.9](#49-range-entry)). |
 | Trigger | Patterns as in [section 2.10](#210-event-patterns). `when ⇐ Bool`. |
-| End clause | `when ⇐ Bool`. `winner E`: `E` is `Player` or `Coll<Player>`. `rank by K`: each key `⇐ Int` over the player. |
+| End clause | `when ⇐ Bool`. `winner E`: `E` is `Player` or `Coll<Player>`, and a list literal checks as `List(Player)` ([section 4.3](#43-bidirectional-checking-and-coercions)). `rank by K`: each key `⇐ Int` over the player. `score E`: `E ⇐ Int`. |
 
 ## 5. Call graph and termination
 
@@ -1125,7 +1125,7 @@ Atoms are equal when their collection expressions are alpha-equivalent: the same
 
 If some element satisfies `Q`, that element satisfies `P`. If none does, `not any(S', Q')` is true for every element. Either way the filter is not empty when `S` is not empty. The checker stops inlining at 1,000 IR nodes and then does not apply the lemma, which keeps the result sound.
 
-**Fact 4: a flow condition.** The flow position is public: phase labels, turn order, round numbers, and the end of the game. The checker computes the label of each flow condition with the reads of [section 9.4](#94-read-labels) and warns at the condition when the label is not `Public`. The flow conditions are `repeat until C`, `turns ... until C`, `skip when P` for each player, and the condition of each `end when` clause. The flow expressions that are not conditions, `rounds N`, `repeat N`, `turns from E`, `turn E`, `actions: N`, and `simultaneous ... for S`, are checked the same way, because their values are as visible as a condition ([Q31](#132-settled-by-the-second-answers)). The outcome of an end clause, `winner E` or `rank by`, is not checked, because players see it only when the match is over.
+**Fact 4: a flow condition.** The flow position is public: phase labels, turn order, round numbers, and the end of the game. The checker computes the label of each flow condition with the reads of [section 9.4](#94-read-labels) and warns at the condition when the label is not `Public`. The flow conditions are `repeat until C`, `turns ... until C`, `skip when P` for each player, and the condition of each `end when` clause. The flow expressions that are not conditions, `rounds N`, `repeat N`, `turns from E`, `turn E`, `actions: N`, and `simultaneous ... for S`, are checked the same way, because their values are as visible as a condition ([Q31](#132-settled-by-the-second-answers)). The outcome of an end clause, `winner E`, `rank by`, or `score E`, is not checked, because players see it only when the match is over.
 
 **Fact 5: a simultaneous submission becomes void.** At the reveal every player sees each submission, and the engine logs each one that is void ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Whether a submission is void depends on its arguments, which every player sees at the reveal, and on the reads of the action's option set in the state at its resolution. For each `Simultaneous` node and each action `A` that it lists, the checker computes `Void(A)`, the join of the labels of every read in the domains, the `where` filters, and `when` of `A`, with `current` as the submitter. The reads and labels are those of [section 9.7](#97-the-option-rule-e0802), including reads inside called functions. When `Void(A)` is not `Public`, the checker warns at the node, names `A`, and points at the witness read in a note.
 

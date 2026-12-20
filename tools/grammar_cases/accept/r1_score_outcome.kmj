@@ -1,0 +1,19 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  var score: int = 0
+  var lost: bool = false
+
+  flow:
+    turns from players[0]:
+      allow: play
+
+  action play():
+    do:
+      set score += 1
+
+  end when lost: winner []
+  end when score >= 10: score score * 2
+  end when flow_done: score score

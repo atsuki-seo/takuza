@@ -328,8 +328,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Cooperative results
 
-- **Status.** Open.
-- **Choice.** An end outcome that records one shared score, and `winner []` typed as an empty list of players. Source: [gap summary S10](../research/gaps/summary.md#s10).
+- **Status.** Changed in 0.3.
+- **Choice.** The end outcome `score E` gives every player rank 1 and records the integer `E` as the shared score in the match result. Where a player or a collection of players is expected, a list literal is a `list of Player`, so `winner []` is a shared loss. [SPEC.md section 3.6](../../specs/komaji/SPEC.md#36-literals) and [section 11](../../specs/komaji/SPEC.md#11-end-conditions). Source: [gap summary S10](../research/gaps/summary.md#s10).
+- **Why.** A cooperative game ends with one result for the whole table, and the score is the result. This also removes defect D02 of the gap summary.
 - **Alternatives.** Keep `rank by` with equal keys, which drops the score, and a function that returns an empty list.
 
 ### Where end clauses are checked

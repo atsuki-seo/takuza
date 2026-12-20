@@ -45,7 +45,6 @@ rules:
 
   fn hand_size() -> int = 5 if player_count <= 3 else 4
   fn points() -> int = fireworks.count
-  fn nobody() -> list of Player = []
 
   action play(card in current.hand):
     label en: "Play a card", ja: "カードを出す"
@@ -93,9 +92,9 @@ rules:
   on turn_end(_) when deck.empty:
     set last_turns -= 1
 
-  end when fuses == 3: winner nobody()
+  end when fuses == 3: winner []
   end when points() == 25: winner players
-  end when flow_done or (deck.empty and last_turns == 0): rank by points()
+  end when flow_done or (deck.empty and last_turns == 0): score points()
 
 view:
   layout:

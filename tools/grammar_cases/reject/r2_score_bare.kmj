@@ -1,0 +1,14 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  flow:
+    turns from players[0]:
+      allow: play
+
+  action play():
+    do:
+      end turn
+
+  end when flow_done: score

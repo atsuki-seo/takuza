@@ -130,6 +130,7 @@ enum OutcomeKind {
     Winners(Vec<u32>),           // seats, ascending
     Draw(DrawReason),
     Ranks(Vec<u32>),             // the rank of each seat, in seat order, 1 = first
+    Score(i32),                  // the shared score, every seat ranked 1
 }
 enum DrawReason { Clause, FlowFinished, MoveLimit }
 
@@ -944,6 +945,7 @@ fn end_check(s: &mut State, cx: &mut Cx) -> Result<(), Fault> {
                 Winner(who) => Winners(sorted_unique_seats(eval(who, no_current)?)),
                 Draw => Draw(Clause),
                 Rank(keys) => Ranks(rank(keys)?),
+                Score(value) => Score(eval(value, no_current)?.as_int()),
             };
             finish(s, Outcome { clause: Some(k), kind });
             return Ok(());
@@ -953,7 +955,7 @@ fn end_check(s: &mut State, cx: &mut Cx) -> Result<(), Fault> {
 }
 ```
 
-`rank` evaluates every key for seat 0, then every key for seat 1, and so on. Key tuples compare lexicographically, larger first. The rank of a seat is 1 plus the number of seats with a strictly larger tuple, so equal tuples share a rank and the next rank skips: 1, 1, 3 ([SPEC.md section 11](SPEC.md#11-end-conditions)). `winner` with an empty collection gives `Winners([])`, which means that every player loses.
+`rank` evaluates every key for seat 0, then every key for seat 1, and so on. Key tuples compare lexicographically, larger first. The rank of a seat is 1 plus the number of seats with a strictly larger tuple, so equal tuples share a rank and the next rank skips: 1, 1, 3 ([SPEC.md section 11](SPEC.md#11-end-conditions)). `winner` with an empty collection gives `Winners([])`, which means that every player loses. `score` gives every seat rank 1 and keeps the value as the shared score ([SPEC.md section 11](SPEC.md#11-end-conditions)).
 
 `finish` sets `status = Finished(outcome)` and emits `Finished`. The cursor and `exec` keep whatever they hold. `exec` is always empty at an end check.
 

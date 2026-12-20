@@ -43,7 +43,7 @@ other_soft_kw   ::= "action" | "actions" | "allow" | "back" | "by" | "cell"
                   | "once" | "option" | "owner_only" | "part" | "pass" | "per"
                   | "phase" | "pick" | "player" | "prompt" | "props"
                   | "public" | "radius" | "rank" | "refill" | "repeat"
-                  | "rounds" | "rules" | "setup" | "simultaneous" | "skip"
+                  | "rounds" | "rules" | "score" | "setup" | "simultaneous" | "skip"
                   | "slots" | "stack" | "to" | "turn" | "turns" | "up" | "var"
                   | "view" | "when" | "winner" | "zone"
 name_list       ::= name ( "," name )*
@@ -182,6 +182,7 @@ end_decl        ::= "end" "when" expr ":" outcome NEWLINE
 outcome         ::= "winner" expr
                   | "draw"
                   | "rank" "by" expr ( "," expr )*
+                  | "score" expr
 
 /* ---------------------------------------------------------------- Statements */
 

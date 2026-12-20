@@ -176,7 +176,6 @@ rules:
   fn rate() -> int = [2, 2, 2, 3, 3, 4, 4][epidemics_drawn]
   fn won() -> bool = all(Disease, it in cured)
   fn lost() -> bool = outbreaks.count >= 8 or out_of_cubes or deck_out
-  fn nobody() -> list of Player = []
 
   action drive(dest in world where any(adjacent(it), .node == here(current))):
     label en: "Drive or ferry", ja: "車・フェリーで移動"
@@ -352,7 +351,7 @@ rules:
         move found to supply
 
   end when won(): winner players
-  end when lost(): winner nobody()
+  end when lost(): winner []
 
 view:
   layout:

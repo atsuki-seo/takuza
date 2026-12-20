@@ -138,7 +138,7 @@ action actions allow back button by cell clockwise component confirm
 count_only counterclockwise def do drag each edge enum events extends
 fallback flow fn free from game graph grid hex hidden label layout list look map
 of on once option owner_only part pass per phase pick player prompt props public
-radius rank refill repeat rounds rules select setup simultaneous skip slots
+radius rank refill repeat rounds rules score select setup simultaneous skip slots
 stack tap to turn turns up var view when winner zone
 ```
 
@@ -158,7 +158,7 @@ Built-in names such as `players`, `current`, `me`, `it`, `count`, `Player`, and 
 | Boolean | `true`, `false` | |
 | None | `none` | The value of an empty optional ([section 4.6](#46-optional-types)). |
 | String | `"art/back.png"` | Escapes: `\"`, `\\`, `\n`, `\t`, `\{`, `\}`. |
-| List | `[1, 2, 3]`, `[]` | Also written for sets. The expected type decides. |
+| List | `[1, 2, 3]`, `[]` | Also written for sets. The expected type decides. Where a player or a collection of players is expected, as in `winner []`, a list literal is a `list of Player`. |
 | Text | `{en: "Pass", ja: "パス"}` | A localized text value ([section 3.7](#37-labels-and-localized-text)). |
 
 Strings appear only in the header, in labels, in text, and in views. Rules state never holds a string.
@@ -705,11 +705,13 @@ A trigger that contains an `ask` needs a name (`as set_bonus`), so that views ca
 end when CONDITION: winner E
 end when CONDITION: draw
 end when CONDITION: rank by KEY, KEY, ...
+end when CONDITION: score E
 ```
 
-- `winner E` makes player `E` the winner, or every player in a collection `E`. Everyone else loses. An empty collection makes every player lose.
+- `winner E` makes player `E` the winner, or every player in a collection `E`. Everyone else loses. An empty collection makes every player lose, so `winner []` ends a cooperative game in a shared loss.
 - `draw` ends the game with no winner.
 - `rank by` sorts players by the first key, highest first, then by the next keys to break ties. The subject is the player. Players with equal keys share a rank, and the next rank skips the shared places: 1, 1, 3.
+- `score E` gives every player rank 1 and records the integer `E` as the shared score of the match result. A cooperative game such as `hanabi.kmj` uses it.
 
 The engine checks the clauses in source order at the check points in [section 12.4](#124-resolving-a-move). The first clause whose condition holds ends the game. An `end when` clause cannot read `current` (`E0301`).
 

@@ -88,7 +88,7 @@ The match store keeps for each match:
 - the history: each accepted move, its decision number, the player, the server time, and a mark when a timeout chose it. A submission that a later submission replaced stays in the history,
 - the state hash after each move,
 - a snapshot of the state every 50 moves,
-- after the end: the seed, the result, and the final state hash.
+- after the end: the seed, the result, and the final state hash. The result names the winners, a draw, or the rank of each seat. A `score` clause ranks every seat first and adds the shared score ([SPEC 11](../komaji/SPEC.md#11-end-conditions)).
 
 Each move is written before the host sends its events. If a host stops, a new host loads the latest snapshot, replays the moves after it, checks the state hashes, and continues. The record keeps, with each snapshot, the number of the last event of each viewer stream. The new host continues each stream from there, so a client that reconnects with `hello` gets the same numbers that the old host would have sent. The numbers follow from the history, so a host can also recount them by replaying the history from the start. The seed and the handle key are stored encrypted, and only match hosts can read them during the match.
 

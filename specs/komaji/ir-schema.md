@@ -533,13 +533,14 @@ The type of `PValue.value` must equal the type of its event parameter. So a `Pha
 | Field of `EndDecl` | Type | Meaning |
 | --- | --- | --- |
 | `when` | `Expr` | The condition. |
-| `outcome` | `Winner`, `Draw`, or `Rank` | The result. |
+| `outcome` | `Winner`, `Draw`, `Rank`, or `Score` | The result. |
 
 | Kind | Fields | Source |
 | --- | --- | --- |
 | `Winner` | `who: Expr` (a player or a collection of players) | `winner E` |
 | `Draw` | none | `draw` |
 | `Rank` | `keys: Lambda[]` (each over the player) | `rank by K1, K2` |
+| `Score` | `value: Expr` (an int) | `score E` |
 
 ## 11. Parts
 
