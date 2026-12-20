@@ -57,9 +57,13 @@ need(and_row, 'the evaluation of `and`')
 
 absolute = 'After every charge, if the counter exceeds the limit' in steps_sec
 propagates = bool(re.search(r'Err\(StepLimit\) if cx\.resolution_spent\(\) => Err\(StepLimit\)', search_sec))
+# The rule of a nested check: its budget, and whether a StepLimit past the outer budget passes out.
+narrows = 'fn narrow(outer: Option<u32>, own: u32) -> u32 { outer.map_or(own, |l| l.min(own)) }' in search_sec
+outer_spent = 'Err(StepLimit) if outer.is_some_and(|l| cx.steps > l) => Err(StepLimit)' in search_sec
 validation_in = 'It runs inside `apply` and charges its steps to the resolution' in section(SEM, '8.4 Validating a move')
 
-print(f'step limit {MAX}; candidate budget at the start of a check: {budget_expr}')
+print(f'step limit {MAX}; candidate budget at the start of a check: {budget_expr}; narrow keeps the outer budget: {narrows}; '
+      f'a StepLimit past the outer budget passes out: {outer_spent}')
 print(f'prose: own budget equal to the limit: {own_budget}; past it is not legal: {past_budget}; '
       f'same legal set in every engine: {same_set}')
 
@@ -83,13 +87,16 @@ class Cx:
 
     def candidate(self, check):
         outer = self.limit
-        self.limit = eval(budget_expr, {'min': min, 'max': max},
-                          {'steps': self.steps, 'max_steps': MAX, 'outer': outer})
+        narrow = (lambda l, n: n if l is None else min(l, n)) if narrows else None
+        self.limit = eval(budget_expr, {'min': min, 'max': max, 'narrow': narrow},
+                          {'steps': self.steps, 'max_steps': MAX, 'outer': outer, 'candidate_limit': outer})
         try:
             return check(self)
         except StepLimit:
             if self.in_resolution and propagates and self.steps > MAX:
                 raise             # the resolution is spent: a rule fault of the match
+            if outer_spent and outer is not None and self.steps > outer:
+                raise             # the check around it is spent too
             return False          # the candidate is not legal
         finally:
             self.limit = outer

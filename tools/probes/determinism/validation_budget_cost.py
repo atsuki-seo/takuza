@@ -28,7 +28,8 @@ def need(pattern, text, what):
 
 # --- facts read from the documents -------------------------------------------------
 max_steps = int(need(r"Steps per resolution \| ([\d,]+) \|", SPEC, "step limit").group(1).replace(",", ""))
-budget_from_now = "cx.candidate_limit.replace(cx.steps + cx.max_steps)" in SEM
+budget_from_now = ("cx.candidate_limit.replace(cx.steps + cx.max_steps)" in SEM
+                   or "cx.candidate_limit.replace(narrow(cx.candidate_limit, cx.steps + cx.max_steps))" in SEM)
 err_rule = "Err(StepLimit) if cx.resolution_spent() => Err(StepLimit)" in SEM
 apply_says_illegal = "every candidate fault, StepLimit included, makes the move illegal" in SEM
 validation_in_resolution = "It runs inside `apply` and charges its steps to the resolution." in SEM

@@ -441,6 +441,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** SEMANTICS.md put validation both inside the resolution and outside it, and called a `resolution_spent` that it never defined. Inside the resolution, a legal move with an expensive check and a cheap body faulted the match, and so did a timeout sheet of legal orders. Validation also charged one step for each comparison, so the move tree could list a move that validation rejected.
 - **Alternatives.** Keep validation inside the resolution and turn a step overrun there into a rejection, which still lets an expensive check and a long body fault together. Or charge each comparison in the search and the move tree as well, which charges them for tests they never make.
 
+### Budgets of nested checks
+
+- **Status.** Changed in 0.3.
+- **Choice.** A candidate check inside another one, such as the search of `can_act` inside `when`, gets the smaller of its own budget, the steps so far plus the step limit, and the budget of the outer check. A step overrun past the outer budget fails the outer check as a whole. [SEMANTICS.md section 8.2](../../specs/komaji/SEMANTICS.md#82-domains-and-the-canonical-search) and [SPEC.md section 13.2](../../specs/komaji/SPEC.md#132-how-each-construct-becomes-finite). Source: [interrogate D2](../research/interrogate-determinism.md).
+- **Why.** The nested check replaced the outer budget with a new one. So `when heavy and can_act(B, current)` ran past its budget and stayed legal, while the same clause with its operands swapped was not legal.
+- **Alternatives.** Narrow the budget but let a nested overrun only make the nested check false, which lets `not can_act(B, current)` stay legal after the outer budget ran out. Or forbid `can_act` in `where` and `when`, which also forbids a legal test that some games need, such as a move that must leave the opponent a reply.
+
 ## Visibility
 
 ### Owner of pieces in global zones

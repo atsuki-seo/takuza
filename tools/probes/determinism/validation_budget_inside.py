@@ -50,6 +50,7 @@ search_sec = section(SEM, '8.2 Domains and the canonical search')
 m = re.search(r'cx\.candidate_limit\.replace\((.+?)\);', search_sec)
 need(m, 'the candidate budget in SEMANTICS.md section 8.2')
 budget_expr = m.group(1).replace('cx.', '')
+narrows = 'fn narrow(outer: Option<u32>, own: u32) -> u32 { outer.map_or(own, |l| l.min(own)) }' in search_sec
 propagates = bool(re.search(r'Err\(StepLimit\) if cx\.resolution_spent\(\) => Err\(StepLimit\)', search_sec))
 promise_sem = 'A player therefore cannot stop a match with a move whose check is expensive' in search_sec
 promise_spec = 'So a player cannot stop a match by sending a move whose check would fault' in section(SPEC, '13.2 How each construct becomes finite')
@@ -104,8 +105,9 @@ class Cx:
 
     def candidate(self, check):
         outer = self.candidate_limit
-        self.candidate_limit = eval(budget_expr, {'min': min, 'max': max},
-                                    {'steps': self.steps, 'max_steps': MAX, 'outer': outer})
+        narrow = (lambda l, n: n if l is None else min(l, n)) if narrows else None
+        self.candidate_limit = eval(budget_expr, {'min': min, 'max': max, 'narrow': narrow},
+                                    {'steps': self.steps, 'max_steps': MAX, 'outer': outer, 'candidate_limit': outer})
         try:
             return check(self)
         except StepLimit:

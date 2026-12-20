@@ -1119,15 +1119,19 @@ fn search(s: &State, cx: &mut Cx, a: u32, p: u32, args: &mut Vec<Value>) -> Resu
 // One candidate check: a domain for a prefix of arguments, a `where` for one value, `when` for a tuple,
 // or the check of one move (section 8.4).
 fn candidate<T>(cx: &mut Cx, a: u32, check: impl FnOnce(&mut Cx) -> Result<T, Fault>) -> Result<Option<T>, Fault> {
-    let outer = cx.candidate_limit.replace(cx.steps + cx.max_steps);   // a budget of its own
+    let outer = cx.candidate_limit.replace(narrow(cx.candidate_limit, cx.steps + cx.max_steps));   // a budget of its own
     let r = check(cx);
     cx.candidate_limit = outer;
     match r {
         Ok(v) => Ok(Some(v)),
         Err(StepLimit) if cx.resolution && cx.steps > cx.max_steps => Err(StepLimit),   // the resolution is spent
+        Err(StepLimit) if outer.is_some_and(|l| cx.steps > l) => Err(StepLimit),        // the check around it is spent
         Err(kind) => { cx.diagnostics.push(CandidateFault { action: a, kind }); Ok(None) }
     }
 }
+
+// The budget of a check inside another check never passes the budget of the outer one.
+fn narrow(outer: Option<u32>, own: u32) -> u32 { outer.map_or(own, |l| l.min(own)) }
 
 struct Leaf { legal: bool, trial: Option<(State, Vec<Record>)> }
 
@@ -1161,7 +1165,7 @@ The search runs with `p` as the current player. During a resolution, every searc
 
 **Candidate faults.** A rule fault while the engine checks one candidate makes that candidate not legal, and the search goes on ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). A fault in the domain of a parameter, given the arguments before it, removes every value of that parameter. A fault in `where` removes that value. A fault in `when` or in the trial of `after` removes that argument tuple. The engine records each such fault in the diagnostics of the call, as `CandidateFault { action, kind }`. The steps that the check charged before the fault stay charged. The canonical search, the move tree ([section 8.3](#83-the-move-tree)), and validation ([section 8.4](#84-validating-a-move)) all follow this rule. So a player whose move would make the check fault gets a rejection, and the match goes on.
 
-**Candidate budgets.** Each candidate check has a step budget of its own, equal to the step limit ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). `cx` holds one step counter. `Cx::new` makes the counter of a resolution, with `cx.resolution` true. `Cx::check` makes a counter outside every resolution, which starts at 0 and has `cx.resolution` false. `cx.charge` fails with `StepLimit` when the steps pass `cx.candidate_limit`, and also, on the counter of a resolution, when they pass `cx.max_steps`. A check that runs past its own budget makes that candidate not legal, like any other fault. A `StepLimit` passes out of `candidate` only on the counter of a resolution whose steps have passed its limit, and then the resolution ends as a rule fault. Validation and move tree pages run outside every resolution, so for them a heavy candidate is only not legal. A player therefore cannot stop a match with a move whose check is expensive.
+**Candidate budgets.** Each candidate check has a step budget of its own, equal to the step limit ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). `cx` holds one step counter. `Cx::new` makes the counter of a resolution, with `cx.resolution` true. `Cx::check` makes a counter outside every resolution, which starts at 0 and has `cx.resolution` false. `cx.charge` fails with `StepLimit` when the steps pass `cx.candidate_limit`, and also, on the counter of a resolution, when they pass `cx.max_steps`. A check that runs past its own budget makes that candidate not legal, like any other fault. A check inside another check, such as the search of `can_act` inside `when`, gets the smaller of its own budget and the budget of the outer check. So a nested check never widens a budget, and a check stays within its own budget whatever order its operands run in. A `StepLimit` passes out of `candidate` when the steps have also passed the budget of the outer check, which then fails as a whole, or on the counter of a resolution whose steps have passed its limit, and then the resolution ends as a rule fault. Validation and move tree pages run outside every resolution, so for them a heavy candidate is only not legal. A player therefore cannot stop a match with a move whose check is expensive.
 
 For example, a hand holds cards of rank 3 and rank 5, and an action has the domain `c in current.hand where c.rank // (c.rank - 5) > 0`. The filter faults with `DivZero` on the rank 5 card. That card is not legal, the diagnostics hold one `CandidateFault`, and the rank 3 card is tested as usual. The match does not stop.
 
@@ -1723,4 +1727,4 @@ The first draft of this document asked SPEC.md and ir-schema.md 31 questions. Th
 
 | # | Answer | SPEC.md |
 | --- | --- | --- |
-| Q34 | Each candidate check has a step budget of its own, equal to the step limit. Running past it makes the candidate not legal. Only a resolution that runs past its own limit is a rule fault ([section 8.2](#82-domains-and-the-canonical-search)). The check of a move is a candidate check before the resolution ([section 8.4](#84-validating-a-move)). | [section 13.2](SPEC.md#132-how-each-construct-becomes-finite) |
+| Q34 | Each candidate check has a step budget of its own, equal to the step limit, and never wider than the budget of a check around it. Running past it makes the candidate not legal. Only a resolution that runs past its own limit is a rule fault ([section 8.2](#82-domains-and-the-canonical-search)). The check of a move is a candidate check before the resolution ([section 8.4](#84-validating-a-move)). | [section 13.2](SPEC.md#132-how-each-construct-becomes-finite) |
