@@ -474,7 +474,7 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | --- | --- | --- | --- |
 | `players` | `list of Player` | rules, view | All players, in seat order. |
 | `player_count` | `int` | rules, view | The number of players. |
-| `current` | `Player` | rules, view | The player whose turn it is, or the actor of a simultaneous action ([section 9.3](#93-simultaneous-actions)). The checker reports `E0301` where no current player exists: in `setup`, in a flow `do` block, in an `end when` clause, in a variable initializer, in every flow expression (`skip when`, `until`, `rounds N`, `turns from E`, `for S`), in functions that a view calls, and in procedures called from those. In a view, `current` has type `Player?`. |
+| `current` | `Player` | rules, view | The player whose turn it is, or the actor of a simultaneous action ([section 9.3](#93-simultaneous-actions)). The checker reports `E0301` where no current player exists: in `setup`, in a flow `do` block, in an `end when` clause, in a variable initializer, in every flow expression (`skip when`, `until`, `rounds N`, `turns from E`, `turn E`, `for S`), in functions that a view calls, and in procedures called from those. In a view, `current` has type `Player?`. |
 | `turn_number` | `int` | rules, view | The number of turns started since the game began. It is 1 during the first turn. |
 | `round_number` | `int` | rules, view | The iteration count of the innermost running `rounds` node, starting at 1. It is 0 outside every `rounds` node. |
 | `flow_done` | `bool` | rules | `true` after the flow has finished. |
@@ -580,6 +580,7 @@ flow:
 | `repeat N:` | Runs its body `N` times without round events. |
 | `repeat until C:` | Checks `C` before each iteration and stops when it is true. |
 | `turns ...:` | Gives turns to players ([section 8.3](#83-turns)). |
+| `turn E:` | Gives one turn to the player that `E` names ([section 8.2](#82-turn-order)). |
 | `do:` | Runs effects. No player is current. The effects may `ask` named players. |
 | `simultaneous A, B [for S]` | Collects one secret move from each player of `S` and then resolves them ([section 12.6](#126-simultaneous-resolution)). `S` defaults to `players`. |
 
@@ -601,6 +602,14 @@ turns from E [clockwise | counterclockwise] [once] [until C] [skip when P]:
 - `until C` is checked before each turn. When `C` is true, the node finishes.
 - `skip when P` is checked for each player before that player's turn, with the player as the subject. A skipped player gets no turn.
 - When a full cycle passes in which every player was skipped or had no legal move, the node finishes.
+
+```
+turn E:
+  allow: ACTIONS
+  actions: N
+```
+
+`turn E:` gives one turn to the player that `E` names, out of seat order, and then finishes. `E` is evaluated when the node starts. The turn follows [section 8.3](#83-turns) and takes the same items as `turns`. A player with no legal move still gets the turn, and it ends at once.
 
 ### 8.3 Turns
 

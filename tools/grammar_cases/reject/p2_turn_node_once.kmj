@@ -1,0 +1,14 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  var active: Player = players[0]
+
+  flow:
+    turn active once:
+      allow: play
+
+  action play():
+    do:
+      set active = left_of(current)

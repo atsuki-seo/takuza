@@ -140,7 +140,7 @@ rules:
   flow:
     repeat until won() or lost():
       phase actions:
-        turns from active once skip when it != active:
+        turn active:
           allow: drive, direct_flight, charter_flight, shuttle_flight, build_station, treat, give, take, discover_cure, play_event, finish
       phase draw:
         do:

@@ -60,7 +60,7 @@ rules:
         repeat until hand_over:
           do:
             begin_turn()
-          turns from active once until hand_over skip when it != active:
+          turn active:
             allow: tsumo, discard
             actions: 1
           do:
@@ -161,7 +161,7 @@ rules:
 
   action tsumo():
     label en: "Win on your draw", ja: "ツモ"
-    when current.can_win
+    when current.can_win and not hand_over
     do:
       for each p in others(current):
         set p.points -= 2000
@@ -170,6 +170,7 @@ rules:
 
   action discard(t in current.hand):
     label en: "Discard a tile", ja: "打牌"
+    when not hand_over
     do:
       move t to offer
       set called = false

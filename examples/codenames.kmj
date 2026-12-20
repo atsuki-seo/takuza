@@ -107,11 +107,11 @@ rules:
   flow:
     repeat until over():
       phase clue:
-        turns from spymaster(active) once skip when it != spymaster(active):
+        turn spymaster(active):
           allow: give_clue
           actions: 1
       phase guessing:
-        turns from guesser(active) once skip when it != guesser(active):
+        turn guesser(active):
           allow: guess, end_guessing
       do:
         set active = rival(active)

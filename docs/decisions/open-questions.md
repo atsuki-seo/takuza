@@ -296,8 +296,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### A turn for one named player
 
-- **Status.** Open.
-- **Choice.** A flow node `turn E:` that gives one turn to the player that `E` names, with the items of `turns`. Source: [gap summary S02](../research/gaps/summary.md#s02).
+- **Status.** Changed in 0.3.
+- **Choice.** The flow node `turn E:` gives one turn to the player that `E` names and then finishes. It takes the items of `turns`. `E` is a flow expression, so it cannot read `current`. [SPEC.md section 8.2](../../specs/komaji/SPEC.md#82-turn-order). Source: [gap summary S02](../research/gaps/summary.md#s02).
+- **Why.** Calls in mahjong, the active team in codenames, and the active player in pandemic_lite all give one turn to a player out of seat order. A separate node keeps `turns` about seat order.
 - **Alternatives.** Keep `turns from E once skip when it != E`. Or let `turns` take a player expression instead of an order.
 
 ### Shared turns and actions outside the count

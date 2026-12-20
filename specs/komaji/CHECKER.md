@@ -602,7 +602,7 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 | Zone | The components of `of` exist (`E0102`). `refill from R` is allowed only on a stack (`E0201`). `R` is a container zone whose components are a subset of this zone's (`E0201`). When this zone is global, `R` is global. When both are per-player, `R` is the same player's zone (`E0201`). Cell fields only on a spatial zone, and `edge A, B` only on a graph, with `A` and `B` members of its enum (`E0201`). A global `owner_only` zone requires every component in `of` to have a field `owner` of type `Player` (`E0801`, one diagnostic per component). |
 | Variable | The initializer checks against the type as a range entry. A map type takes a `MapFill`. `owner_only` on a global variable is `E0805`. |
 | Option | The type is well formed ([section 4.1](#41-well-formed-types)). The default is a constant expression (`E0207`) of the type. |
-| Flow | `rounds N` and `repeat N`: `N ⇐ Int`. `repeat until C` and `until C`: `C ⇐ Bool`. `turns from E`: `E ⇐ Player`. `skip when P`: `P ⇐ Bool` over the player. `actions: N`: `N ⇐ Int`. `allow` names turn actions. A simultaneous action in `allow` is `E0303`. `simultaneous A, B for S` names simultaneous actions, and a turn action there is `E0303`. `S: Coll<Player>`. |
+| Flow | `rounds N` and `repeat N`: `N ⇐ Int`. `repeat until C` and `until C`: `C ⇐ Bool`. `turns from E` and `turn E`: `E ⇐ Player`. `skip when P`: `P ⇐ Bool` over the player. `actions: N`: `N ⇐ Int`. `allow` names turn actions. A simultaneous action in `allow` is `E0303`. `simultaneous A, B for S` names simultaneous actions, and a turn action there is `E0303`. `S: Coll<Player>`. |
 | Action | Each domain has a collection type: a zone, a cell, a list, a set, an enum type, a `Range`, or `subsets` ([SPEC.md section 9.1](SPEC.md#91-finite-domains)). Any other type is `E0302`. The parameter gets the element type. `when ⇐ Bool`. |
 | Function | The body checks against the return type. It is not a range entry ([section 4.9](#49-range-entry)). |
 | Trigger | Patterns as in [section 2.10](#210-event-patterns). `when ⇐ Bool`. |
@@ -704,7 +704,7 @@ A body's context set `Ctx` is the set of kinds that it can run in.
 | `setup` | `{Setup}` |
 | Variable initializers, field defaults, option defaults, enum data | `{Init}` |
 | Flow `do` | `{FlowDo}` |
-| `rounds N`, `repeat N`, `repeat until C`, `turns from E`, `until C`, `skip when P`, `simultaneous ... for S` | `{FlowExpr}` |
+| `rounds N`, `repeat N`, `repeat until C`, `turns from E`, `turn E`, `until C`, `skip when P`, `simultaneous ... for S` | `{FlowExpr}` |
 | `actions: N` | `{Turn}` |
 | Turn action: domains, `when`, `do` | `{Turn}` |
 | Simultaneous action: domains, `when`, `do` | `{Simul}` |
@@ -739,7 +739,7 @@ For each `(body, kind)` pair, the checker records the edge that first added `kin
 
 ### 7.4 Checks
 
-- **`E0301`.** A `Name(current)` in a rules body whose `Ctx` holds `Setup`, `Init`, `FlowDo`, `FlowExpr`, `End`, or `View` is `E0301` ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). By the seeds of [section 7.2](#72-seeds), that covers every place that SPEC.md lists: `setup`, a flow `do` block, an `end when` clause, a variable initializer, every flow expression (`skip when`, `until`, `rounds N`, `repeat N`, `turns from E`, `for S`), a function that a view calls, and the procedures and functions called from those. It also covers a trigger whose event can be raised in one of them. The notes give the path, such as "`f` is called from the `end when` clause at line 112". A view expression itself is not checked, because `current` has type `Player?` in a view. A rules function called from a view is checked, because its body types `current` as `Player`.
+- **`E0301`.** A `Name(current)` in a rules body whose `Ctx` holds `Setup`, `Init`, `FlowDo`, `FlowExpr`, `End`, or `View` is `E0301` ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). By the seeds of [section 7.2](#72-seeds), that covers every place that SPEC.md lists: `setup`, a flow `do` block, an `end when` clause, a variable initializer, every flow expression (`skip when`, `until`, `rounds N`, `repeat N`, `turns from E`, `turn E`, `for S`), a function that a view calls, and the procedures and functions called from those. It also covers a trigger whose event can be raised in one of them. The notes give the path, such as "`f` is called from the `end when` clause at line 112". A view expression itself is not checked, because `current` has type `Player?` in a view. A rules function called from a view is checked, because its body types `current` as `Player`.
 - **`E0402`.** An `Ask` in a body whose `Ctx` holds `Setup` is `E0402` ([SPEC.md section 5.5](SPEC.md#55-setup)). That covers an ask in a procedure called from `setup` and an ask in a trigger that a `setup` effect can start.
 - **`E0305`.** An `EndTurn` in a body whose `Ctx` holds any kind other than `Turn` is `E0305` ([SPEC.md section 7](SPEC.md#7-effects)). That covers `setup`, a flow `do` block, a simultaneous action, and a trigger that such a body can fire. In a `turn_start` trigger, `end turn` is valid and ends the turn before its first decision.
 
@@ -855,7 +855,7 @@ Each `ni` is `bound(Di)`, with the earlier parameters bound to their intervals a
 
 | Decision | Actions | `nodes` |
 | --- | --- | --- |
-| Each `Turns` node | Its `allow` list, or every turn action without `allow` | `1 + Σ nodes(A)` |
+| Each `Turns` or `Turn` node | Its `allow` list, or every turn action without `allow` | `1 + Σ nodes(A)` |
 | Each `Simultaneous` node, per participant | Its action list | `1 + Σ nodes(A)` |
 | Each `Ask` with `n = bound(from)` | None | `1 + Σ C(n, k)` over the allowed counts `k`: `{1}` for `one`, `[iv(N).lo, iv(N).hi]` for `exact`, `[lo.lo, hi.hi]` for `range`, `[0, N.hi]` for `up_to`, each clipped to `[0, n]` |
 
@@ -1076,7 +1076,7 @@ W(ask) = base(body) ⊔ path(ask) ⊔ label(P)
 
 When `W(ask)` is not `Public`, the checker warns at the ask, with the witness read in a note.
 
-**Fact 2: a turn ends for lack of a legal move.** For each `Turns` node, the checker builds a formula `NoMove` for its allowed actions and warns at the node when the label of `NoMove` is not `Public`. **Fact 3: a player is left out of a simultaneous node.** For each `Simultaneous` node, the checker builds `NoMove` for its action list with `current` as the participant, and warns at the node in the same way.
+**Fact 2: a turn ends for lack of a legal move.** For each `Turns` or `Turn` node, the checker builds a formula `NoMove` for its allowed actions and warns at the node when the label of `NoMove` is not `Public`. **Fact 3: a player is left out of a simultaneous node.** For each `Simultaneous` node, the checker builds `NoMove` for its action list with `current` as the participant, and warns at the node in the same way.
 
 `NoMove(A)` is a disjunction of atoms. An atom is `Empty(S)`, with `S` a canonical collection expression, or `Opaque(l)`, with a label `l`.
 
@@ -1125,7 +1125,7 @@ Atoms are equal when their collection expressions are alpha-equivalent: the same
 
 If some element satisfies `Q`, that element satisfies `P`. If none does, `not any(S', Q')` is true for every element. Either way the filter is not empty when `S` is not empty. The checker stops inlining at 1,000 IR nodes and then does not apply the lemma, which keeps the result sound.
 
-**Fact 4: a flow condition.** The flow position is public: phase labels, turn order, round numbers, and the end of the game. The checker computes the label of each flow condition with the reads of [section 9.4](#94-read-labels) and warns at the condition when the label is not `Public`. The flow conditions are `repeat until C`, `turns ... until C`, `skip when P` for each player, and the condition of each `end when` clause. The flow expressions that are not conditions, `rounds N`, `repeat N`, `turns from E`, `actions: N`, and `simultaneous ... for S`, are checked the same way, because their values are as visible as a condition ([Q31](#132-settled-by-the-second-answers)). The outcome of an end clause, `winner E` or `rank by`, is not checked, because players see it only when the match is over.
+**Fact 4: a flow condition.** The flow position is public: phase labels, turn order, round numbers, and the end of the game. The checker computes the label of each flow condition with the reads of [section 9.4](#94-read-labels) and warns at the condition when the label is not `Public`. The flow conditions are `repeat until C`, `turns ... until C`, `skip when P` for each player, and the condition of each `end when` clause. The flow expressions that are not conditions, `rounds N`, `repeat N`, `turns from E`, `turn E`, `actions: N`, and `simultaneous ... for S`, are checked the same way, because their values are as visible as a condition ([Q31](#132-settled-by-the-second-answers)). The outcome of an end clause, `winner E` or `rank by`, is not checked, because players see it only when the match is over.
 
 **Fact 5: a simultaneous submission becomes void.** At the reveal every player sees each submission, and the engine logs each one that is void ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Whether a submission is void depends on its arguments, which every player sees at the reveal, and on the reads of the action's option set in the state at its resolution. For each `Simultaneous` node and each action `A` that it lists, the checker computes `Void(A)`, the join of the labels of every read in the domains, the `where` filters, and `when` of `A`, with `current` as the submitter. The reads and labels are those of [section 9.7](#97-the-option-rule-e0802), including reads inside called functions. When `Void(A)` is not `Public`, the checker warns at the node, names `A`, and points at the witness read in a note.
 
@@ -1302,7 +1302,7 @@ In `tic_tac_toe.kmj`, `place(c in board where .empty)` and `end when all(board, 
 
 ### 11.2 Actions never allowed (W0702)
 
-A turn action is allowed when some `Turns` node lists it in `allow`, or some `Turns` node has no `allow`. A simultaneous action is allowed when some `Simultaneous` node lists it. Any other action is `W0702` at its name. The note lists the `turns` and `simultaneous` nodes with their lines, as in the sample of [SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages).
+A turn action is allowed when some `Turns` or `Turn` node lists it in `allow`, or some such node has no `allow`. A simultaneous action is allowed when some `Simultaneous` node lists it. Any other action is `W0702` at its name. The note lists the `turns` and `simultaneous` nodes with their lines, as in the sample of [SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages).
 
 ### 11.3 Unreachable actions (W0902)
 

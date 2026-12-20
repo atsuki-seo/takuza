@@ -163,6 +163,7 @@ enum FlowFrame {
     Do { node: String, stage: DoStage },
     Simultaneous { node: String, stage: SimStage, participants: Vec<u32>,
                    subs: Vec<Option<Submission>>, replacements: Vec<u32>, counters: Vec<u32>, i: u32 },
+    Single { node: String, stage: TurnsStage, seat: u32, turn: Option<Turn> },   // turn E:
 }
 enum PhaseStage { Start, Body, End }
 enum LoopStage { Start, Next, Body }
@@ -213,7 +214,7 @@ The piece limit of [SPEC.md section 18](SPEC.md#18-limits) counts created pieces
 These values are functions of the state. They are not stored.
 
 - **The container of a piece** is the zone instance that lists its id, together with the cell for a spatial zone. Engines may keep an index from id to container. The index is not part of the state.
-- **`current`** is `current_of(state)`: the `current` of the top frame of `exec` when a frame exists. Otherwise it is the seat of the running turn when the top cursor frame is a `Turns` frame with a turn. Otherwise it is absent.
+- **`current`** is `current_of(state)`: the `current` of the top frame of `exec` when a frame exists. Otherwise it is the seat of the running turn when the top cursor frame is a `Turns` or `Single` frame with a turn. Otherwise it is absent.
 - **`round_number`** is `i` of the innermost `Rounds` frame on the cursor. With no such frame it is 0 ([SPEC.md section 6.4](SPEC.md#64-built-in-names)).
 - **The decision** is `decision(state)` ([section 8.1](#81-the-current-decision)).
 - **The seed hash** is the SHA-256 of `rng.key`.
@@ -626,7 +627,7 @@ fn shuffle_zone(s: &mut State, cx: &mut Cx, z: ZoneInst) -> Result<(), Fault> {
 
 **`Remove`.** Evaluate `item`. For each piece in order: take its snapshot, take it out of its container, clear its reveal set, set `removed = true`, then `emit(Leave { removed: true, .. })` and `raise(leave(piece, zone))`. Element charge: the number of pieces.
 
-**`EndTurn`.** Set `end_turn = true` on the turn of the `Turns` frame at the top of the cursor. The checker allows `end turn` only where a turn is running (`E0305`), so that frame exists. In a `turn_start` trigger, the flag ends the turn before its first decision ([section 7.5](#75-turns), [SPEC.md section 7](SPEC.md#7-effects)).
+**`EndTurn`.** Set `end_turn = true` on the turn of the `Turns` or `Single` frame at the top of the cursor. The checker allows `end turn` only where a turn is running (`E0305`), so that frame exists. In a `turn_start` trigger, the flag ends the turn before its first decision ([section 7.5](#75-turns), [SPEC.md section 7](SPEC.md#7-effects)).
 
 **`If`.** Evaluate each branch condition in order until one is true, and push a frame for its body. If none is true and `else` exists, push a frame for it.
 
@@ -845,7 +846,7 @@ fn advance(s: &mut State, cx: &mut Cx) -> Result<(), Fault> {
 
 `step_frame` runs one stage of the top frame, as sections 7.3 to 7.6 define. It returns `Stop::Decision` when it creates a decision, and `Stop::Continue` otherwise.
 
-**End check after an answer.** [SPEC.md section 12.4](SPEC.md#124-resolving-a-move) checks the end clauses after every move resolves, and after an answer to an ask in a trigger that a flow event started, when the resumed work finishes. For an answer, the resumed work is done when it empties `exec`. If the next stage of the flow is itself an end check, or is an action body that will raise `action_done` and then check, the extra check is skipped. `next_step_checks(s)` is true when the top cursor frame is `Turns` at stage `Body`, `Done`, or `Ended`, `Simultaneous` at stage `Body` or `Done`, or `Do` at stage `After`. In the other cases, such as an ask in a `turn_start` or `phase_start` trigger, the engine checks the end clauses at once. So every answer leads to exactly one end check before the next decision.
+**End check after an answer.** [SPEC.md section 12.4](SPEC.md#124-resolving-a-move) checks the end clauses after every move resolves, and after an answer to an ask in a trigger that a flow event started, when the resumed work finishes. For an answer, the resumed work is done when it empties `exec`. If the next stage of the flow is itself an end check, or is an action body that will raise `action_done` and then check, the extra check is skipped. `next_step_checks(s)` is true when the top cursor frame is `Turns` or `Single` at stage `Body`, `Done`, or `Ended`, `Simultaneous` at stage `Body` or `Done`, or `Do` at stage `After`. In the other cases, such as an ask in a `turn_start` or `phase_start` trigger, the engine checks the end clauses at once. So every answer leads to exactly one end check before the next decision.
 
 ### 7.3 Container nodes
 
@@ -913,6 +914,14 @@ The `Turns` frame keeps the seat of the next position (`seat`), the number of po
 - A turn without `actions` lasts until `end turn` or until the player has no legal move ([SPEC.md section 8.3](SPEC.md#83-turns)).
 - Without `allow`, the turn offers every action that is not simultaneous, in declaration order.
 
+**Single.** A `Single` frame runs `turn E:` ([SPEC.md section 8.2](SPEC.md#82-turn-order)). It uses the stages of `Turns` except `Position`.
+
+| Stage | Step |
+| --- | --- |
+| `Start` | Evaluate `player` with no current player. Set `seat` to its seat, `turn = Some(Turn::default())`, checked `turn_number += 1`, stage `Started`, and `raise(turn_start(seat), Some(seat))`. |
+| `Started`, `Choose`, `Await`, `Body`, `Done`, `End` | As for `Turns`. |
+| `Ended` | `end_check`. Pop. |
+
 ### 7.6 Simultaneous
 
 | Stage | Step |
@@ -948,7 +957,7 @@ fn end_check(s: &mut State, cx: &mut Cx) -> Result<(), Fault> {
 
 `finish` sets `status = Finished(outcome)` and emits `Finished`. The cursor and `exec` keep whatever they hold. `exec` is always empty at an end check.
 
-End checks happen at exactly these points: `Turns` stages `Done` and `Ended`, `Simultaneous` stage `Done`, `Do` stage `After`, the finished flow, and the end check after an answer ([section 7.2](#72-advance)).
+End checks happen at exactly these points: `Turns` and `Single` stages `Done` and `Ended`, `Simultaneous` stage `Done`, `Do` stage `After`, the finished flow, and the end check after an answer ([section 7.2](#72-advance)).
 
 ## 8. Decisions and moves
 
@@ -960,6 +969,7 @@ fn decision(s: &State) -> DecisionOrResult {
     if let Some(w) = &s.exec.waiting { return Ask { seq: w.seq, player: w.player, ask: w.ask } }
     match s.cursor.last() {
         Some(Turns { stage: Await { seq }, seat, .. }) => Turn { seq, player: seat },
+        Some(Single { stage: Await { seq }, seat, .. }) => Turn { seq, player: seat },
         Some(Simultaneous { stage: Collect { seq }, participants, subs, .. }) =>
             Simultaneous { seq, participants, submitted: seats_with_some(subs) },
         _ => unreachable!(),

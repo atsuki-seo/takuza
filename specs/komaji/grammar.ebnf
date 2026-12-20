@@ -144,6 +144,7 @@ flow_node       ::= phase_node
                   | rounds_node
                   | repeat_node
                   | turns_node
+                  | turn_node
                   | do_node
                   | simultaneous_node
 phase_node      ::= "phase" any_name ":" NEWLINE INDENT ( label_line | flow_node )+ DEDENT
@@ -151,6 +152,7 @@ rounds_node     ::= "rounds" expr ":" flow_block
 repeat_node     ::= "repeat" expr ":" flow_block
                   | "repeat" "until" expr ":" flow_block
 turns_node      ::= "turns" "from" or_expr [ direction ] [ "once" ] [ "until" or_expr ] [ "skip" "when" or_expr ] ":" NEWLINE INDENT turn_item+ DEDENT
+turn_node       ::= "turn" or_expr ":" NEWLINE INDENT turn_item+ DEDENT
 direction       ::= "clockwise"
                   | "counterclockwise"
 turn_item       ::= "allow" ":" name_list NEWLINE
