@@ -1,0 +1,94 @@
+summary docs/research/gaps/summary.md => ok
+=== examples/foo.kmj
+game foo:
+    claim from x
+=== docs/research/gaps/foo.md
+# foo
+
+| Id | Mechanic | Class | Criterion | Workaround in the example | Proposal | New construct | Decision |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G1 | Out-of-turn claims | spec-change | common-and-finite | A loop over seats | A claim window | `claim from` | [S1](summary.md#s1) |
+| G2 | Hidden hand | covered | - |  |  |  | [S2](summary.md#s2) |
+| G3 | Table talk | out-of-scope | free-text | None | None | - | [S3](summary.md#s3) |
+
+## Hand trace
+
+SPEC section 8.
+=== docs/research/gaps/summary.md
+# Summary
+
+| Id | Mechanic | Class | Criterion | Workaround in the example | Proposal | New construct | Decision | Sources | Fork |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| <a id="s1"></a>S1 | Out-of-turn claims | spec-change | common-and-finite | A loop over seats | A claim window | `claim from` | [Claims](../../decisions/open-questions.md#claims) | foo#G1 | yes |
+| <a id="s2"></a>S2 | Hidden hand | covered | - |  |  |  | [Hidden hands](../../decisions/open-questions.md#hidden-hands) | foo#G2 | no |
+| <a id="s3"></a>S3 | Table talk | out-of-scope | free-text | None | None | - | [Table talk](../../decisions/open-questions.md#table-talk) | foo#G3 | no |
+=== docs/decisions/open-questions.md
+# Open questions
+
+## Rules semantics
+
+### Claims
+
+- **Status.** Changed in 0.3.
+- **Choice.** A claim window. Report: [arena](../research/arena/claims.md).
+- **Alternatives.** A loop over seats.
+
+### Hidden hands
+
+- **Status.** Decided in 0.1.
+- **Choice.** Hands are hidden.
+- **Alternatives.** None.
+
+### Table talk
+
+- **Status.** Decided in 0.3.
+- **Choice.** Out of scope.
+- **Alternatives.** Free chat.
+=== docs/research/arena/claims.md
+# Claims
+
+| Fork | Rubric | Candidates | Judge family | Base | Grafts | Decision |
+| --- | --- | --- | --- | --- | --- | --- |
+| Claims | D3 fit, clarity, size | A (claude), B (claude) | gpt | A | B's priority rule | [Claims](../../decisions/open-questions.md#claims) |
+=== docs/research/prior-art.md
+# Prior art
+
+| Concept | Ludii | GDL and GDL-II | Regular Boardgames | boardgame.io | Sources |
+| --- | --- | --- | --- | --- | --- |
+| `ask` | a | b | c | d | [x](https://example.org/0) |
+| `simultaneous` | a | b | c | d | [x](https://example.org/1) |
+| Visibility | a | b | c | d | [x](https://example.org/2) |
+| The move tree | a | b | c | d | [x](https://example.org/3) |
+| Handles | a | b | c | d | [x](https://example.org/4) |
+| Triggers | a | b | c | d | [x](https://example.org/5) |
+| `flow` | a | b | c | d | [x](https://example.org/6) |
+=== docs/research/interrogate-x.md
+# X
+
+| Id | Finding | Proof | Resolution | Regression |
+| --- | --- | --- | --- | --- |
+| I1 | A leak | [p1](../../tools/probes/x/p1.py) | [SPEC 14](../../specs/komaji/SPEC.md#14-visibility) | `tools/probes/x/p1.py` |
+| I2 | A stale replace | [p2](../../tools/probes/x/p2.py) | [SPEC 14](../../specs/komaji/SPEC.md#14-visibility) | `NoStaleReplace` |
+| I3 | Accepted | [p1](../../tools/probes/x/p1.py) | [Hidden hands](../decisions/open-questions.md#hidden-hands) | - |
+=== tools/probes/x/p1.py
+print(1)
+=== tools/probes/x/p2.py
+print(2)
+=== tools/check.sh
+#!/bin/sh
+for p in tools/probes/*/*.py; do python3 $p; done
+=== tools/model/M.cfg
+INVARIANT NoStaleReplace
+=== specs/komaji/SPEC.md
+# Spec
+
+## 14. Visibility
+
+Text.
+=== .claude/skills/foo/SKILL.md
+---
+name: foo
+description: Does foo.
+---
+
+# Foo
