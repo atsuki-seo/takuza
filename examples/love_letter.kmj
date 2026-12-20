@@ -1,0 +1,178 @@
+game love_letter:
+  label en: "Love Letter", ja: "ラブレター"
+  version: "0.1.0"
+  players: 2..4
+
+rules:
+  enum Rank(value: 1..8, copies: 1..5, aims: bool):
+    guard(1, 5, true) label en: "Guard", ja: "衛兵"
+    priest(2, 2, true) label en: "Priest", ja: "司祭"
+    baron(3, 2, true) label en: "Baron", ja: "男爵"
+    handmaid(4, 2, false) label en: "Handmaid", ja: "侍女"
+    prince(5, 2, false) label en: "Prince", ja: "王子"
+    king(6, 1, true) label en: "King", ja: "国王"
+    countess(7, 1, false) label en: "Countess", ja: "伯爵夫人"
+    princess(8, 1, false) label en: "Princess", ja: "姫"
+
+  component Card:
+    rank: Rank
+
+  zone deck: stack of Card, hidden
+  zone aside: stack of Card, hidden
+  zone removed: set of Card, public
+
+  per player:
+    zone hand: set of Card, owner_only
+    zone discards: stack of Card, public
+    var out: bool = false
+    var protected: bool = false
+    var tokens: int = 0
+
+  var starter: Player = players[0]
+
+  setup:
+    for each r in Rank:
+      put (r.copies) Card(rank: r) to deck
+
+  flow:
+    repeat until any(players, .tokens >= tokens_to_win()):
+      phase deal:
+        label en: "Deal", ja: "配る"
+        do:
+          deal_round()
+      phase courtship:
+        label en: "Courtship", ja: "求愛"
+        turns from starter clockwise until deck.count == 0 or count(players, not .out) <= 1 skip when .out:
+          allow: play
+          actions: 1
+      phase reckoning:
+        label en: "End of the round", ja: "ラウンドの終わり"
+        do:
+          score_round()
+
+  fn tokens_to_win() -> int = 7 if player_count == 2 else (5 if player_count == 3 else 4)
+
+  fn may_play(c: Card) -> bool = c.rank == countess or not any(current.hand, .rank == countess) or not any(current.hand, .rank == king or .rank == prince)
+
+  fn targets(r: Rank) -> list of Player = (players where not .out and (it == current or not .protected)) if r == prince else ((others(current) where not .out and not .protected) if r.aims else [])
+
+  def deal_round():
+    for each p in players:
+      move p.hand to deck
+      move p.discards to deck
+      set p.out = false
+      set p.protected = false
+    move aside to deck
+    move removed to deck
+    shuffle deck
+    draw 1 from deck to aside
+    if player_count == 2:
+      draw 3 from deck to removed
+    for each p in players:
+      draw 1 from deck to p.hand
+
+  on turn_start(p):
+    set p.protected = false
+    draw 1 from deck to p.hand
+
+  action play(c in current.hand where may_play(c)):
+    label en: "Play a card", ja: "カードを出す"
+    do:
+      move c to current.discards
+      if c.rank == handmaid:
+        set current.protected = true
+      elif c.rank == princess:
+        eliminate(current)
+      elif targets(c.rank).count > 0:
+        let target = ask current: pick 1 from targets(c.rank)
+          label en: "Choose a player", ja: "相手を選ぶ"
+        resolve_card(c.rank, target)
+
+  def resolve_card(r: Rank, t: Player):
+    if r == guard:
+      let guess = ask current: pick 1 from Rank where it != guard
+        label en: "Name a card", ja: "カードを当てる"
+      if first(t.hand).rank == guess:
+        eliminate(t)
+    elif r == priest:
+      reveal t.hand to current
+    elif r == baron:
+      reveal t.hand to current
+      reveal current.hand to t
+      let mine = first(current.hand).rank.value
+      let theirs = first(t.hand).rank.value
+      if mine > theirs:
+        eliminate(t)
+      elif theirs > mine:
+        eliminate(current)
+    elif r == prince:
+      let dropped = first(t.hand)
+      move dropped to t.discards
+      if dropped.rank == princess:
+        eliminate(t)
+      elif deck.count > 0:
+        draw 1 from deck to t.hand
+      else:
+        move aside to t.hand
+    elif r == king:
+      let given = first(current.hand)
+      let taken = first(t.hand)
+      move given to t.hand
+      move taken to current.hand
+      reveal given to current
+      reveal taken to t
+
+  def eliminate(p: Player):
+    set p.out = true
+    move p.hand to p.discards
+
+  def score_round():
+    let alive = players where not .out
+    if alive.count > 1:
+      for each p in alive:
+        reveal p.hand to players
+    let best = max_of(alive, first(.hand).rank.value)
+    let tied = alive where first(.hand).rank.value == best
+    let most = max_of(tied, sum(.discards, .rank.value))
+    let winners = tied where sum(.discards, .rank.value) == most
+    for each p in winners:
+      set p.tokens += 1
+    set starter = first(winners)
+
+  end when any(players, .tokens >= tokens_to_win()): winner players where .tokens >= tokens_to_win()
+
+view:
+  layout:
+    Table:
+      top:
+        Row:
+          for each p in others(me):
+            PlayerArea(p):
+              Hand(p.hand)
+              Pile(p.discards)
+              Counter(p.tokens, title: {en: "Tokens", ja: "好意の証"})
+              if p.out:
+                Token(shape: "cross", title: {en: "Out", ja: "脱落"})
+              if p.protected:
+                Token(shape: "ring", title: {en: "Protected", ja: "保護中"})
+      center:
+        Row:
+          Deck(deck)
+          Deck(aside)
+          Row(removed)
+      bottom:
+        PlayerArea(me):
+          Pile(me.discards)
+          Counter(me.tokens, title: {en: "Tokens", ja: "好意の証"})
+          if me.out:
+            Token(shape: "cross", title: {en: "Out", ja: "脱落"})
+          if me.protected:
+            Token(shape: "ring", title: {en: "Protected", ja: "保護中"})
+          Hand(me.hand)
+      right:
+        Log()
+  look Card as CardFace(title: .rank, corner: .rank.value, image: "art/{.rank}.png")
+  look Card back as CardBack(image: "art/back.png")
+  on drag c in me.hand to me.discards -> play(c)
+  prompt for play.target: {en: "Who receives the effect?", ja: "誰に効果を使う?"}
+  prompt for resolve_card.guess: {en: "Guess their card", ja: "相手のカードを当てる"}
