@@ -22,6 +22,8 @@ def headings(path):
             n = seen.get(a, 0)
             seen[a] = n + 1
             out.add(a if n == 0 else f'{a}-{n}')
+        if not in_code:
+            out.update(re.findall(r'<a id="([^"]+)"></a>', line))
     return out
 
 
