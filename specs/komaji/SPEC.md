@@ -507,10 +507,14 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | `lines(z, n)` | `list of list of Cell of Z` | Every straight run of `n` consecutive cells in grid or hex zone `z`. Grids include rows, columns, and both diagonals. Hex zones include the three axes. [SEMANTICS.md](SEMANTICS.md) fixes the order. `n` below 1 gives an empty list. |
 | `groups(S)` | `list of list of Cell of Z` | `S` split into connected groups, using the adjacency of their zone. Every cell of `S` is a cell of one zone `Z`. Groups are ordered by their first cell. |
 | `connected(a, b, S)` | `bool` | Whether a path of adjacent cells from `S` joins cell `a` to cell `b`. `a` and `b` must be in `S`. |
-| `distance(a, b)` | `int` | The number of adjacency steps between two cells of one grid or hex zone, ignoring contents. |
+| `group_of(c, S)` | `list of Cell of Z` | The group of `groups(S)` that holds `c`. `c` must be in `S`. |
+| `neighbors(S)` | `list of Cell of Z` | The cells adjacent to some cell of `S` that are not in `S`, in canonical order. |
+| `between(a, b)` | `list of Cell of Z` | The cells strictly between `a` and `b` on one row, column, or diagonal of a grid zone, or on one axis of a hex zone, in order from `a`. Empty when no such line holds both cells. |
+| `distance(a, b)` | `int` | The number of adjacency steps between two cells of one zone, ignoring contents. On a graph zone it is the number of edges of a shortest path, and two cells that no path joins are a rule fault. |
+| `longest_trail(S, P)` | `int` | The number of cells of the longest trail in `S`. A trail is a sequence of cells of `S`, each at most once and each adjacent to the next. It passes through each cell between its two ends only where `P` holds for that cell. 0 when `S` is empty. |
 | `bottom(z)` | position | The bottom of stack `z`, as a destination for `move`. |
 
-Every built-in runs in time bounded by the sizes of its arguments, and the engine charges its work against the step limit ([section 12.8](#128-step-limit)). New needs are met by adding built-ins. Rules never run creator-supplied code.
+Every built-in runs in time bounded by the sizes of its arguments, and the engine charges its work against the step limit ([section 12.8](#128-step-limit)). `longest_trail` can try every trail, so its cost grows fast with `S`, and the step limit bounds it. Keep `S` small, such as the roads of one player. New needs are met by adding built-ins. Rules never run creator-supplied code.
 
 ## 7. Effects
 

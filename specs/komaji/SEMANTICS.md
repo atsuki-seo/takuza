@@ -424,12 +424,24 @@ The collection argument of a built-in is evaluated first, in the enclosing scope
 | `lines(z, n)` | See below. | `n` times the number of lines |
 | `groups(S)` | See below. | `S.count` plus the sum of the adjacency list sizes of the cells of `S` |
 | `connected(a, b, S)` | Whether `a` and `b` are in one group of `groups(S)`. The fault `CellArgs` when `a` or `b` is not in `S`. | As `groups(S)` |
-| `distance(a, b)` | Grid: `abs(dx) + abs(dy)`. Hex: `(abs(dq) + abs(dr) + abs(dq + dr)) / 2`. The fault `CellArgs` when the cells are in different zone instances. | 0 |
+| `group_of(c, S)` | See below. | `S.count` plus the sum of the adjacency list sizes of the cells of the result |
+| `neighbors(S)` | Drops duplicate cells of `S`. Every cell that is adjacent to a cell of `S` and not in `S`, by ascending index. Cells of more than one zone instance are the fault `CellArgs`. | `S.count` plus the sum of the adjacency list sizes of the cells of `S` |
+| `between(a, b)` | See below. | The number of cells returned |
+| `distance(a, b)` | Grid: `abs(dx) + abs(dy)`. Hex: `(abs(dq) + abs(dr) + abs(dq + dr)) / 2`. Graph: see below. The fault `CellArgs` when the cells are in different zone instances. | 0 on a grid or hex zone. On a graph, the sum of the adjacency list sizes of the cells that the search takes from its queue |
+| `longest_trail(S, P)` | See below. | One per cell that the search adds to a trail, plus the adjacency list size of each cell it extends from |
 | `bottom(z)` | `Bottom` of the zone instance. | 0 |
 
 `lines(z, n)` lists lines by start cell in canonical order. For each start cell, it tries the directions in this order and emits the line when all `n` cells exist. Grid directions as `(dx, dy)`: `(1, 0)`, `(0, 1)`, `(1, 1)`, `(-1, 1)`. Hex directions as `(dq, dr)`: `(1, 0)`, `(0, 1)`, `(-1, 1)`. Each line lists its cells from the start cell along the direction. Each direction moves forward in canonical order, so every line appears once. `n < 1` gives an empty list. [SPEC.md section 6.5](SPEC.md#65-built-in-functions) gives no order, so this document fixes it.
 
 `groups(S)` drops duplicate cells, then splits the cells into groups that are connected through adjacent cells of `S`. Each group lists its cells by ascending index. Groups are ordered by the index of their first cell. Cells of more than one zone instance are the fault `CellArgs`.
+
+`group_of(c, S)` is the group of `groups(S)` that holds `c`, with its cells by ascending index. The engine may find it from `c` alone, so it visits only that group. The fault `CellArgs` when `c` is not in `S`, or when the cells are of more than one zone instance.
+
+`between(a, b)` takes the steps `d = b - a`, as `(dx, dy)` on a grid or `(dq, dr)` on a hex zone. On a grid, `a` and `b` share a line when `dx == 0`, `dy == 0`, or `abs(dx) == abs(dy)`. On a hex zone, they share an axis when `dq == 0`, `dr == 0`, or `dq == -dr`. Then the result is the cells `a + k * (sgn(dx), sgn(dy))`, or the same with `dq` and `dr`, for `k` from 1 to `n - 1`, where `n` is the larger of the absolute steps. Otherwise, and when `a == b`, the result is empty. Cells of different zone instances are the fault `CellArgs`. A graph zone is `E0201`, so no rule reaches one.
+
+`distance(a, b)` on a graph zone runs a breadth-first search from `a`. It takes cells from a first-in, first-out queue, and adds each cell of the adjacency list that it has not seen. The result is the number of edges from `a` to `b` on the path it finds, which is a shortest path. When the queue empties before it reaches `b`, the result is the fault `CellArgs`.
+
+`longest_trail(S, P)` drops duplicate cells of `S`, keeping the first, and returns 0 when `S` is empty. Otherwise it runs a depth-first search. It starts a trail at each cell of `S` in order. It extends a trail by each cell of the adjacency list of its last cell that is in `S` and not on the trail, in adjacency order. Before it extends a trail of two or more cells, it evaluates `P` with the last cell as the subject, because that cell would then lie between the ends, and it does not extend when `P` is false. The result is the largest number of cells on any trail. Cells of more than one zone instance are the fault `CellArgs`.
 
 ### 4.5 Integers
 
@@ -488,7 +500,7 @@ A rule fault has a kind. These are all the kinds.
 | `DivZero` | `//` or `%` by zero. |
 | `Index` | A list index, slot number, grid or hex coordinate, or range-typed map key outside its collection. |
 | `Empty` | `first`, `last`, `max_by`, `min_by` of an empty collection, or `max_of`, `min_of` of one without `default`. |
-| `CellArgs` | `connected` with `a` or `b` outside `S`, `distance` or `groups` across zone instances. |
+| `CellArgs` | `connected` with `a` or `b` outside `S`, `group_of` with `c` outside `S`, `distance` on a graph without a path, and `distance`, `groups`, `group_of`, `neighbors`, `between`, or `longest_trail` across zone instances. |
 | `SlotsFull` | A piece enters a `slots` zone with no empty slot. |
 | `Strict` | A store puts a value outside a `strict` range ([section 4.6](#46-stores-and-clamping)). |
 | `NoAnswer` | An ask has no valid answer ([section 5.5](#55-asks)). |

@@ -165,7 +165,7 @@ These names are built in. A declaration with one of these names, in a namespace 
 | Kind | Names | Reserved in |
 | --- | --- | --- |
 | Values | `players`, `player_count`, `current`, `turn_number`, `round_number`, `flow_done`, `it`, `me`, `timer`, `width`, `height` | The rules namespace, enum members, locals, the view namespace, and custom part props |
-| Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `subsets`, `bags`, `min`, `max`, `abs`, `can_act`, `others`, `left_of`, `right_of`, `adjacent`, `lines`, `groups`, `connected`, `distance`, `bottom` | The same |
+| Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `subsets`, `bags`, `min`, `max`, `abs`, `can_act`, `others`, `left_of`, `right_of`, `adjacent`, `lines`, `groups`, `connected`, `group_of`, `neighbors`, `between`, `distance`, `longest_trail`, `bottom` | The same |
 | Types | `bool`, `int`, `Player`, `Cell`, `text`, `color` | The same |
 | Parts and templates | Every name in [builtin-parts.md section 8](builtin-parts.md#8-summary), plus `Table`, `Column`, `Stack`, `Free`, `CardFace`, `CardBack`, `Tile` | The view namespace |
 
@@ -272,7 +272,7 @@ These positions evaluate an expression once per element ([SPEC.md section 6.3](S
 | Position | Collection | Lambda |
 | --- | --- | --- |
 | `count`, `any` with 2 arguments | Argument 1 | Argument 2 |
-| `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `sort_by` | Argument 1 | Argument 2 |
+| `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `sort_by`, `longest_trail` | Argument 1 | Argument 2 |
 | `S where P`, `S as x where P` | `S` | `P` |
 | `rank by K1, K2` | `players` | Each key |
 | `skip when P` | The player | `P` |
@@ -510,7 +510,11 @@ adjacent(c: Cell(Some(Z))) -> List(Cell(Some(Z)))     // Z spatial
 lines(z: Zone(Some(Z)), n: Int) -> List(List(Cell(Some(Z))))   // Z grid or hex
 groups(S: Coll<Cell(Some(Z))>) -> List(List(Cell(Some(Z))))
 connected(a: Cell(Some(Z)), b: Cell(Some(Z)), S: Coll<Cell(Some(Z))>) -> Bool
-distance(a: Cell(Some(Z)), b: Cell(Some(Z))) -> Int  // Z grid or hex
+group_of(c: Cell(Some(Z)), S: Coll<Cell(Some(Z))>) -> List(Cell(Some(Z)))
+neighbors(S: Coll<Cell(Some(Z))>) -> List(Cell(Some(Z)))
+between(a: Cell(Some(Z)), b: Cell(Some(Z))) -> List(Cell(Some(Z)))   // Z grid or hex
+distance(a: Cell(Some(Z)), b: Cell(Some(Z))) -> Int  // Z grid, hex, or graph
+longest_trail(S: Coll<Cell(Some(Z))>, P: Fn(Cell(Some(Z))) -> Bool) -> Int
 bottom(z: Zone(Some(Z))) -> Position                 // Z stack
 ```
 
@@ -520,7 +524,7 @@ These rules apply to every call.
 - `subsets` and `bags` take a `Range` node as their second argument. Any other expression is `E0201`.
 - `can_act` takes an `ActionRef` as its first argument, a turn action or a simultaneous action. Any other expression is `E0201`.
 - `Position` is accepted only as the destination of `move`, `put`, and `draw`. Anywhere else it is `E0201`.
-- The cells of `groups`, `connected`, and `distance` must come from one zone, so `Z` is one zone id. `Cell(None)` is `E0201`.
+- The cells of `groups`, `connected`, `group_of`, `neighbors`, `between`, `distance`, and `longest_trail` must come from one zone, so `Z` is one zone id. `Cell(None)` is `E0201`.
 
 ### 4.7 Narrowing
 
@@ -777,7 +781,8 @@ Stage 9 gives every integer expression an interval `Iv`. Bounds are `i64` values
 | `min(a, b)`, `max(a, b)` | `[min(a.lo, b.lo), min(a.hi, b.hi)]`, `[max(a.lo, b.lo), max(a.hi, b.hi)]` |
 | `sum(S, f)` | `[min(0, n * f.lo), max(0, n * f.hi)]` with `n = bound(S)`. `TOP` when `n` is `Unbounded`. |
 | `max_of(S, f)`, `min_of(S, f)` | The interval of `f`, joined with the interval of `default` |
-| `distance(a, b)` | `[0, W + H - 2]` on a grid, `[0, 2R]` on a hex zone |
+| `distance(a, b)` | `[0, W + H - 2]` on a grid, `[0, 2R]` on a hex zone, `[0, n - 1]` on a graph of `n` nodes |
+| `longest_trail(S, P)` | `[0, bound(S)]` |
 | `C if c else D` | The hull of both |
 | An enum data field of type `int` | The hull of the members' constant values |
 | `roll dK` | `[1, K]` |
@@ -834,7 +839,9 @@ A per-player zone has the bound of its declaration for every player, since all p
 | `others(p)` | `pmax - 1` |
 | `Range(lo, hi)` | `max(0, hi.hi - lo.lo + 1)`, or `Unbounded` when either bound is `TOP` |
 | `ListLit` with `n` items | `n` |
-| `Filter(S, _)`, `sort_by(S, _)`, `groups(S)` | `bound(S)` |
+| `Filter(S, _)`, `sort_by(S, _)`, `groups(S)`, `group_of(c, S)` | `bound(S)` |
+| `neighbors(S)` | The cell count of the zone |
+| `between(a, b)` | `max(W, H) - 2` on a grid, `2R - 1` on a hex zone |
 | `subsets(S, lo..hi)` | `Σ C(n, k)` for `k` from `max(0, lo.lo)` to `min(n, hi.hi)`, with `n = bound(S)` |
 | `bags(S, lo..hi)` | `Σ C(n + k - 1, k)` for `k` from `max(0, lo.lo)` to `hi.hi`, with `n = bound(S)`, the number of multisets. `Unbounded` when `hi` is `TOP`. |
 | `adjacent(c)` | 4 on a grid, 6 on a hex zone, the largest node degree on a graph |

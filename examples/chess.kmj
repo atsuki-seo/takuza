@@ -55,7 +55,6 @@ rules:
 
   fn fwd(p: Player) -> int = -1 if p == players[0] else 1
   fn home(p: Player) -> int = 7 if p == players[0] else 0
-  fn sgn(n: int) -> int = 0 if n == 0 else (1 if n > 0 else -1)
   fn cheb(dx: int, dy: int) -> int = max(abs(dx), abs(dy))
   fn slides(k: Kind) -> bool = k.straight or k.diagonal
   fn kind_at(c: Cell of board, k: Kind) -> bool = any(c, .kind == k)
@@ -75,8 +74,7 @@ rules:
     and ((x == fx and y == fy) or (x == ex and y == ey) or board[x, y].empty))
 
   fn clear_after(ax: int, ay: int, sx: int, sy: int, fx: int, fy: int, tx: int, ty: int, ex: int, ey: int) -> bool = (
-    all(1..cheb(sx - ax, sy - ay) - 1 as k,
-      empty_after(ax + k * sgn(sx - ax), ay + k * sgn(sy - ay), fx, fy, tx, ty, ex, ey)))
+    all(between(board[ax, ay], board[sx, sy]) as c, empty_after(c.x, c.y, fx, fy, tx, ty, ex, ey)))
 
   fn attacked_after(sx: int, sy: int, by: Player, fx: int, fy: int, tx: int, ty: int, ex: int, ey: int) -> bool = (
     any(board as c,

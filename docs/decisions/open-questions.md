@@ -349,8 +349,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Spatial built-ins
 
-- **Status.** Open.
-- **Choice.** `between`, `neighbors`, `group_of`, and `distance` on graph zones. Source: [gap summary S16](../research/gaps/summary.md#s16).
+- **Status.** Changed in 0.3.
+- **Choice.** `between(a, b)` lists the cells strictly between two cells on one line of a grid or one axis of a hex zone. `neighbors(S)` lists the cells next to `S` and not in it. `group_of(c, S)` is the group of `groups(S)` that holds `c`. `distance` also works on graph zones, as the edges of a shortest path. `longest_trail(S, P)` is the length of the longest trail through `S` that passes only cells where `P` holds. SEMANTICS.md gives the step cost of each. [SPEC.md section 6.5](../../specs/komaji/SPEC.md#65-built-in-functions) and [SEMANTICS.md section 4.4](../../specs/komaji/SEMANTICS.md#44-built-in-functions). Source: [gap summary S16](../research/gaps/summary.md#s16).
+- **Why.** Each one replaces a scan of the whole board inside every candidate move, and the engine can do the same work over the adjacency lists it already has. Longest Road needs the longest trail, which no fold over groups can give.
 - **Alternatives.** Keep whole-board scans, which cost steps in every candidate move.
 
 ### Corners, sides, and edge sets

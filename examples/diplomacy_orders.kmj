@@ -228,8 +228,11 @@ rules:
   fn surplus(p: Player) -> int = max(0, units(p).count - centers(p))
   fn sites(p: Player) -> list of Province = Province where .home == p.seat and board[it].holder == p and board[it].empty
   fn ports(p: Player) -> list of Province = sites(p) where .terrain == coast
+  fn hops(a: Province, b: Province) -> int = distance(board[a], board[b])
+  fn gap(u: Unit, at: Province) -> int = min_of(Province where .home == u.owner.seat, hops(it, at), default: 0)
+  fn far(u: Unit) -> int = sum(Province where it == u.position?.node and .terrain != sea, gap(u, it))
 
-  simultaneous action adjust(gone in subsets(units(current), surplus(current)..surplus(current)), armies in subsets(sites(current), 0..builds(current)), fleets in subsets(ports(current), 0..builds(current) - armies.count)):
+  simultaneous action adjust(gone in subsets(sort_by(units(current), -far(it)), surplus(current)..surplus(current)), armies in subsets(sites(current), 0..builds(current)), fleets in subsets(ports(current), 0..builds(current) - armies.count)):
     label en: "Build or disband", ja: "増設か解散"
     when all(fleets, it not in armies)
     do:

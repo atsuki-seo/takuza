@@ -452,7 +452,7 @@ rules:
 
   fn rate(p: Player, res: Resource) -> int = 2 if owns_harbor(p, res.port) else 3 if owns_harbor(p, any_harbor) else 4
 
-  fn road_len(p: Player) -> int = max_of(groups(road_map where .top?.owner == p), .count, default: 0)
+  fn road_len(p: Player) -> int = longest_trail(road_map where .top?.owner == p, true)
 
   fn knights(p: Player) -> int = count(p.played, .kind == knight)
 

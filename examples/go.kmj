@@ -53,11 +53,11 @@ rules:
 
   fn chains(p: Player) -> list of list of Cell of board = groups(board where .top?.owner == p)
 
-  fn chain_at(n: Cell of board) -> list of Cell of board = first(groups(board where .top?.owner == n.top?.owner) where any(it, it == n))
+  fn chain_at(n: Cell of board) -> list of Cell of board = group_of(n, board where .top?.owner == n.top?.owner)
 
-  fn liberties(g: list of Cell of board) -> int = count(board, .empty and any(adjacent(it), it in g))
+  fn liberties(g: list of Cell of board) -> int = count(neighbors(g), .empty)
 
-  fn libs_at(n: Cell of board) -> int = liberties(chain_at(n))
+  fn libs_at(n: Cell of board) -> int = count(neighbors(chain_at(n)), .empty)
 
   fn legal(c: Cell of board) -> bool = (
     c.empty and c != ko and (
@@ -115,7 +115,7 @@ rules:
       set passes = 0
       set to_move = left_of(current)
 
-  fn border(r: list of Cell of board) -> list of Cell of board = board where .top?.dead == false and any(adjacent(it), it in r)
+  fn border(r: list of Cell of board) -> list of Cell of board = neighbors(r) where .top?.dead == false
 
   fn owns(p: Player, r: list of Cell of board) -> bool = border(r).count > 0 and all(border(r), .top?.owner == p)
 

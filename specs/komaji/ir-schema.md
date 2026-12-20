@@ -494,7 +494,11 @@ A `Lambda` is not an expression and has no `t`. It appears only where this docum
 | `lines` | `z, n` | none |
 | `groups` | `S` | none |
 | `connected` | `a, b, S` | none |
+| `group_of` | `c, S` | none |
+| `neighbors` | `S` | none |
+| `between` | `a, b` | none |
 | `distance` | `a, b` | none |
+| `longest_trail` | `S, P` | 2 |
 | `bottom` | `z` | none |
 
 ## 9. Triggers and event patterns
