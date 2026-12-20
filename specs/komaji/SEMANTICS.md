@@ -327,7 +327,7 @@ Children evaluate in the order of their fields in [ir-schema.md section 8](ir-sc
 Each call of `init` and `apply` has one step counter that starts at 0. It is one resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit). In `apply`, the resolution starts when the move is accepted. The check of the move comes before that, on counters of its own ([section 8.4](#84-validating-a-move)). The counter grows in three ways.
 
 1. **Node charge.** 1 step each time the evaluator starts an expression node, and 1 step each time the statement machine starts a statement ([section 5.2](#52-the-statement-loop)). A `Lambda` is not an expression and costs nothing itself. Its body costs its nodes each time it runs. A `Block` costs nothing.
-2. **Element charge.** The nodes and statements in the tables below charge for each element they produce, test, or process. [SPEC.md section 12.8](SPEC.md#128-step-limit) counts each element that a built-in, a range, a filter, or a collection store visits. This document counts every other operation over a collection that the engine provides in the same way.
+2. **Element charge.** The nodes and statements in the tables below charge for each element they produce, test, or process. [SPEC.md section 12.8](SPEC.md#128-step-limit) counts each item of a list literal, each element that a built-in, a range, or a filter visits, and each element of a value that a store writes, nested ones included ([section 4.6](#46-stores-and-clamping)). This document counts every other operation over a collection that the engine provides in the same way.
 3. **Search charge.** The search for a legal move charges as [section 8.2](#82-domains-and-the-canonical-search) defines. The check of a move charges in the same way on a counter of its own ([section 8.4](#84-validating-a-move)).
 
 After every charge, if the counter exceeds the limit (the header's `max_steps`, or 100,000), the call raises the fault `StepLimit`. The engine adds an element charge before it builds the collection, so a huge range faults before it is built.
@@ -336,6 +336,7 @@ Element charges of expression nodes:
 
 | Node | Extra steps |
 | --- | --- |
+| `ListLit` | The number of items. |
 | `Range` | The number of integers in the result. |
 | `Elements` | The number of elements in the result. |
 | `Filter` | The number of source elements tested. |
@@ -480,16 +481,16 @@ A store writes a value into a place with a declared type. These are the stores:
 - the field values and defaults of `put`,
 - a cell field initializer.
 
-Every store passes the value through `coerce` with the declared type of the place.
+Every store passes the value through `coerce` with the declared type of the place. `coerce` charges 1 for each element of each list, set, and map that it walks, before it walks them. So a store charges the number of elements in the value it writes, the elements of nested collections included, and a scalar costs nothing more.
 
 Each variable slot, piece field, and cell field has a store count. It is 0 when the place is created, by `init` for a slot or a cell field and by `put` for a piece field. Each `Set` statement adds 1 to the count of the place it writes, also when the value does not change. A store into a map entry adds 1 to the count of the slot or field that holds the map. Initializers, defaults, and the field values of `put` set no count. The count decides the token of a piece in the place ([section 11.4](#114-project)).
 
 ```rust
-fn coerce(t: &Type, v: Value, node: &str, out: &mut Diagnostics) -> Result<Value, Fault> {
+fn coerce(t: &Type, v: Value, node: &str, cx: &mut Cx) -> Result<Value, Fault> {
     Ok(match (t, v) {
         (Type::Range(a, b), Value::Int(x)) => {
             let y = x.clamp(*a, *b);
-            if y != x { out.push(Clamp { node: node.into(), value: x, stored: y }) }
+            if y != x { cx.diagnostics.push(Clamp { node: node.into(), value: x, stored: y }) }
             Value::Int(y)
         }
         (Type::Strict(a, b), Value::Int(x)) => {
@@ -497,10 +498,10 @@ fn coerce(t: &Type, v: Value, node: &str, out: &mut Diagnostics) -> Result<Value
             Value::Int(x)
         }
         (Type::Opt(u), Value::None) => Value::None,
-        (Type::Opt(u), v) => coerce(u, v, node, out)?,
-        (Type::List(u), Value::List(xs)) => Value::List(xs.into_iter().map(|x| coerce(u, x, node, out)).collect::<Result<_, _>>()?),
-        (Type::Set(u), Value::Set(xs)) => set_from(xs.into_iter().map(|x| coerce(u, x, node, out)).collect::<Result<_, _>>()?),
-        (Type::Map(_, u), Value::Map(xs)) => Value::Map(xs.into_iter().map(|x| coerce(u, x, node, out)).collect::<Result<_, _>>()?),
+        (Type::Opt(u), v) => coerce(u, v, node, cx)?,
+        (Type::List(u), Value::List(xs)) => { cx.charge(xs.len())?; Value::List(xs.into_iter().map(|x| coerce(u, x, node, cx)).collect::<Result<_, _>>()?) }
+        (Type::Set(u), Value::Set(xs)) => { cx.charge(xs.len())?; set_from(xs.into_iter().map(|x| coerce(u, x, node, cx)).collect::<Result<_, _>>()?) }
+        (Type::Map(_, u), Value::Map(xs)) => { cx.charge(xs.len())?; Value::Map(xs.into_iter().map(|x| coerce(u, x, node, cx)).collect::<Result<_, _>>()?) }
         (_, v) => v,
     })
 }
@@ -600,7 +601,7 @@ Each statement costs its node charge of 1 when it starts, plus the expression ch
 
 **`Set`.** Evaluate the target as a place, then `value`. A place is a global variable slot (`VarRef`), a per-player slot (`PlayerVar`, evaluating `player`), a piece field or cell field (`Field`, evaluating `obj`), or a map entry (`Index` with mode `map`, evaluating `obj` as a place and then the key). Then apply `op` ([ir-schema.md section 7.1](ir-schema.md#71-set-operators)).
 
-| `op` | Effect | Element charge |
+| `op` | Effect | Element charge, besides `coerce` |
 | --- | --- | --- |
 | `assign` | Store the value. | 0 |
 | `add`, `sub` | Store `old + v` or `old - v`, computed with checked arithmetic. | 0 |
@@ -611,11 +612,11 @@ Each statement costs its node charge of 1 when it starts, plus the expression ch
 | `append` | Add the element at the end of the list. | 0 |
 | `append_all` | `append` each element in order. | Elements of the value |
 
-The new value goes through `coerce` ([section 4.6](#46-stores-and-clamping)), and the store count of the place grows by 1. For `insert`, `append`, and each element of `insert_all` and `append_all`, the element is coerced to the element type first. Writing a field of a removed piece is the fault `Removed`.
+The new value of `assign`, `add`, and `sub` goes through `coerce` ([section 4.6](#46-stores-and-clamping)), and the store count of the place grows by 1. For `insert`, `append`, and each element of `insert_all` and `append_all`, only the element goes through `coerce`, with the element type, and the elements already in the place are not walked again. `coerce` charges the elements that it walks, so `set grid = c` charges every element of `c`, nested ones included. Writing a field of a removed piece is the fault `Removed`.
 
 **`Move`.** Evaluate `item`, then `to`. If `item` is a piece, move it. If it is a collection, move each piece in collection order. Each piece is one `relocate` ([section 5.4](#54-moving-a-piece)). Element charge: the number of pieces.
 
-**`Put`.** Evaluate `n`, then each given field value in `Put.fields` order, then the default of each other field in `ComponentDecl.fields` order, then `to`. Each value goes through `coerce` with the field type. Then create `max(n, 0)` pieces, one at a time. Creating the piece with id 10,000 is the fault `PieceLimit`. Each new piece takes the next id, `removed = false`, the field values, a store count of 0 for each field, an empty reveal set, and epoch 0. It enters the destination as in [section 5.4](#54-moving-a-piece), without a leave. Then `emit(Enter { created: true, .. })` and `raise(enter(piece, zone))`. Element charge: the number of pieces.
+**`Put`.** Evaluate `n`, then each given field value in `Put.fields` order, then the default of each other field in `ComponentDecl.fields` order, then `to`. Each value goes through `coerce` with the field type. Then create `max(n, 0)` pieces, one at a time, each with its own copy of the field values. Creating the piece with id 10,000 is the fault `PieceLimit`. Each new piece takes the next id, `removed = false`, the field values, a store count of 0 for each field, an empty reveal set, and epoch 0. It enters the destination as in [section 5.4](#54-moving-a-piece), without a leave. Then `emit(Enter { created: true, .. })` and `raise(enter(piece, zone))`. Element charge: the number of pieces, plus for each piece the number of elements in its field values, nested ones included.
 
 **`Draw`.** Evaluate `n`, then `from`, then `to`.
 
@@ -1361,7 +1362,7 @@ fn init(ir: &Ir, options: &Options, seed: [u8; 32]) -> Result<(State, Vec<Record
     create_zones(&mut s, &mut cx)?;             // canonical order, each cell field default evaluated once per instance, also for corners and sides, every store count 0
     for slot in variable_slots() {              // canonical variable slot order
         let v = eval(&slot.decl.init, no_current)?;
-        s.vars.push(coerce(&slot.decl.t, v, &slot.decl.id, &mut cx.diagnostics)?);
+        s.vars.push(coerce(&slot.decl.t, v, &slot.decl.id, &mut cx)?);
         s.var_stores.push(0);
     }
     if let Some(setup) = &ir.rules.setup {
@@ -1378,7 +1379,7 @@ fn init(ir: &Ir, options: &Options, seed: [u8; 32]) -> Result<(State, Vec<Record
 - Options that the lobby does not give take their default. A per-player option takes its default for each seat that the lobby gives no value. A value outside its type, a player count outside the header range, or a `lobby` condition that is false or faults is an error of the call, not a rule fault. `check_options` evaluates the conditions with a step counter of its own.
 - `eval_seat_sets` evaluates the sets in declaration order, after the options and before the variable initializers. Its steps count toward `init`, and a rule fault in it stops the match before it starts ([SPEC.md section 5.5](SPEC.md#55-setup)).
 - Enum data values are constants of the IR, not part of the state ([section 9.4](#94-enum-data)). `init` does not evaluate them.
-- A cell field default is evaluated once per zone instance and stored in every cell of it, through `coerce`.
+- A cell field default is evaluated once per zone instance and stored in every cell of it, through `coerce` once for each cell, so each cell charges the elements of the value.
 - `init` is one resolution with its own step counter. A rule fault in an initializer or in `setup` stops the match before it starts ([SPEC.md section 5.5](SPEC.md#55-setup)). So does a fault in the rest of `init`, the flow up to the first decision ([Q33](#142-settled-by-the-second-answers)).
 - `setup` drains the queue after each statement like any block ([section 6.2](#62-drain-points)). The end clauses are not checked after `setup`, because SPEC.md lists no end check there.
 
@@ -1699,7 +1700,7 @@ The first draft of this document asked SPEC.md and ir-schema.md 31 questions. Th
 | Q11 | What does `end turn` do outside a turn action? | Outside a turn it is `E0305`. In a `turn_start` trigger it ends the turn before the first decision. | [SPEC.md 7](SPEC.md#7-effects) |
 | Q12 | What happens when a trigger asks during `setup`? | The checker rejects it (`E0402`). | [SPEC.md 5.5](SPEC.md#55-setup) |
 | Q13 | What does a rule fault in an initializer or in `setup` do? | The match does not start, and the platform reports it to the creator. [Q33](#142-settled-by-the-second-answers) covers the rest of `init`. | [SPEC.md 5.5](SPEC.md#55-setup) |
-| Q14 | Which collection work costs steps? | Each element that a built-in, a range, a filter, or a collection store visits. | [SPEC.md 12.8](SPEC.md#128-step-limit) |
+| Q14 | Which collection work costs steps? | Each item of a list literal, each element that a built-in, a range, or a filter visits, and each element of a stored value, nested ones included. | [SPEC.md 12.8](SPEC.md#128-step-limit) |
 | Q15 | May early evaluation change the step count, and what does a fault in the move tree do? | No. The canonical evaluation decides the count. A fault in the check of one candidate makes that candidate not legal, in the canonical search, in the move tree, and in validation alike. | [SPEC.md 13.2](SPEC.md#132-how-each-construct-becomes-finite) |
 | Q16 | Does the piece limit count live or created pieces? | Created pieces. | [SPEC.md 18](SPEC.md#18-limits) |
 | Q17 | What does `shuffle` do on `slots` and spatial zones? | `slots` shuffles every slot. A spatial zone is `E0201`. | [SPEC.md 7](SPEC.md#7-effects) |

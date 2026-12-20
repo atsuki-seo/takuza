@@ -455,6 +455,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** A page charged nothing to any resolution and had no bound of its own. A domain of two million integers with a rare `where` ran a page for many times the step limit, and the checker only warns about such a decision (`W0304`).
 - **Alternatives.** Keep `start` as a count of children, which makes every page run the candidates before it again, so the children past one budget of work appear on no page. Or give each child its own budget, which bounds a child but not a page with many candidates that fail.
 
+### Steps of stored collections
+
+- **Status.** Changed in 0.3.
+- **Choice.** `coerce` charges 1 for each element of each list, set, and map that it walks. So every store, a `set`, an initializer, or the field values of `put`, charges the number of elements in the value it writes, nested ones included. `insert` and `append` walk only the new element. `put` charges the elements of the field values for each piece, and a cell field default charges them for each cell. A list literal charges 1 for each item. [SPEC.md section 12.8](../../specs/komaji/SPEC.md#128-step-limit), [SEMANTICS.md section 4.2](../../specs/komaji/SEMANTICS.md#42-steps), [section 4.6](../../specs/komaji/SEMANTICS.md#46-stores-and-clamping), and [section 5.3](../../specs/komaji/SEMANTICS.md#53-statements). Source: [interrogate D4](../research/interrogate-determinism.md).
+- **Why.** A store, its coercion, and a list literal charged no element steps. `values(a, i => b)` returns `n` lists of `n` elements for `n` visits, so one resolution within the step limit stored a value of tens of tebibytes, and every engine had to encode and hash it.
+- **Alternatives.** Charge the store for each element and `coerce` again for each integer that it clamps, which charges a list of integers twice for one walk. Or charge `values` and `concat` for the nested elements of their results, which charges values that are never stored and still leaves a store of a shared list unbounded.
+
 ## Visibility
 
 ### Owner of pieces in global zones

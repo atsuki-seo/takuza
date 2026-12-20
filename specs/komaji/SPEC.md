@@ -944,7 +944,7 @@ At the start of the match, the server publishes the SHA-256 hash of the seed. Af
 
 ### 12.8 Step limit
 
-A resolution is the work from one accepted move to the next decision point. The engine counts one step for each IR expression node it evaluates, each IR statement it runs, and each element that a built-in, a range, a filter, or a collection store visits. So `0..1000000` costs a million steps, not one. Counting over IR nodes makes the count the same in every engine ([ir-schema.md](ir-schema.md)). A resolution that exceeds the step limit ([section 18](#18-limits)) is a rule fault.
+A resolution is the work from one accepted move to the next decision point. The engine counts one step for each IR expression node it evaluates, each IR statement it runs, each item of a list literal, each element that a built-in, a range, or a filter visits, and each element of a value that a store writes, the elements of nested lists, sets, and maps included. So `0..1000000` costs a million steps, not one, and a stored list of lists costs every element in it. Counting over IR nodes makes the count the same in every engine ([ir-schema.md](ir-schema.md)). A resolution that exceeds the step limit ([section 18](#18-limits)) is a rule fault.
 
 The check of a move comes before the engine accepts it, so it is not part of the resolution. Each act move, each order of a sheet, and each answer is checked as one candidate, with a step budget of its own equal to the step limit ([section 13.2](#132-how-each-construct-becomes-finite)). A check that runs past it makes the move not legal. The check of an order when a simultaneous node reveals works the same way ([section 12.6](#126-simultaneous-resolution)).
 
