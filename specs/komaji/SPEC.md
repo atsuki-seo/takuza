@@ -377,7 +377,7 @@ zone board: hex radius 3 of Stone, public:
 var NAME: TYPE = EXPR [, VISIBILITY]
 ```
 
-A variable at the top level of `rules` is global. A variable inside `per player` exists once for each player. The initializer runs before `setup`. It may read `players` and other variables declared above it.
+A variable at the top level of `rules` is global. A variable inside `per player` exists once for each player. The initializer runs before `setup`. It may read `players`, the options, the zones, and the variables declared above it. Zones are empty before `setup`, so a zone read there holds no pieces.
 
 Variable visibility is `public` (the default), `owner_only` (per-player variables only: the owning player sees it), or `hidden` (no player sees it).
 
