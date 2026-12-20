@@ -247,7 +247,7 @@ Each piece also has these built-in members:
 | `.location` | zone | The zone that holds the piece. |
 | `.position` | `Cell?` | The cell that holds the piece, if the zone is spatial. |
 
-`x is Card` tests whether a piece is of a component type. A zone that holds several component types uses `or`, as in `of Stone or Rock`.
+`x is Card` tests whether a piece is of a component type. It does not narrow the type of `x`. A zone that holds several component types uses `or`, as in `of Stone or Rock`.
 
 ### 4.4 Players
 
@@ -377,7 +377,7 @@ Variable visibility is `public` (the default), `owner_only` (per-player variable
 
 ### 5.5 Setup
 
-`setup:` holds effects that run once, after the variables are initialized and before the flow starts. Setup cannot `ask` (`E0402`), because no player can be asked before the game starts. Setup can use randomness.
+`setup:` holds effects that run once, after the variables are initialized and before the flow starts. Setup cannot `ask` (`E0402`), because no player can be asked before the game starts. A trigger with an `ask` that an event of `setup` can start is also `E0402`. Setup can use randomness. A rule fault in an initializer or in `setup` stops the match before it starts, and the platform reports it to the creator.
 
 ### 5.6 Functions
 
@@ -429,6 +429,8 @@ From lowest to highest:
 
 `and` and `or` evaluate left to right and stop early. Comparisons do not chain.
 
+`==` and `!=` compare two values of one scalar type: `bool`, `int`, an enum, `Player`, a piece, a cell, or a zone. Either side may be optional, so `x == none` works. `<`, `<=`, `>`, and `>=` compare integers only. `?.` on a value that is not optional is a type error (`E0201`).
+
 ### 6.2 Ranges
 
 `a..b` as an expression is the list of integers from `a` to `b`, ascending. When `b < a`, the list is empty. The bounds are evaluated at run time, so `0..current.coins` is a valid action domain.
@@ -453,7 +455,10 @@ The subject scope rules:
 2. Every later argument is evaluated once per element, with the subject set to that element.
 3. `S where P` evaluates `P` with each element of `S` as the subject.
 4. `look` bodies have the piece or cell as the subject. `rank by` and `skip when` have the player as the subject.
-5. `S as x` names the element `x` and leaves the subject unchanged. `sum(Resource as r, .stock[r])` inside `rank by` sums over resources while `.stock` still reads the player.
+5. `S as x` names the element `x` and leaves the subject unchanged. `sum(Resource as r, .stock[r])` inside `rank by` sums over resources while `.stock` still reads the player. `as` is allowed only on the collection argument of a built-in that takes per-element arguments (`E0206`).
+6. A named argument, such as `default:`, is evaluated once, in the enclosing scope.
+
+A local name (a parameter, a `let`, a `for each` name, or an `as` name) cannot hide another local name, a name declared in `rules`, or an enum member (`E0110`).
 
 Using `.name` or `it` where no subject exists is `E0202`.
 
@@ -463,9 +468,9 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | --- | --- | --- | --- |
 | `players` | `list of Player` | rules, view | All players, in seat order. |
 | `player_count` | `int` | rules, view | The number of players. |
-| `current` | `Player` | rules, view | The player whose turn it is, or the actor of a simultaneous action ([section 9.3](#93-simultaneous-actions)). The checker reports `E0301` where no current player exists: in `setup`, in a flow `do` block, in an `end when` clause, and in procedures called from those. In a view, `current` has type `Player?`. |
+| `current` | `Player` | rules, view | The player whose turn it is, or the actor of a simultaneous action ([section 9.3](#93-simultaneous-actions)). The checker reports `E0301` where no current player exists: in `setup`, in a flow `do` block, in an `end when` clause, in `skip when`, and in procedures called from those. In a view, `current` has type `Player?`. |
 | `turn_number` | `int` | rules, view | The number of turns started since the game began. It is 1 during the first turn. |
-| `round_number` | `int` | rules, view | The iteration count of the innermost running `rounds` node, starting at 1. |
+| `round_number` | `int` | rules, view | The iteration count of the innermost running `rounds` node, starting at 1. It is 0 outside every `rounds` node. |
 | `flow_done` | `bool` | rules | `true` after the flow has finished. |
 | `me` | `Player` | view | The player looking at the screen. [Section 15.2](#152-view-scope) covers spectators. |
 | `timer` | record | view | The current decision clock: `.remaining_ms`, `.total_ms`, `.running`. Without a `timeout` in the header, or while no decision is pending, all three are `0`, `0`, and `false`. |
@@ -506,15 +511,15 @@ Effects are the statements in `setup`, `do` blocks, procedures, and triggers. Ea
 | --- | --- |
 | `let x = E` | Binds a local name. Locals cannot be reassigned. |
 | `set L = E`, `set L += E`, `set L -= E` | Assigns a variable, a per-player variable, a variable field of a piece, a cell field, or a map entry. On `int`, `+=` and `-=` add and subtract. On a set, they add and remove an element or each element of a collection. On a list, `+=` appends an element or each element of a collection, and `-=` is a type error. A store into a range-typed place clamps ([section 4.1](#41-primitive-types)). |
-| `move X to D` | Moves a piece, or each piece of a collection in order, to destination `D`. `D` is a container zone, a cell, or `bottom(z)`. A stack receives the piece on top. A `slots` zone puts it in the lowest empty slot. A full `slots` zone is a rule fault. A spatial zone is not a destination. Name a cell. |
+| `move X to D` | Moves a piece, or each piece of a collection in order, to destination `D`. `D` is a container zone, a cell, or `bottom(z)`. A stack receives the piece on top. A `slots` zone puts it in the lowest empty slot. A full `slots` zone is a rule fault. A spatial zone is not a destination. Name a cell. A move into the container the piece is already in still raises `leave` and `enter`, puts a stack piece on top, and keeps the reveal set. |
 | `put [N] T(fields) to D` | Creates `N` new pieces (default 1) of component `T` and places them like `move`. Every field without a default must be given. |
 | `draw N from Z to D` | Moves the top piece of stack `Z` to `D`, `N` times. When `Z` is empty, `refill` applies if declared. Otherwise the draw stops early. `N` at or below 0 draws nothing. |
-| `shuffle Z` | Puts the pieces of `Z` in a uniformly random order. |
+| `shuffle Z` | Puts the pieces of `Z` in a uniformly random order. On a `slots` zone, the shuffle covers every slot, so empty slots move too. A spatial zone cannot be shuffled (`E0201`). |
 | `let x = roll [N] dK` | Rolls `N` dice (default 1) with `K` sides. With no count or the literal `1`, the result is an `int` from 1 to `K`. Any other count gives a `list of int`. Every player sees the result. |
-| `let x = random N from S` | Chooses `N` distinct elements of `S` uniformly at random. `N` given as the literal `1` returns one element. Any other `N` returns a list in the order of `S`. `N` larger than `S.count` is a rule fault. The choice is not announced. |
+| `let x = random N from S` | Chooses `N` distinct elements of `S` uniformly at random. `N` given as the literal `1` returns one element. Any other `N` returns a list in the order of `S`. `N` larger than `S.count`, or below 0, is a rule fault. The choice is not announced. |
 | `reveal X to P` | Shows piece `X` (or each piece of a collection) to player `P` (or each player of a collection). The reveal lasts until the piece moves to another container or its zone is shuffled. |
-| `remove X` | Destroys a piece, or each piece of a collection. |
-| `end turn` | Ends the turn once the current action finishes ([section 8.3](#83-turns)). The rest of the action still runs. |
+| `remove X` | Destroys a piece, or each piece of a collection. The fields of a removed piece stay readable, so a trigger on its `leave` can read them. Any other use of a removed piece is a rule fault. |
+| `end turn` | Ends the turn once the current action finishes ([section 8.3](#83-turns)). The rest of the action still runs. In a `turn_start` trigger it ends the turn before the first decision. Where no turn can be running, such as in `setup` or a flow `do` block, it is an error (`E0305`). |
 | `let x = ask P: pick ...` | Asks player `P` to choose ([section 7.1](#71-ask)). |
 | `if C: ... elif C: ... else: ...` | Conditional. |
 | `for each x in S: ...` | Runs the block once per element of `S`. The engine takes a snapshot of `S` before the first iteration, so changes inside the loop do not change which elements it visits. |
@@ -539,9 +544,9 @@ let target = ask P: pick COUNT from S
 
 `S` is any finite collection: pieces, cells, players, enum members, or integers. To offer named choices, declare an enum and pick from it, as `pick 1 from Bonus` does in `gem_market.kmj`.
 
-If `S` has fewer elements than the minimum count, the ask is a rule fault. Guard the ask with `if` or with the action's `where` and `when` clauses. If exactly one answer is possible, and the checker proves that the option set and the count read only public data, the engine takes the answer without asking. Otherwise the engine asks even when one answer is possible, so other players cannot learn how many options the asked player had. The log entry of an automatic answer goes to the asked player only.
+The engine drops repeated elements of `S` before it asks, keeping the first of each. If `S` then has fewer elements than the minimum count, the ask is a rule fault. Guard the ask with `if` or with the action's `where` and `when` clauses. If exactly one answer is possible, and the checker proves that the option set and the count read only public data, the engine takes the answer without asking. Otherwise the engine asks even when one answer is possible, so other players cannot learn how many options the asked player had. The log entry of an automatic answer goes to the asked player only.
 
-The binding name identifies the ask. Its full name is `OWNER.NAME`, where `OWNER` is the enclosing action, procedure, or named trigger. A view refers to `play.victim` or `set_bonus.bonus` in a `prompt for` line. An ask inside an unnamed trigger is `E0601`.
+The binding name identifies the ask. Its full name is `OWNER.NAME`, where `OWNER` is the enclosing action, procedure, or named trigger. For an ask written directly in a flow `do` block, the owner is the enclosing phase. A view refers to `play.victim` or `set_bonus.bonus` in a `prompt for` line. An ask inside an unnamed trigger, or in a `do` block outside every phase, is `E0601`. Two asks with one full name are `E0108`.
 
 ## 8. Flow
 
@@ -594,7 +599,7 @@ turns from E [clockwise | counterclockwise] [once] [until C] [skip when P]:
 
 A turn belongs to one player, who is `current` during the turn.
 
-1. The engine raises `turn_start(p)` and increments `turn_number`.
+1. The engine increments `turn_number` and raises `turn_start(p)`.
 2. The engine evaluates `actions: N` if present.
 3. The player chooses one legal move from the actions in `allow`. Without `allow`, every action that is not `simultaneous` is allowed.
 4. The engine resolves the move ([section 12.4](#124-resolving-a-move)).
@@ -670,7 +675,9 @@ Each pattern matches one event parameter.
 | `p.vault` | Any player's zone `vault`, and binds that player to `p`. |
 | An enum member, phase name, or action name | That value. |
 
-The `when` condition is evaluated when the event is raised, with the pattern names bound. If it is false, the trigger does not run for this event.
+The `when` condition is evaluated when the event is raised, with the pattern names bound. For `leave` and `enter`, the piece is already in its new place when the condition is evaluated. If the condition is false, the trigger does not run for this event.
+
+A pattern can also be an integer literal, which matches that number, as in `round_start(3)`.
 
 A trigger that contains an `ask` needs a name (`as set_bonus`), so that views can refer to the ask.
 
@@ -682,9 +689,9 @@ end when CONDITION: draw
 end when CONDITION: rank by KEY, KEY, ...
 ```
 
-- `winner E` makes player `E` the winner, or every player in a collection `E`. Everyone else loses.
+- `winner E` makes player `E` the winner, or every player in a collection `E`. Everyone else loses. An empty collection makes every player lose.
 - `draw` ends the game with no winner.
-- `rank by` sorts players by the first key, highest first, then by the next keys to break ties. The subject is the player. Players with equal keys share a rank.
+- `rank by` sorts players by the first key, highest first, then by the next keys to break ties. The subject is the player. Players with equal keys share a rank, and the next rank skips the shared places: 1, 1, 3.
 
 The engine checks the clauses in source order at the check points in [section 12.4](#124-resolving-a-move). The first clause whose condition holds ends the game. An `end when` clause cannot read `current` (`E0301`).
 
@@ -744,7 +751,9 @@ The engine resolves a move in these steps.
 - The events that the flow raises (`turn_start`, `turn_end`, `phase_start`, `phase_end`, `round_start`, `round_end`) are drain points too. The engine runs the queue right after it raises each of them, before any end check that follows.
 - Inside a trigger body, `current` is the player who was current when the event was raised. A trigger whose event can be raised while no player is current may not read `current` (`E0301`).
 
-An `if`, `for each`, or `match` counts as one statement for this purpose only after it completes. Triggers raised inside a loop body run after each statement inside the loop.
+The queue runs after every simple statement at any depth, including statements inside `if`, `match`, and `for each` bodies. A compound statement does not add a drain point of its own.
+
+When an answer resumes an ask inside a trigger that a flow event started, the engine checks the end conditions when the resumed work finishes.
 
 **End checks.** End conditions are checked only at these points: after a move resolves completely, after each flow `do` block, after each `turn_end`, and when the flow finishes. An end check never happens while a resolution is suspended at an ask. So a game never ends in the middle of an effect.
 
@@ -772,6 +781,8 @@ A `simultaneous` node runs in these steps.
 
 Asks inside a simultaneous action run in turn, during step 4.
 
+A replacement does not count toward the move limit of [section 18](#18-limits). A participant may replace a submission at most 20 times in one node. The engine rejects further replacements.
+
 ### 12.7 Randomness
 
 All randomness in a match comes from one stream.
@@ -790,7 +801,7 @@ At the start of the match, the server publishes the SHA-256 hash of the seed. Af
 
 ### 12.8 Step limit
 
-A resolution is the work from one accepted move to the next decision point. The engine counts one step for each IR expression node it evaluates, each IR statement it runs, and each element a built-in visits. Counting over IR nodes makes the count the same in every engine ([ir-schema.md](ir-schema.md)). A resolution that exceeds the step limit ([section 18](#18-limits)) is a rule fault.
+A resolution is the work from one accepted move to the next decision point. The engine counts one step for each IR expression node it evaluates, each IR statement it runs, and each element that a built-in, a range, a filter, or a collection store visits. So `0..1000000` costs a million steps, not one. Counting over IR nodes makes the count the same in every engine ([ir-schema.md](ir-schema.md)). A resolution that exceeds the step limit ([section 18](#18-limits)) is a rule fault.
 
 ### 12.9 Timeouts
 
@@ -800,7 +811,7 @@ Choose the first domain value with care. For example, `bid(amount in 0..current.
 
 ### 12.10 Rule faults
 
-A rule fault is an error in the rules that the checker could not rule out, such as a `first` of an empty list, an out-of-range assignment, or an exceeded step limit. When a fault happens:
+A rule fault is an error in the rules that the checker could not rule out, such as a `first` of an empty list, an index outside a list, or an exceeded step limit. When a fault happens:
 
 1. The engine discards the partial resolution. The state goes back to the moment before the move.
 2. The match stops with the status `faulted` and no result.
@@ -834,7 +845,7 @@ The engine removes every branch that has no leaf. So a highlighted element alway
 | `pick N from S` | Every `N`-element combination of `S`. |
 | `pick a..b from S`, `pick up to N from S` | Every combination with a size in the range. |
 
-An implementation may evaluate a conjunct of `where` or `when` as soon as the parameters it reads are bound, but the result must equal the full product filtered by every condition.
+An implementation may evaluate a conjunct of `where` or `when` as soon as the parameters it reads are bound, but the result must equal the full product filtered by every condition. Inside a resolution, the step count follows the canonical evaluation of [SEMANTICS.md](SEMANTICS.md), so early evaluation must not change it. A rule fault while the engine builds a move tree stops the match as faulted.
 
 ### 13.3 Canonical order
 
@@ -859,7 +870,9 @@ The server holds the full state. For each viewer it computes a projection: the s
 
 For a per-player zone, the owner is the player who has the zone. For a global zone declared `owner_only`, the owner of each piece is its `owner` field, and the checker requires every component in the zone to have one (`E0801`). This rule supports boards where each player sees only their own pieces.
 
-`reveal X to P` adds `P` to the reveal set of `X`. A viewer in the reveal set sees `X` as `public`. Moving `X` to another container or shuffling its zone clears the set.
+`reveal X to P` adds `P` to the reveal set of `X`. A viewer in the reveal set sees `X` as `public`. Moving `X` to another container or shuffling its zone clears the set. In a spatial zone, each cell is a container. A reveal does not show a piece in a `count_only` zone. Every viewer learns that a reveal happened, and only the players in the set see the piece.
+
+Cell fields are visible wherever the zone is not `count_only`.
 
 ### 14.2 Variable visibility
 
@@ -893,6 +906,7 @@ The server projects each event for each viewer.
 ### 14.5 Decisions in projections
 
 - Every viewer sees which players the engine is waiting for.
+- Only the answering player receives the record of an answer. Other players see its effects through events.
 - Only the deciding player sees the ask name, its prompt, its options, and its legal move tree. Other players see "waiting for Alice". So the choice of which ask to show does not leak which branch of an effect is running.
 - Every player can see when a turn ends because the player had no legal move, and when a player is left out of a simultaneous node, as at a real table. The checker warns (`W0804`) when either fact depends on hidden information.
 - In a simultaneous node, every viewer sees who has submitted. Only the submitter sees their own submission before the reveal, including each replacement.
@@ -939,7 +953,7 @@ A view has at most one `layout`, any number of `look` declarations, gesture bind
 
 A view reads the projection of `me`. In a view:
 
-- The checker types every face field of a piece that might be hidden from `me` as optional. For example, in `Hand(p.hand)` for another player `p`, `.suit` has type `Suit?`. In a `back` look ([section 15.4](#154-looks)) the checker allows only public fields.
+- The checker types every value that might be hidden from `me` as optional: a face field of a piece, another player's `owner_only` variable, and a `hidden` variable. For example, in `Hand(p.hand)` for another player `p`, `.suit` has type `Suit?`. In a `back` look ([section 15.4](#154-looks)) the checker allows only public fields.
 - A view may call a rules `fn` only when every read in it is public (`E0803`). `Counter(territory(p))` in `honeycomb.kmj` is allowed because the board is public.
 - A view cannot run effects, roll dice, or declare actions.
 - A spectator has no `me`. The checker still types `me` as `Player`, and the client leaves out every layout node whose expression reads `me`.
@@ -1111,6 +1125,8 @@ view mobile extends desktop when width < 720:
     ...
 ```
 
+A view's `when` condition may read only `width`, `height`, and literals (`E0911`).
+
 The client chooses a view in this order:
 
 1. The view the player forced in the client settings, if any.
@@ -1119,7 +1135,7 @@ The client chooses a view in this order:
 
 The client evaluates the choice again when the viewport size changes, so turning a phone or resizing a window can switch views. A file with a single view uses it on every screen.
 
-`extends PARENT` copies the parent's looks, gesture bindings, and prompts. The child must declare its own `layout` and may declare nothing else (`E0903`). If a parent binding names an instance, such as `dial`, and the child layout has no instance with that name, the binding is inactive in the child, and the checker warns (`W0904`).
+`extends PARENT` copies the parent's looks, gesture bindings, and prompts. The child must declare its own `layout` and may declare nothing else (`E0903`). The parent cannot itself use `extends` (`E0909`). If a parent binding names an instance, such as `dial`, and the child layout has no instance with that name, the binding is inactive in the child, and the checker warns (`W0904`).
 
 ## 16. Custom parts
 
@@ -1142,6 +1158,7 @@ part BidDial from "parts/bid-dial.ts":
 - `events` are the outputs, with typed parameters.
 - A custom part takes named props only, never a positional argument.
 - A prop name cannot be a reserved keyword (`E0107`), because `fallback:` reads props as bare names.
+- Every prop of a custom part is required in each call (`E0912`).
 - `fallback` names a built-in part to use when the custom part cannot run ([section 16.7](#167-fallback)). Its arguments may read the props.
 
 The Komaji declaration is the whole contract. What the module draws, and how, is up to the creator. The platform generates TypeScript types for the props, the events, and the host API from the declaration. [parts-api.d.ts](parts-api.d.ts) defines the host API.
@@ -1200,38 +1217,56 @@ The checker runs these checks before a game can be published. Errors block publi
 
 | Code | Check |
 | --- | --- |
+| `E0001` | A lexical error, such as a tab in indentation or an unclosed string. |
+| `E0002` | A syntax error. |
+| `E0003` | An IR document does not match the schema, or a recorded type differs from the computed one. |
+| `E0004` | The header or the file structure is wrong: a missing or unknown header key, a bad value, no `flow` or two, or two `setup` blocks. |
 | `E0101` | `rules` names something that only views can see. |
 | `E0102` | A name is unknown. |
 | `E0103` | A declaration shadows a built-in name. |
 | `W0106` | An identifier mixes scripts. |
 | `E0104` | A bare enum member name is ambiguous. |
-| `E0105` | Two declarations in `rules` have the same name. |
+| `E0105` | Two declarations in one namespace have the same name. |
 | `E0107` | A reserved keyword is used as a name that expressions or statements refer to. |
+| `E0108` | Two asks have the same full name. |
+| `E0109` | A variable initializer reads a variable declared after it, directly or through a function. |
+| `E0110` | A local name hides another local name, a `rules` declaration, or an enum member. |
 | `E0201` | A type mismatch, including `.` on an optional value. |
 | `E0202` | `.name` or `it` is used where no subject exists. |
 | `E0203` | A `match` does not cover every member. |
 | `E0204` | A literal is outside the range type it is stored into. |
+| `E0206` | `as` is written outside the collection argument of a built-in with per-element arguments. |
+| `E0207` | A value that must be constant reads state: enum data, a field default, or an option default. |
+| `E0208` | The target of `set` is not a place that can be set, such as an option, a face field, a local name, or a list element. |
+| `E0209` | Two `match` cases name the same member. |
 | `W0205` | A store into a range-typed place can clamp. |
 | `E0301` | `current` is used where no player is current. |
 | `E0302` | An action parameter has no finite domain. |
 | `E0303` | A simultaneous action is in `allow`, or a turn action is in a `simultaneous` node. |
+| `E0305` | `end turn` can run where no turn is running. |
 | `W0304` | A decision can have more legal moves than the move budget. |
-| `E0402` | `setup` contains an `ask`. |
+| `E0402` | `setup` contains an `ask`, or can start a trigger that contains one. |
 | `E0501` | A function or procedure calls itself, directly or indirectly. |
-| `E0601` | An `ask` is inside an unnamed trigger. |
+| `E0601` | An `ask` is inside an unnamed trigger, or directly in a `do` block outside every phase. |
 | `W0602` | Triggers can raise each other in a cycle. |
 | `W0701` | The flow can finish while no end clause holds. |
 | `W0702` | An action is never allowed: no `turns` node allows it and no `simultaneous` node lists it. |
 | `E0801` | An `owner_only` global zone holds a component without an `owner` field. |
 | `E0802` | An action's or ask's options depend on information the deciding player cannot see. |
 | `E0803` | A view calls a rules function that reads non-public state. |
-| `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move, or whether a player is left out of a simultaneous node. Other players can see each of these. |
+| `E0805` | A global variable is declared `owner_only`. |
+| `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move, whether a player is left out of a simultaneous node, or a flow condition such as `repeat until`, `skip when`, or `end when`. Other players can see each of these. |
 | `E0901` | A layout uses an unknown slot. |
 | `W0902` | An action has no gesture binding and no generated binding can reach it. |
 | `E0903` | A view with `extends` declares something other than `layout`. |
 | `E0905` | A part call passes a prop that the part does not declare. |
 | `E0906` | A layout gives children to a part that takes none. |
 | `E0907` | A layout has more than one `Prompt` or more than one `ActionBar`. |
+| `E0908` | Two instances in one layout share an `as` name, or `as` appears inside a layout `for each`. |
+| `E0909` | A view extends a view that itself extends another. |
+| `E0910` | A look template cannot draw its target, or one target has two looks. |
+| `E0911` | A view `when` condition reads something other than `width`, `height`, and literals. |
+| `E0912` | A part call leaves out a required prop. |
 | `W0904` | An inherited binding names an instance the child layout does not have. |
 
 The sample messages below come from broken variants of the examples. Line numbers refer to the variant. Each message names the problem, points at the source, and says how to fix it.
@@ -1316,8 +1351,8 @@ error[E0101]: `me` is not available in rules
 | Limit | Default | Header key | When exceeded |
 | --- | --- | --- | --- |
 | Steps per resolution | 100,000 | `max_steps` | Rule fault. |
-| Moves per match | 5,000 | `max_moves` | The match ends in a draw with the reason "move limit". |
-| Pieces per match | 10,000 | none | Rule fault. |
+| Moves per match | 5,000 | `max_moves` | The match ends in a draw with the reason "move limit", at once, even while a resolution waits at an ask. Simultaneous replacements do not count. |
+| Pieces per match | 10,000 created | none | Rule fault. Removed pieces still count. |
 | Move budget: move tree nodes per decision | 50,000 | none | The engine builds and sends the tree in pages. The checker warns (`W0304`) when a decision can exceed it. |
 | Continuation depth | Set by the source nesting | none | Cannot be exceeded. |
 | Custom part heartbeat | 2 seconds | none | The instance is replaced by its fallback. |

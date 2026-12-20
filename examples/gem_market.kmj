@@ -111,6 +111,7 @@ rules:
 
   end when any(players, score(it) >= goal): rank by score(it), .coins
   end when gem_deck.count == 0 and market.count == 0: rank by score(it), .coins
+  end when flow_done: rank by score(it), .coins
 
 view:
   layout:

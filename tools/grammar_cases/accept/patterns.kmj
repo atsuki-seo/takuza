@@ -1,0 +1,17 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  flow:
+    phase reveal:
+      rounds 3:
+        do:
+          remove deck
+  on phase_start(reveal) as at_reveal:
+    remove deck
+  on round_start(3):
+    remove deck
+
+view:
+  prompt for at_reveal.set: "x"

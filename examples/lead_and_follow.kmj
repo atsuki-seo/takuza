@@ -20,7 +20,7 @@ rules:
     zone hand: set of Card, owner_only
     zone played: slots 1 of Card, public
     zone won: stack of Card, count_only
-    var tricks: 0..13 = 0
+    var tricks: int = 0
     var score: int = 0
 
   var dealer: Player = players[0]

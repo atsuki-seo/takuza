@@ -161,7 +161,8 @@ fn_decl         ::= "fn" name "(" [ typed_params ] ")" "->" type "=" expr NEWLIN
 def_decl        ::= "def" name "(" [ typed_params ] ")" ":" block
 
 trigger_decl    ::= "on" any_name "(" [ pattern ( "," pattern )* ] ")" [ "as" any_name ] [ "when" expr ] ":" block
-pattern         ::= name
+pattern         ::= any_name
+                  | INT
                   | name "." any_name
 
 end_decl        ::= "end" "when" expr ":" outcome NEWLINE
@@ -299,7 +300,7 @@ gesture         ::= "tap" source
 source          ::= [ name "in" ] range_expr
 action_call     ::= name [ "(" [ arg_list ] ")" ]
 
-prompt_decl     ::= "prompt" "for" name [ "." name ] ":" expr NEWLINE
+prompt_decl     ::= "prompt" "for" any_name [ "." any_name ] ":" expr NEWLINE
 
 /* ---------------------------------------------------------------- Lexical grammar
 
