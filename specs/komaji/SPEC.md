@@ -136,7 +136,7 @@ put random remove reveal roll set shuffle true until where
 ```
 action actions allow back button by cell clockwise component confirm
 count_only counterclockwise def do drag each edge enum events extends
-fallback flow fn from game graph grid hex hidden label layout list look map
+fallback flow fn free from game graph grid hex hidden label layout list look map
 of on once option owner_only part pass per phase pick player prompt props public
 radius rank refill repeat rounds rules select setup simultaneous skip slots
 stack tap to turn turns up var view when winner zone
@@ -594,6 +594,7 @@ The flow finishes when its last node finishes. `flow_done` then becomes `true` a
 turns from E [clockwise | counterclockwise] [once] [until C] [skip when P]:
   allow: ACTIONS
   actions: N
+  free: ACTIONS
 ```
 
 - `from E` names the first player. `E` is evaluated when the node starts.
@@ -602,6 +603,7 @@ turns from E [clockwise | counterclockwise] [once] [until C] [skip when P]:
 - `until C` is checked before each turn. When `C` is true, the node finishes.
 - `skip when P` is checked for each player before that player's turn, with the player as the subject. A skipped player gets no turn.
 - When a full cycle passes in which every player was skipped or had no legal move, the node finishes.
+- `free: ACTIONS` names actions that the turn allows and that `actions: N` does not count. A free action is allowed also when `allow` does not list it.
 
 ```
 turn E:
@@ -617,9 +619,9 @@ A turn belongs to one player, who is `current` during the turn.
 
 1. The engine increments `turn_number` and raises `turn_start(p)`.
 2. The engine evaluates `actions: N` if present.
-3. The player chooses one legal move from the actions in `allow`. Without `allow`, every action that is not `simultaneous` is allowed.
+3. The player chooses one legal move from the actions in `allow` and `free`. Without `allow`, every action that is not `simultaneous` is allowed.
 4. The engine resolves the move ([section 12.4](#124-resolving-a-move)).
-5. The turn ends when any of these is true: the player has performed `N` actions, an effect ran `end turn`, or the player has no legal move. Otherwise the turn continues at step 3.
+5. The turn ends when any of these is true: the player has performed `N` actions that are not free, an effect ran `end turn`, or the player has no legal move. Otherwise the turn continues at step 3.
 6. The engine raises `turn_end(p)` and checks the end conditions.
 
 Without `actions: N`, a turn lasts until `end turn` or until the player has no legal move. A game with such turns usually declares a `pass` action that runs `end turn`.
@@ -652,7 +654,7 @@ A turn action belongs to the current player. Out-of-turn decisions use `ask`.
 
 ### 9.3 Simultaneous actions
 
-`simultaneous action` declares an action that players choose in secret during a `simultaneous` flow node. A simultaneous action cannot appear in `allow` (`E0303`). Inside it, `current` is the player who submitted the move.
+`simultaneous action` declares an action that players choose in secret during a `simultaneous` flow node. A simultaneous action cannot appear in `allow` or `free` (`E0303`). Inside it, `current` is the player who submitted the move.
 
 ## 10. Triggers
 
@@ -1267,7 +1269,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `W0205` | A store into a range-typed place can clamp. |
 | `E0301` | `current` is used where no player is current. |
 | `E0302` | An action parameter has no finite domain. |
-| `E0303` | A simultaneous action is in `allow`, or a turn action is in a `simultaneous` node. |
+| `E0303` | A simultaneous action is in `allow` or `free`, or a turn action is in a `simultaneous` node. |
 | `E0305` | `end turn` can run where no turn is running. |
 | `W0304` | A decision can have more move tree nodes than the move budget. |
 | `E0402` | `setup` contains an `ask`, or can start a trigger that contains one. |

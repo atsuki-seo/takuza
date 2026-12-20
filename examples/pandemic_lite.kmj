@@ -100,7 +100,6 @@ rules:
     var role: Role? = none
 
   var active: Player = players[0]
-  var actions_left: int = 4
   var epidemics_drawn: int = 0
   var quiet: bool = false
   var out_of_cubes: bool = false
@@ -141,7 +140,9 @@ rules:
     repeat until won() or lost():
       phase actions:
         turn active:
-          allow: drive, direct_flight, charter_flight, shuttle_flight, build_station, treat, give, take, discover_cure, play_event, finish
+          allow: drive, direct_flight, charter_flight, shuttle_flight, build_station, treat, give, take, discover_cure
+          actions: 4
+          free: play_event
       phase draw:
         do:
           if player_deck.count < 2:
@@ -159,7 +160,6 @@ rules:
             for each k in 1..rate():
               infect_card()
           set active = left_of(active)
-          set actions_left = 4
 
   fn pawn_of(p: Player) -> Pawn = first(world.pieces where it is Pawn and .owner == p)
   fn here(p: Player) -> City? = pawn_of(p).position?.node
@@ -174,23 +174,18 @@ rules:
   fn cure_color(cs: list of PlayerCard) -> Disease? = first(cs).city?.color
   fn cure_ok(cs: list of PlayerCard) -> bool = all(cs, .city?.color == cure_color(cs)) and not any(cured, it == cure_color(cs))
   fn rate() -> int = [2, 2, 2, 3, 3, 4, 4][epidemics_drawn]
-  fn ready() -> bool = actions_left > 0
   fn won() -> bool = all(Disease, it in cured)
   fn lost() -> bool = outbreaks.count >= 8 or out_of_cubes or deck_out
   fn nobody() -> list of Player = []
 
   action drive(dest in world where any(adjacent(it), .node == here(current))):
     label en: "Drive or ferry", ja: "車・フェリーで移動"
-    when ready()
     do:
-      set actions_left -= 1
       move pawn_of(current) to dest
 
   action direct_flight(card in current.hand where .city != none and .city != here(current)):
     label en: "Direct flight", ja: "直行便"
-    when ready()
     do:
-      set actions_left -= 1
       move card to player_discard
       let c = card.city
       if c != none:
@@ -198,24 +193,20 @@ rules:
 
   action charter_flight(card in current.hand where .city == here(current), dest in world where .node != here(current)):
     label en: "Charter flight", ja: "チャーター便"
-    when ready()
     do:
-      set actions_left -= 1
       move card to player_discard
       move pawn_of(current) to dest
 
   action shuttle_flight(dest in world where .station and .node != here(current)):
     label en: "Shuttle flight", ja: "シャトル便"
-    when ready() and has_station(here(current))
+    when has_station(here(current))
     do:
-      set actions_left -= 1
       move pawn_of(current) to dest
 
   action build_station():
     label en: "Build a research station", ja: "研究所を建てる"
-    when ready() and not has_station(here(current)) and (current.role == operations_expert or holds(current, here(current)))
+    when not has_station(here(current)) and (current.role == operations_expert or holds(current, here(current)))
     do:
-      set actions_left -= 1
       if current.role != operations_expert:
         move first(current.hand where .city == here(current)) to player_discard
       let c = here(current)
@@ -224,9 +215,7 @@ rules:
 
   action treat(d in Disease where cubes(here(current), d) > 0):
     label en: "Treat disease", ja: "治療する"
-    when ready()
     do:
-      set actions_left -= 1
       let found = cubes_here(current, d)
       if current.role == medic or d in cured:
         move found to supply
@@ -235,35 +224,26 @@ rules:
 
   action give(card in current.hand where can_give(current, card), taker in others(current) where here(it) == here(current)):
     label en: "Give a card", ja: "カードを渡す"
-    when ready()
     do:
-      set actions_left -= 1
       let ok = ask taker: pick 1 from Consent
         label en: "Accept this card?", ja: "このカードを受け取る?"
       if ok == accept:
         move card to taker.hand
         enforce_limit(taker)
-      else:
-        set actions_left += 1
 
   action take(giver in others(current) where here(it) == here(current), card in giver.hand where can_give(giver, card)):
     label en: "Take a card", ja: "カードを受け取る"
-    when ready()
     do:
-      set actions_left -= 1
       let ok = ask giver: pick 1 from Consent
         label en: "Hand over this card?", ja: "このカードを渡す?"
       if ok == accept:
         move card to current.hand
         enforce_limit(current)
-      else:
-        set actions_left += 1
 
   action discover_cure(cards in subsets(current.hand where .kind == city_card, need(current)..need(current)) where cure_ok(cards)):
     label en: "Discover a cure", ja: "治療薬を開発する"
-    when ready() and has_station(here(current))
+    when has_station(here(current))
     do:
-      set actions_left -= 1
       let d = cure_color(cards)
       move cards to player_discard
       if d != none:
@@ -277,12 +257,6 @@ rules:
     label en: "Play an event", ja: "イベントを使う"
     do:
       resolve_event(card, current)
-
-  action finish():
-    label en: "End the turn", ja: "手番を終える"
-    when actions_left == 0 and any(current.hand, .kind == event_card)
-    do:
-      end turn
 
   def resolve_event(card: PlayerCard, p: Player):
     move card to player_discard
@@ -400,7 +374,6 @@ view:
         Row:
           Track(outbreaks.count, length: 9, title: {en: "Outbreaks", ja: "アウトブレイク"})
           Counter(rate(), title: {en: "Infection rate", ja: "感染率"})
-          Counter(actions_left, title: {en: "Actions left", ja: "残りアクション"})
           for each d in Disease:
             if d in cured:
               Token(shape: "seal", title: d)
@@ -428,7 +401,6 @@ view:
   on button {en: "Treat", ja: "治療"} -> treat()
   on button {en: "Give a card", ja: "カードを渡す"} -> give()
   on button {en: "Take a card", ja: "カードを受け取る"} -> take()
-  on button {en: "End turn", ja: "手番を終える"} -> finish()
   prompt for give.ok: {en: "A player offers you a card", ja: "カードを渡されようとしている"}
   prompt for take.ok: {en: "A player asks for your card", ja: "カードを求められている"}
   prompt for event_window.chosen: {en: "Play an event card, or confirm none", ja: "イベントカードを使うか、使わずに確定する"}

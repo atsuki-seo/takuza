@@ -1,0 +1,26 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  var free: int = 0
+
+  flow:
+    turns from players[0]:
+      allow: work
+      actions: 2
+      free: rest, wait
+    turn players[1]:
+      free: rest
+
+  action work():
+    do:
+      set free += 1
+
+  action rest():
+    do:
+      set free -= 1
+
+  action wait():
+    do:
+      end turn

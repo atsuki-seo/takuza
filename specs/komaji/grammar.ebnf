@@ -38,7 +38,7 @@ other_soft_kw   ::= "action" | "actions" | "allow" | "back" | "by" | "cell"
                   | "clockwise" | "component" | "confirm" | "count_only"
                   | "counterclockwise" | "def" | "do" | "each" | "edge"
                   | "enum" | "events" | "extends" | "fallback" | "flow" | "fn"
-                  | "from" | "game" | "graph" | "grid" | "hex" | "hidden"
+                  | "free" | "from" | "game" | "graph" | "grid" | "hex" | "hidden"
                   | "label" | "layout" | "list" | "look" | "map" | "of" | "on"
                   | "once" | "option" | "owner_only" | "part" | "pass" | "per"
                   | "phase" | "pick" | "player" | "prompt" | "props"
@@ -157,6 +157,7 @@ direction       ::= "clockwise"
                   | "counterclockwise"
 turn_item       ::= "allow" ":" name_list NEWLINE
                   | "actions" ":" expr NEWLINE
+                  | "free" ":" name_list NEWLINE
 do_node         ::= "do" ":" block
 simultaneous_node ::= "simultaneous" name_list [ "for" expr ] NEWLINE
 

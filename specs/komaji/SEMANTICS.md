@@ -901,8 +901,8 @@ The `Turns` frame keeps the seat of the next position (`seat`), the number of po
 | `Started` | If `actions` exists, evaluate it with current `seat` and set `limit`. Set stage `Choose`. |
 | `Choose` | If `end_turn` is set, or `limit` is set and `done >= limit`, set stage `End`. Otherwise search for the first legal move of the turn ([section 8.2](#82-domains-and-the-canonical-search)). If none exists, `emit(NoLegalMove { p: seat })` and set stage `End`. Otherwise set stage `Await { seq: new_seq(s) }` and return `Stop::Decision`. |
 | `Await` | Only `apply` leaves this stage ([section 9.2](#92-the-procedure)). |
-| `Body { action }` | The action body has finished. Set stage `Done`. `raise(action_done(action, seat), Some(seat))`. |
-| `Done` | `done += 1`, `moved = true`. `end_check`. Set stage `Choose`. |
+| `Body { action }` | The action body has finished. If `action` is not in the node's `free` list, `done += 1`. Set stage `Done`. `raise(action_done(action, seat), Some(seat))`. |
+| `Done` | `moved = true`. `end_check`. Set stage `Choose`. |
 | `End` | Set stage `Ended`. `raise(turn_end(seat), Some(seat))`. |
 | `Ended` | `end_check`. If `moved`, `idle = 0`, otherwise `idle += 1`. `positions += 1`, `seat = step(seat)`, `turn = None`, stage `Position`. If `idle == n`, pop. |
 
@@ -912,7 +912,7 @@ The `Turns` frame keeps the seat of the next position (`seat`), the number of po
 - With `once`, the node visits exactly `n` positions, skipped ones included.
 - The current player is `seat` from the raise of `turn_start` until the frame leaves `Ended`.
 - A turn without `actions` lasts until `end turn` or until the player has no legal move ([SPEC.md section 8.3](SPEC.md#83-turns)).
-- Without `allow`, the turn offers every action that is not simultaneous, in declaration order.
+- Without `allow`, the turn offers every action that is not simultaneous, in declaration order. With `allow`, it offers the actions of `allow` and `free`, in declaration order.
 
 **Single.** A `Single` frame runs `turn E:` ([SPEC.md section 8.2](SPEC.md#82-turn-order)). It uses the stages of `Turns` except `Position`.
 

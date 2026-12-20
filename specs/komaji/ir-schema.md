@@ -285,12 +285,12 @@ A field named `owner` of type `"player"` decides visibility in a global `owner_o
 | `Rounds` | `n: Expr`, `body` | `rounds N:` | 8.1 |
 | `Repeat` | `n: Expr`, `body` | `repeat N:` | 8.1 |
 | `RepeatUntil` | `until: Expr`, `body` | `repeat until C:` | 8.1 |
-| `Turns` | `from: Expr`, `dir`, `once: bool`, `until: Expr`?, `skip: Lambda`?, `allow: act id[]`?, `actions: Expr`? | `turns from E ...:` | [8.2](SPEC.md#82-turn-order), [8.3](SPEC.md#83-turns) |
-| `Turn` | `player: Expr`, `allow: act id[]`?, `actions: Expr`? | `turn E:` | [8.2](SPEC.md#82-turn-order), 8.3 |
+| `Turns` | `from: Expr`, `dir`, `once: bool`, `until: Expr`?, `skip: Lambda`?, `allow: act id[]`?, `actions: Expr`?, `free: act id[]`? | `turns from E ...:` | [8.2](SPEC.md#82-turn-order), [8.3](SPEC.md#83-turns) |
+| `Turn` | `player: Expr`, `allow: act id[]`?, `actions: Expr`?, `free: act id[]`? | `turn E:` | [8.2](SPEC.md#82-turn-order), 8.3 |
 | `Do` | `body: Block` | `do:` | 8.1 |
 | `Simultaneous` | `actions: act id[]`, `for: Expr` | `simultaneous A, B for S` | 8.1, [12.6](SPEC.md#126-simultaneous-resolution) |
 
-`Turns.dir` is `clockwise` or `counterclockwise`. `Turns.skip` is a lambda over the player. `Turns.allow` and `Turn.allow` are absent when the source has no `allow` line.
+`Turns.dir` is `clockwise` or `counterclockwise`. `Turns.skip` is a lambda over the player. `Turns.allow` and `Turn.allow` are absent when the source has no `allow` line, and `free` when it has no `free` line.
 
 ## 7. Statements
 

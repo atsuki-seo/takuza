@@ -1,0 +1,13 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  flow:
+    turns from players[0]:
+      actions: 2
+      free:
+
+  action rest():
+    do:
+      end turn

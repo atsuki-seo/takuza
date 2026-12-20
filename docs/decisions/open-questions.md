@@ -303,9 +303,10 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Shared turns and actions outside the count
 
-- **Status.** Open.
-- **Choice.** A `turns` item `shared by S` for team turns, and an item `free:` that names actions that `actions: N` does not count. Source: [gap summary S03](../research/gaps/summary.md#s03).
-- **Alternatives.** Keep one seat moving for its team and a manual action counter.
+- **Status.** Changed in 0.3.
+- **Choice.** The item `free: A, B` of `turns` and `turn` names actions that the turn allows and that `actions: N` does not count. Shared turns are not added. One player of a team makes the team's moves. [SPEC.md section 8.2](../../specs/komaji/SPEC.md#82-turn-order) and [section 8.3](../../specs/komaji/SPEC.md#83-turns). Source: [gap summary S03](../research/gaps/summary.md#s03).
+- **Why.** Event cards and similar free plays are common, and a manual counter costs a `when` on every action. A team can let one player move for it, and the lobby can choose that player ([per-player options](#per-player-options)). The talk that decides a team's move is free text, which decision D3 of the draft 0.3 plan keeps out of the language.
+- **Alternatives.** A `turns` item `shared by S` that lets every player of `S` make the moves of the turn. Or keep a manual action counter.
 
 ### Legality after the move
 

@@ -602,7 +602,7 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 | Zone | The components of `of` exist (`E0102`). `refill from R` is allowed only on a stack (`E0201`). `R` is a container zone whose components are a subset of this zone's (`E0201`). When this zone is global, `R` is global. When both are per-player, `R` is the same player's zone (`E0201`). Cell fields only on a spatial zone, and `edge A, B` only on a graph, with `A` and `B` members of its enum (`E0201`). A global `owner_only` zone requires every component in `of` to have a field `owner` of type `Player` (`E0801`, one diagnostic per component). |
 | Variable | The initializer checks against the type as a range entry. A map type takes a `MapFill`. `owner_only` on a global variable is `E0805`. |
 | Option | The type is well formed ([section 4.1](#41-well-formed-types)). The default is a constant expression (`E0207`) of the type. |
-| Flow | `rounds N` and `repeat N`: `N ⇐ Int`. `repeat until C` and `until C`: `C ⇐ Bool`. `turns from E` and `turn E`: `E ⇐ Player`. `skip when P`: `P ⇐ Bool` over the player. `actions: N`: `N ⇐ Int`. `allow` names turn actions. A simultaneous action in `allow` is `E0303`. `simultaneous A, B for S` names simultaneous actions, and a turn action there is `E0303`. `S: Coll<Player>`. |
+| Flow | `rounds N` and `repeat N`: `N ⇐ Int`. `repeat until C` and `until C`: `C ⇐ Bool`. `turns from E` and `turn E`: `E ⇐ Player`. `skip when P`: `P ⇐ Bool` over the player. `actions: N`: `N ⇐ Int`. `allow` and `free` name turn actions. A simultaneous action in `allow` or `free` is `E0303`. `simultaneous A, B for S` names simultaneous actions, and a turn action there is `E0303`. `S: Coll<Player>`. |
 | Action | Each domain has a collection type: a zone, a cell, a list, a set, an enum type, a `Range`, or `subsets` ([SPEC.md section 9.1](SPEC.md#91-finite-domains)). Any other type is `E0302`. The parameter gets the element type. `when ⇐ Bool`. |
 | Function | The body checks against the return type. It is not a range entry ([section 4.9](#49-range-entry)). |
 | Trigger | Patterns as in [section 2.10](#210-event-patterns). `when ⇐ Bool`. |
@@ -855,7 +855,7 @@ Each `ni` is `bound(Di)`, with the earlier parameters bound to their intervals a
 
 | Decision | Actions | `nodes` |
 | --- | --- | --- |
-| Each `Turns` or `Turn` node | Its `allow` list, or every turn action without `allow` | `1 + Σ nodes(A)` |
+| Each `Turns` or `Turn` node | Its `allow` and `free` lists, or every turn action without `allow` | `1 + Σ nodes(A)` |
 | Each `Simultaneous` node, per participant | Its action list | `1 + Σ nodes(A)` |
 | Each `Ask` with `n = bound(from)` | None | `1 + Σ C(n, k)` over the allowed counts `k`: `{1}` for `one`, `[iv(N).lo, iv(N).hi]` for `exact`, `[lo.lo, hi.hi]` for `range`, `[0, N.hi]` for `up_to`, each clipped to `[0, n]` |
 
@@ -1302,7 +1302,7 @@ In `tic_tac_toe.kmj`, `place(c in board where .empty)` and `end when all(board, 
 
 ### 11.2 Actions never allowed (W0702)
 
-A turn action is allowed when some `Turns` or `Turn` node lists it in `allow`, or some such node has no `allow`. A simultaneous action is allowed when some `Simultaneous` node lists it. Any other action is `W0702` at its name. The note lists the `turns` and `simultaneous` nodes with their lines, as in the sample of [SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages).
+A turn action is allowed when some `Turns` or `Turn` node lists it in `allow` or `free`, or some such node has no `allow`. A simultaneous action is allowed when some `Simultaneous` node lists it. Any other action is `W0702` at its name. The note lists the `turns` and `simultaneous` nodes with their lines, as in the sample of [SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages).
 
 ### 11.3 Unreachable actions (W0902)
 
@@ -1348,7 +1348,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `W0205` | 9 | A store into a range-typed place can clamp. | [8.2](#82-range-stores-w0205) |
 | `E0301` | 8 | `current` is used where no player is current. | [7.4](#74-checks) |
 | `E0302` | 5 | An action parameter has no finite domain. | [4.10](#410-declarations) |
-| `E0303` | 5 | A simultaneous action is in `allow`, or a turn action is in a `simultaneous` node. | [4.10](#410-declarations) |
+| `E0303` | 5 | A simultaneous action is in `allow` or `free`, or a turn action is in a `simultaneous` node. | [4.10](#410-declarations) |
 | `E0305` | 8 | `end turn` can run where no turn is running. | [7.4](#74-checks) |
 | `W0304` | 9 | A decision can have more move tree nodes than the move budget. | [8.5](#85-decision-bounds-w0304) |
 | `E0402` | 8 | `setup` contains an `ask`, or can start a trigger that contains one. | [7.4](#74-checks) |
