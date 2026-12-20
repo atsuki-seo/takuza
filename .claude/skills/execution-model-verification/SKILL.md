@@ -65,17 +65,17 @@ The model leaves out:
 
 ## Sync record
 
-sync commit: 2595263
+sync commit: 3afac3e
 
 This is the last commit of `specs/komaji/SEMANTICS.md` that the model was confirmed to describe. Move it forward only after you confirm that the model describes SEMANTICS.md at the new commit and all three modes pass. The goal `G-03-MODEL-SYNC` fails when SEMANTICS.md has a commit after this one.
 
 ## 1. Decide whether the change touches the model
 
 ```bash
-git diff 2595263 -- specs/komaji/SEMANTICS.md
+git diff 3afac3e -- specs/komaji/SEMANTICS.md
 ```
 
-Replace `2595263` with the sync commit above. The change touches the model when a hunk falls in a section of the coverage table, or adds a construct that one of those sections would run. A change elsewhere in SEMANTICS.md still moves the sync commit, after you confirm that nothing covered changed.
+Replace `3afac3e` with the sync commit above. The change touches the model when a hunk falls in a section of the coverage table, or adds a construct that one of those sections would run. A change elsewhere in SEMANTICS.md still moves the sync commit, after you confirm that nothing covered changed.
 
 ## 2. Run the check
 
