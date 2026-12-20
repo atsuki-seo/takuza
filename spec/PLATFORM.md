@@ -1,6 +1,6 @@
 # Takuza platform architecture
 
-Draft 0.1. Status: proposal. This document describes the technical outline of Takuza, the platform that runs games written in Komaji. [SPEC.md](SPEC.md) defines the language. This document defines the services around it: how a game is built, published, played, watched, and replayed.
+Draft 0.2. Status: proposal. This document describes the technical outline of Takuza, the platform that runs games written in Komaji. [SPEC.md](SPEC.md) defines the language. This document defines the services around it: how a game is built, published, played, watched, and replayed.
 
 Business topics are out of scope: content review policy, payments, creator revenue, and game discovery.
 
@@ -55,7 +55,7 @@ flowchart LR
 | Compiler and checker | Parses `.kmj` into IR, resolves names, checks types and every rule in SPEC.md section 17, and generates TypeScript types for custom parts. |
 | Simulator and fuzzer | Runs the engine locally with every seat controlled by the creator or by bots. Runs random playouts to find rule faults ([section 11](#11-creator-tools)). |
 | Registry | Stores immutable game packages by content hash. Serves IR to match hosts and IR, assets, and part bundles to clients. |
-| Lobby | Creates matches, fills seats with players or bots, and picks a match host. |
+| Lobby | Creates matches, offers the options that the game declares, fills seats with players or bots, and picks a match host. |
 | Match host | Holds the authoritative state of a match. Runs the engine, keeps clocks, and computes projections. |
 | Gateway | Ends WebSocket connections, checks the session, and routes messages between clients and match hosts. |
 | Match store | Holds match records: header, history, snapshots, and final result. |
@@ -121,10 +121,10 @@ sequenceDiagram
   H->>H: archive record
 ```
 
-1. **Create.** The lobby sends the package hash, the options (the player count), and the seat assignments. The host loads the IR from the registry.
+1. **Create.** Before the match starts, the lobby shows each `option` that the game declares ([SPEC 5.8](SPEC.md#58-options)), with its label and its default, and offers every value of its type. The lobby sends the package hash, the options (the player count and the value of every declared option), and the seat assignments. The host loads the IR from the registry and rejects a value that is outside the type of its option.
 2. **Commit.** The host draws the seed and the handle key from the operating system's secure random source. It publishes the SHA-256 of the seed.
 3. **Initialize.** The host calls `init` and sends each seat its projection.
-4. **Play.** For each decision, the host sends every client the projected events and the list of players it waits for. It sends each deciding player the first page of that player's move tree. It accepts the first valid move with the current sequence number and rejects the rest.
+4. **Play.** For each decision, the host sends every client the projected events and the list of players it waits for. It sends each deciding player the first page of that player's move tree. It accepts the first valid move with the current sequence number and rejects the rest. In a `simultaneous` node, the decision stays open until the reveal. The host accepts a later move from a player who has already submitted, and the new submission replaces the old one ([SPEC 12.6](SPEC.md#126-simultaneous-resolution)). The host tells other players only that the player has submitted. It tells the submitter about each replacement.
 5. **Finish.** When `decision` returns `Finished`, the host sends the result, publishes the seed, and writes the final record.
 6. **Fault.** On a rule fault, the host stops the match with the status `faulted`, records no result, and files a report for the creator with the history and the engine trace.
 
@@ -155,15 +155,15 @@ Server to client:
 Rules for the protocol:
 
 - Event numbers are dense and per match. A client that sees a gap sends `hello` with its last number. The host answers with `events` when it still holds them, and with `snapshot` otherwise.
-- `move` is idempotent. The host answers a repeated `move` for an old `seq` with the original `move_result`.
+- `move` is idempotent. The host answers a repeated `move` for an old `seq` with the original `move_result`. While a simultaneous decision is open, a `move` from a player who has submitted is a new submission, and a repeat of the same move changes nothing.
 - The host never sends one player's `tree` or `decision` details to another player.
 
 ## 7. Storage and recovery
 
 The match store keeps for each match:
 
-- the header: package hash, engine version, options, seats, seed hash,
-- the history: each accepted move, its decision number, the player, the server time, and a mark when a timeout chose it,
+- the header: package hash, engine version, options (the player count and the value of every declared option, [ir-schema.md section 14.5](ir-schema.md#145-match-options)), seats, seed hash,
+- the history: each accepted move, its decision number, the player, the server time, and a mark when a timeout chose it. A submission that a later submission replaced stays in the history,
 - the state hash after each move,
 - a snapshot of the state every 50 moves,
 - after the end: the seed, the result, and the final state hash.
@@ -172,7 +172,7 @@ Each move is written before the host sends its events. If a host stops, a new ho
 
 ## 8. Clocks, disconnects, and bots
 
-**Clocks.** The match host keeps every clock. A client clock only shows the host's value. When the game sets `timeout`, the host applies SPEC.md section 12.9: it chooses the first legal move in canonical order and records it.
+**Clocks.** The match host keeps every clock. A client clock only shows the host's value. When the game sets `timeout`, the host applies SPEC.md section 12.9: it chooses the first legal move in canonical order and records it. In a `simultaneous` node, each participant has their own clock. The host reveals when every participant has a submission, or when the clock of every participant without one has run out. A participant who has a submission gets no timeout move, and can replace the submission until the reveal.
 
 **Disconnects.** When a seated player disconnects, the host keeps their clock running. The lobby setting `on_disconnect` chooses what happens after a grace period of 60 seconds:
 
