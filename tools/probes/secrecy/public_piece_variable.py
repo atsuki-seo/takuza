@@ -67,6 +67,23 @@ def first_label(cell):
     return m.group(1) if m else cell
 
 
+def place_label(table, vis):
+    """face_label of a zone with visibility `vis`, from the zone table of CHECKER 9.4."""
+    for r in table:
+        if r[0].startswith('`%s`' % vis):
+            return first_label(r[1])
+    print(f'probe broken: no 9.4 zone row for {vis!r}')
+    sys.exit(2)
+
+
+def identity_label(table, needle, vis):
+    """Label of an identity read of a piece in a `vis` zone. No row means the read adds nothing."""
+    for r in table:
+        if needle in r[0]:
+            return place_label(table, vis) if 'place(' in r[1] else first_label(r[1])
+    return 'Public'
+
+
 def read_label(table, needle, piece_value=True):
     for r in table:
         if needle in r[0]:
@@ -86,7 +103,8 @@ def join(*labels):
 
 t94 = rows(section(CHECKER, '9.4'))
 L_public_var = read_label(t94, 'A `public` variable')
-L_location = read_label(t94, '`x.location`')
+L_location = identity_label(t94, '`x.location`', 'hidden')
+L_compare = identity_label(t94, '`a == b`', 'hidden')
 elems_row = next(r for r in t94 if r[0].startswith('The elements of a `public`'))
 L_hidden_elems = first_label(elems_row[1]) if '`hidden`' in elems_row[0] else 'Secret'
 L_owner_elems = first_label(elems_row[1]) if '`owner_only`' in elems_row[0] else 'Secret'
@@ -100,7 +118,7 @@ handle_new_on_shuffle = 'each time its zone is shuffled' in section(SEMANTICS, '
 guarantee = 'cannot be used to follow the card through a shuffle' in section(SPEC, '14.3')
 
 print('CHECKER 9.4: public variable ->', L_public_var, '| x.location ->', L_location,
-      '| elements of hidden zone ->', L_hidden_elems, '| of owner_only zone ->', L_owner_elems)
+      '| it == marked in a hidden zone ->', L_compare, '| elements of hidden zone ->', L_hidden_elems, '| of owner_only zone ->', L_owner_elems)
 print('SEMANTICS 11.4: token opaque =', token_opaque, '| no zone link =', token_no_zone,
       '| new token after shuffle =', token_new_after_shuffle,
       '| SEMANTICS 11.3 new handles on shuffle =', handle_new_on_shuffle)
@@ -109,7 +127,7 @@ print('SPEC 14.3 promises a variable cannot follow a card through a shuffle =', 
 leaks = []
 
 # Scenario A. Viewer B, after `mark` ran: deck of 4 cards, marked = the old top (id 0).
-label_A = join(L_hidden_elems, L_public_var)          # where it == marked
+label_A = join(L_hidden_elems, L_public_var, L_compare)   # where it == marked
 accepted_A = label_A == 'Public'
 
 

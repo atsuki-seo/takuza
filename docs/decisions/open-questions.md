@@ -487,6 +487,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** At a table, a card that passes face down from one hand to another stays known to everyone who saw it, and to the player who held it. The King of `love_letter.kmj` trades two hands, and a third player who saw one of the cards with a Priest keeps that knowledge. A shuffle still hides every card, because nobody can follow one through it.
 - **Alternatives.** Keep clearing the reveal set, and reveal the piece again by hand. Or keep the set without adding the old owner, so the player who gave the card needs a reveal to remember it.
 
+### Identity of hidden pieces in option sets
+
+- **Status.** Changed in 0.3.
+- **Choice.** A comparison of two pieces, `in` on a piece, `.location`, `.position`, and `is` have the label of the place of the piece: `Secret` in a `hidden` or `count_only` zone, `Owner(t)` in an `owner_only` zone, `Group(S)` in a `shown to S` zone, and `Public` in a `public` zone, joined over the origin. A variable of piece type has the origin `Unknown`. In an effect body, a `move` or `draw` adds its destination to the origin of each local it can take, for the reads after it. [CHECKER.md section 9.4](../../specs/komaji/CHECKER.md#94-read-labels), [section 9.6](../../specs/komaji/CHECKER.md#96-knowledge-in-effect-bodies), [SPEC.md section 14.3](../../specs/komaji/SPEC.md#143-piece-identity-in-projections), and [section 14.6](../../specs/komaji/SPEC.md#146-the-option-visibility-rule). Source: [interrogate S1](../research/interrogate-secrecy.md).
+- **Why.** These reads were `Public`. A public variable, a local bound before a shuffle, or a comparison of pieces let the legal moves follow a hidden card through a shuffle or into a `count_only` zone, although the projection gives the card a new handle or a token there.
+- **Alternatives.** Keep the reads `Public` until the zone of the piece is shuffled, which every player can follow for a handle but not for a token, and which needs the checker to know which handle a viewer holds. Or forbid piece variables in option sets, which also rejects a variable that names a piece of a public board.
+
 ## Views
 
 ### Inheritance scope

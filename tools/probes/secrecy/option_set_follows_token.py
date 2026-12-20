@@ -86,8 +86,24 @@ def world(marked_piece):
     return {"bob_equal": bob_equal, "legal": rules_equal, "shape": (len(handles), tok[:2], {h[:2] for h in handles})}
 
 
-# CHECKER label of the domain: join(Public elements, Public variable) = Public, so no E0802.
-domain_label = "Public"
+# CHECKER label of the domain `c in deck where c == marked`: the join of the elements of
+# deck, the variable, and the comparison of two pieces, read from the table of CHECKER 9.4.
+sec94 = CHECKER.split("### 9.4 Read labels")[1].split("### 9.5")[0]
+table94 = [[c.strip() for c in line.strip().strip("|").split("|")] for line in sec94.splitlines()
+           if line.startswith("|") and not set(line) <= set("|-: ")]
+def first_label(cell):
+    m = re.match(r"`(Public|Secret|Owner\([^`]*\)|Group\([^`]*\))`", cell)
+    return m.group(1) if m else cell
+def compare_label():
+    for r in table94:
+        if "`a == b`" in r[0]:
+            if "place(" not in r[1]:
+                return first_label(r[1])
+            return next(first_label(z[1]) for z in table94 if z[0].startswith("`hidden`"))
+    return "Public"   # no rule for comparing pieces: the comparison reads nothing
+labels = [l for l in ("Public", "Public", compare_label()) if l != "Public"]
+domain_label = "Public" if not labels else "Secret"
+print(f"label of `c == marked` for pieces of the hidden deck: {compare_label()}")
 e0802 = domain_label != "Public"
 
 w1, w2 = world(11), world(12)

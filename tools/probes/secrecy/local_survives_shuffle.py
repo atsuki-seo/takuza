@@ -54,6 +54,30 @@ def first_label(cell):
     return m.group(1) if m else cell
 
 
+def place_label(table, vis):
+    """face_label of a zone with visibility `vis`, from the zone table of CHECKER 9.4."""
+    for r in table:
+        if r[0].startswith('`%s`' % vis):
+            return first_label(r[1])
+    print(f'probe broken: no 9.4 zone row for {vis!r}')
+    sys.exit(2)
+
+
+def identity_label(table, needle, vis):
+    """Label of an identity read of a piece in a `vis` zone. No row means the read adds nothing."""
+    for r in table:
+        if needle in r[0]:
+            return place_label(table, vis) if 'place(' in r[1] else first_label(r[1])
+    return 'Public'
+
+
+def join(*labels):
+    labels = [l for l in labels if l != 'Public']
+    if not labels:
+        return 'Public'
+    return labels[0] if all(l == labels[0] for l in labels) else 'Secret'
+
+
 t94 = rows(section(CHECKER, '9.4'))
 top_row = next(r for r in t94 if r[0].startswith('`.top` of a stack'))
 elems_row = next(r for r in t94 if r[0].startswith('The elements of a `public`'))
@@ -77,7 +101,9 @@ print('SEMANTICS 11.3: new handles on shuffle =', handle_new_on_shuffle,
 val_c = L_top_hidden if let_takes_value_label else 'Secret'
 if shuffle_rows:
     val_c = 'Secret'          # a shuffle row exists: assume it forgets which handle c is
-label = 'Public' if val_c == 'Public' else 'Secret'   # elements of deck are Public
+L_compare = identity_label(t94, '`a != b`', 'hidden')   # it != c, both in the hidden deck
+print('CHECKER 9.4: it != c for pieces of a hidden zone ->', L_compare)
+label = join(val_c, L_compare)   # elements of deck are Public
 accepted = label == 'Public'
 print(f'label of `deck where it != c` at the ask = {label}, E0802 = {not accepted}, '
       f'public_options = {accepted}')

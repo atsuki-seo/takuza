@@ -1054,13 +1054,15 @@ The origin of a piece expression is the set of zone instances that the piece can
 | `Elements(c)`, `c.pieces`, `c.top` for a cell of `Z` | The instance of `Z` |
 | `Filter(S, _)`, `first`, `last`, `max_by`, `min_by`, `sort_by`, `random`, a `subsets` or `bags` element | The origin of `S` |
 | A binder over `S`: `for each`, a parameter, a lambda, an ask answer | The origin of `S` |
-| A `let` binder | The origin of its value |
+| A `let` binder | The origin of its value, with the updates of [section 9.6](#96-knowledge-in-effect-bodies) in an effect body |
 | `C if c else D`, a list literal | The union |
 | The piece of an `enter` or `leave` pattern | The pattern's zone: `{Z}`, `{(Z, Binder(p))}`, or `Unknown` for `_` and a binder |
 | A procedure parameter | The union over call sites, mapped by [section 9.6](#96-knowledge-in-effect-bodies) |
 | Anything else, such as a variable of piece type | `Unknown` |
 
 `Unknown` stands for every zone that can hold one of the piece's components, with an unknown owner for each per-player zone.
+
+In an effect body, the origin of a binder follows the statements ([section 9.6](#96-knowledge-in-effect-bodies)). A read uses the origin at the point of the read.
 
 ### 9.4 Read labels
 
@@ -1079,10 +1081,12 @@ A read is a leaf of the IR that takes data from the state. Each read has a label
 | The elements of a `count_only` zone | `Secret` |
 | `.top` of a stack, `z[i]` of slots, `.top` of a cell | As the elements of its zone |
 | A public field or public variable field of `x` | `Public`, or `Secret` when the origin of `x` holds a `count_only` zone |
+| `x is C`, `x.location`, `x.position` | `place(x)` |
+| `a == b` or `a != b` where `a` and `b` are pieces | `place(a) ⊔ place(b)` |
+| `x in S` or `x not in S` where `x` is a piece | `place(x) ⊔ label(S)` |
 | A face field or variable field of `x` | `face(x)` |
 | `x.owner == t` or `t == x.owner`, where `owner` is a face field and the origin of `x` is a global `owner_only` zone | `Owner(canon(t))` |
 | A cell field of a cell of `Z` | `Public`, or `Secret` when `Z` is `count_only` ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)) |
-| `x is C`, `x.location`, `x.position` | `Public` |
 | An enum data field | `Public` |
 
 `face(x)` is the join of `face_label(z, x)` over the origin of `x`. In an effect body, a `Local` uses its knowledge label instead ([section 9.6](#96-knowledge-in-effect-bodies)).
@@ -1097,6 +1101,8 @@ A read is a leaf of the IR that takes data from the state. Each read has a label
 | `shown to S`, global | `Group(S[owner := FieldOf(canon(x), owner)])` when `x` has a term |
 | `shown to S`, owner unknown or `x` without a term | `Group(S)` when `S` does not read `owner`, otherwise `Secret` |
 | `hidden`, `count_only` | `Secret` |
+
+`place(x)` is the join of `face_label(z, x)` over the origin of `x` at the read. It is the visibility of the place of `x`: `Secret` for a `hidden` or `count_only` zone, `Owner(t)` for an `owner_only` zone, `Group(S)` for a `shown to S` zone, and `Public` for a `public` zone. A variable of piece type has the origin `Unknown`, so `place` joins over every zone that can hold its component. `place` never uses a knowledge label. A player who saw a face still cannot follow the piece through a shuffle or into a hidden container, because the piece gets a new handle there ([SEMANTICS.md section 11.3](SEMANTICS.md#113-handles)). The handles of a zone are `Public`, but the piece behind a handle is not. So `cut(x in deck where it == marked)` with a `hidden` deck is `E0802`. The same origin decides the `count_only` case of a public field.
 
 The `x.owner == t` rule exists because a player sees their own pieces as ids and everyone else's as handles. So each player can tell whether a piece is theirs, even when `owner` is a face field.
 
@@ -1123,7 +1129,7 @@ Every label also records its witness: the read that made it reach its level. A d
 
 Effects may read anything ([SPEC.md section 14.6](SPEC.md#146-the-option-visibility-rule)). But an ask's options and the conditions on the way to an ask are evaluated inside effect bodies, so stage 10 tracks what each local reveals there.
 
-For each binder `b` in an effect body, the checker keeps two labels: `val(b)`, for the value itself, and `know(b)`, for who knows the face fields of a piece value. A forward pass over the statement tree updates them.
+For each binder `b` in an effect body, the checker keeps two labels: `val(b)`, for the value itself, and `know(b)`, for who knows the face fields of a piece value. It also keeps the origin of `b` ([section 9.3](#93-origins-of-pieces)). A forward pass over the statement tree updates all three.
 
 | Statement | Update |
 | --- | --- |
@@ -1133,6 +1139,8 @@ For each binder `b` in an effect body, the checker keeps two labels: `val(b)`, f
 | `let x = ask each p in Q: pick ... from S` | `val(x) = ans(S) ⊔ elems(Q)`, because the map also shows who was asked. `know(x)` is the face label over the origin of `S`, with `p` as `Binder(p)`. |
 | `let x = roll ...` | `val(x) = Public` |
 | `let x = random n from S` | `val(x) = Secret`, because the choice is not announced. `know(x)` is the face label over the origin of `S`. |
+| `move X to D` | For each binder `b` whose value is `X`, or whose elements are the elements of `X`: the zone of `D` joins the origin of `b` ([section 9.3](#93-origins-of-pieces)) |
+| `draw N from Z to D` | For each binder `b` whose origin holds `Z`: the zone of `D` joins the origin of `b` |
 | `move X to D`, where the zone of `D` is `public` | For each binder `b` whose value is `X`, or whose elements are the elements of `X`: `know(b) = Public` |
 | `reveal X to players`, where the origin of `X` holds no `count_only` zone | The same. Every player has seen the face ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)). |
 | `If`, `Match` | Each branch starts from the incoming state. After the statement, each label is the join over the branches. A missing `else` counts as an empty branch. |
@@ -1140,6 +1148,8 @@ For each binder `b` in an effect body, the checker keeps two labels: `val(b)`, f
 | `CallProc` | No change in the caller |
 
 Every viewer receives the record of an answer, with each chosen element projected for that viewer ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)). So the value of an answer is as visible as the chosen elements are to a player who is not the asked one. `ans(S)` is `Public` when the elements of `S` are enum members, integers, booleans, or players. For pieces, `ans(S)` is the join over the origin of `S` of the element label of each zone in [section 9.4](#94-read-labels): `Public` for a `public`, `hidden`, `owner_only`, or `shown to` zone, where the others see the chosen piece as an id or a handle, and `Secret` for a `count_only` zone. The face of a chosen piece stays as visible as its zone makes it, so `know(x)` does not change with the answer. An automatic answer goes to the asked player only ([SPEC.md section 7.1](SPEC.md#71-ask)), but it happens only when the options are public, so every player can compute it, and the same `val` holds.
+
+The origin of a binder only grows, so `place` never becomes more visible in a body. A `shuffle Z` changes no origin, because `place` gives `Z` the same label before and after the shuffle.
 
 Face fields never change, and what a player has seen stays known. So a move to a public zone makes the face public for the rest of the body, even if a trigger or a later statement moves the piece again. Variable fields can change, so a variable field read on a local in an effect body uses the face label over `Unknown`.
 
@@ -1166,6 +1176,7 @@ For each decision, the checker walks every read in the option set, including rea
 | Face field from a per-player `owner_only` zone, owner not `d` | "`p.hand` is `owner_only` and `p` is not `current`" |
 | Face field from a `hidden` or `count_only` zone | "`deck` is `hidden`" |
 | Elements of a `count_only` zone | "`won` is `count_only`, so only its count is visible" |
+| A comparison, `in`, `.location`, `.position`, or `is` of a piece whose place `d` cannot see | "`deck` is `hidden`, so which piece `it` is stays hidden" |
 | An `owner_only` variable of another player | "`p.coins` is `owner_only` and `p` is not `current`" |
 | A `hidden` variable | "`v` is `hidden`" |
 | A local from `random` | "`x` comes from `random`, whose choice nobody sees" |

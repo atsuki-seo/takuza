@@ -1056,7 +1056,7 @@ The server gives a piece a new handle for a viewer each time one of these happen
 
 A handle carries the component type of its piece and the public fields, so the client can choose the `back` look. A zone that holds several component types therefore shows which type each hidden piece is, as differently backed cards do at a real table.
 
-A piece held in a variable or a field is projected by its own rule. Events and answer records follow [section 14.4](#144-events-and-log-in-projections) and [section 14.5](#145-decisions-in-projections) instead. If the viewer can see the piece, the value is its id. Otherwise the value is an opaque token made for this value and this viewer, which never equals a zone handle. The token changes whenever a handle of the piece would change. A piece in a `count_only` zone and a removed piece project as such a token too. So a public variable that points at a card cannot be used to follow the card through a shuffle.
+A piece held in a variable or a field is projected by its own rule. Events and answer records follow [section 14.4](#144-events-and-log-in-projections) and [section 14.5](#145-decisions-in-projections) instead. If the viewer can see the piece, the value is its id. Otherwise the value is an opaque token made for this value and this viewer, which never equals a zone handle. The token changes whenever a handle of the piece would change. A piece in a `count_only` zone and a removed piece project as such a token too. So a public variable that points at a card cannot be used to follow the card through a shuffle. The option rule gives a comparison of pieces, `in`, `.location`, `.position`, and `is` the visibility of the piece's place, so the legal moves cannot follow the card either ([section 14.6](#146-the-option-visibility-rule)).
 
 A client may name a piece by its id only while that viewer sees the piece as an id. The engine rejects a move that names any other piece by id, and the rejection says no more than that the move is not legal.
 
@@ -1097,6 +1097,9 @@ For each action and each ask, the checker collects every state read in the domai
 | An `owner_only` variable | Same as above. |
 | A face field of a piece in a `shown to` zone, or a `shown to` variable | The checker can prove that the deciding player is in the seat set, for example `p.hand` shown to `others(owner)` with `p in others(current)`. |
 | A face field in a `hidden` or `count_only` zone, or a `hidden` variable | Never. |
+| A comparison of two pieces, `in` on a piece, `.location`, `.position`, or `is` | The deciding player sees the place of the piece: always in a `public` zone, as for a face field in an `owner_only` or `shown to` zone, and never in a `hidden` or `count_only` zone. A piece held in a variable can be in any zone of its component. |
+
+The last row keeps the promise of [section 14.3](#143-piece-identity-in-projections), because no highlight can then follow a hidden piece through a shuffle or into a hidden container.
 
 The checker treats reveals as absent, because a reveal is a run-time fact. One exception holds inside an effect body: after `reveal X to players`, every player knows the face of `X` for the rest of that body ([CHECKER.md section 9.6](CHECKER.md#96-knowledge-in-effect-bodies)). Inside a trial, no move makes a face known, because nobody sees a trial. A violation is `E0802`. The rule applies to the option set, not to the effects: an effect may read anything, because effects run on the server and their results reach players only through projections.
 
