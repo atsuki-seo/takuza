@@ -1,6 +1,6 @@
 # Komaji language specification
 
-Draft 0.1. Status: proposal. Komaji is the language that creators use to write games for the Takuza platform. "Write it in Komaji, play it on Takuza."
+Draft 0.2. Status: proposal. Komaji is the language that creators use to write games for the Takuza platform. "Write it in Komaji, play it on Takuza."
 
 This document is reference. It says what each construct means. [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md) records the choices that this draft made provisionally, with the alternatives. [PLATFORM.md](PLATFORM.md) describes the services that run a Komaji game.
 
@@ -122,18 +122,29 @@ Conventions, which the checker does not enforce:
 
 ### 3.5 Keywords
 
-These words are reserved. They cannot be identifiers or field names.
+Komaji has two kinds of keywords.
+
+**Reserved keywords** are the words that can appear inside an expression or at the start of a statement. They are never names of variables, zones, enums, enum members, components, actions, functions, procedures, parameters, or locals (`E0107`).
 
 ```
-action actions allow and as ask back button by cell clockwise component
-confirm count_only counterclockwise def do drag draw each elif else end
-enum events extends fallback false flow fn for from game graph grid hex
-hidden if in is label layout let list look map match move none not of on
-once or owner_only part per phase pick player prompt props public put
-radius random rank refill remove repeat reveal roll rounds rules select
-set setup shuffle simultaneous skip slots stack tap to true turn turns
-until up var view when where winner zone
+and as ask draw elif else end false for if in is let match move none not or
+put random remove reveal roll set shuffle true where
 ```
+
+**Contextual keywords** are keywords only in the place where the grammar uses them. Everywhere else they are ordinary names, so `rank`, `turn`, `label`, and `phase` can be field or variable names.
+
+```
+action actions allow back button by cell clockwise component confirm
+count_only counterclockwise def do drag each edge enum events extends
+fallback flow fn from game graph grid hex hidden label layout list look map
+of on once option owner_only part per phase pick player prompt props public
+radius rank refill repeat rounds rules select setup simultaneous skip slots
+stack tap to turn turns until up var view when winner zone
+```
+
+Some names are never read as bare names in an expression, so even a reserved keyword is allowed there: field names, member names after `.` and `?.`, named-argument and prop names, phase names, trigger names, event names, ask labels, and language codes. `phase reveal:` and `.set` are valid.
+
+The lexer does not know which words are keywords. The parser decides from the position. [grammar.ebnf](grammar.ebnf) marks each position with `name`, which accepts contextual keywords, or `any_name`, which accepts every word.
 
 Built-in names such as `players`, `current`, `me`, `it`, `count`, `Player`, and `int` are not keywords. They are ordinary names that the checker resolves. A declaration may not shadow a built-in name (`E0103`).
 
@@ -184,7 +195,7 @@ Komaji is statically typed. Function parameters and variables declare their type
 | --- | --- |
 | `bool` | `true`, `false` |
 | `int` | Signed 32-bit integers. Overflow is a rule fault ([section 12.10](#1210-rule-faults)). Komaji has no floating-point numbers. |
-| `a..b` | A range type: the integers from `a` to `b`, both included. `a` and `b` are integer literals. A range type is a subtype of `int`. Storing a value outside the range is a rule fault. The checker warns (`W0205`) when an increment can push a value past its range, because a player who can reach a rule fault can void a match on purpose. |
+| `a..b` | A range type: the integers from `a` to `b`, both included. `a` and `b` are integer literals. A range type is a subtype of `int`. Storing a value outside the range clamps it to the nearest bound, so `set coins += 5` with `coins: 0..99` at 97 stores 99. The engine records each clamp in the match diagnostics for the creator. The checker warns (`W0205`) where a store can clamp. |
 
 Division is `//`, which rounds toward negative infinity. `%` is the matching remainder, so `(a // b) * b + a % b == a`. Division by zero is a rule fault.
 
@@ -308,7 +319,7 @@ So `pick 1 from market` picks a piece and `place(c in board where .empty)` range
 
 `rules` holds at most one `setup` and exactly one `flow`. All other declarations may appear in any order and any number.
 
-All names declared directly in `rules` share one namespace: enums, components, global zones, global variables, phases, actions, functions, procedures, and named triggers. Two declarations with one name are `E0105`. Per-player zones and variables are members of `Player` and have their own namespace, so `var bid` inside `per player` and `action bid` do not clash. Enum members live in their enum, and a bare member name must not equal a name in that namespace (`E0104`). Ask names are unique within their owner.
+All names declared directly in `rules` share one namespace: enums, components, global zones, global variables, options, phases, actions, functions, procedures, and named triggers. Two declarations with one name are `E0105`. Per-player zones and variables are members of `Player` and have their own namespace, so `var bid` inside `per player` and `action bid` do not clash. Enum members live in their enum, and a bare member name must not equal a name in that namespace (`E0104`). Ask names are unique within their owner.
 
 ### 5.1 Enums
 
@@ -333,7 +344,13 @@ zone NAME: KIND of TYPE, VISIBILITY [, refill from ZONE]
 | `hex radius R` | The cells within distance `R` of the center, a hexagon of `3R² + 3R + 1` cells | By `r`, then by `q`. |
 | `graph E` | One cell per member of enum `E` | Enum order. |
 
-Spatial zones define adjacency for `adjacent`, `groups`, and `connected`. Grid cells are adjacent when they share an edge. Hex cells are adjacent when they share an edge. Graph nodes have no edges in this draft, so `adjacent` on a graph cell returns an empty list. [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md) proposes edge declarations.
+Spatial zones define adjacency for `adjacent`, `groups`, and `connected`. Grid cells are adjacent when they share an edge. Hex cells are adjacent when they share an edge. Graph nodes are adjacent when the zone block declares an edge between them with `edge A, B`. Edges are undirected. A graph without edges gives an empty `adjacent` list. Where the nodes appear on screen is a view matter ([builtin-parts.md](builtin-parts.md), `Graph`).
+
+```
+zone map: graph City of Train, public:
+  edge kyoto, osaka
+  edge osaka, kobe
+```
 
 `refill from Z` applies to a `stack`. When a `draw` finds the stack empty, the engine moves every piece of `Z` into the stack and shuffles it, then continues the draw.
 
@@ -380,6 +397,15 @@ def NAME(PARAMS):
 A procedure is a named block of effects. A procedure may `ask`. Call it as a statement: `resolve(s, w.owner)`.
 
 Functions and procedures cannot call themselves, directly or through others. The checker builds the call graph and reports a cycle as `E0501`. This rule, together with finite `for each`, makes every evaluation terminate.
+
+### 5.8 Options
+
+```
+option variant: Variant = basic
+  label en: "Variant", ja: "バリアント"
+```
+
+An option is a value that the lobby chooses before the match starts, such as a rule variant. Its type is `bool`, an enum, or a range type, so the lobby can offer every value. The initializer is the default. Rules and views read an option like a public global variable, and no effect can change it. The chosen values are part of the match options ([section 12.3](#123-the-history)).
 
 ## 6. Expressions
 
@@ -479,7 +505,7 @@ Effects are the statements in `setup`, `do` blocks, procedures, and triggers. Ea
 | Effect | Meaning |
 | --- | --- |
 | `let x = E` | Binds a local name. Locals cannot be reassigned. |
-| `set L = E`, `set L += E`, `set L -= E` | Assigns a variable, a per-player variable, a variable field of a piece, a cell field, or a map entry. On `int`, `+=` and `-=` add and subtract. On a set, they add and remove an element or each element of a collection. On a list, `+=` appends an element or each element of a collection, and `-=` is a type error. |
+| `set L = E`, `set L += E`, `set L -= E` | Assigns a variable, a per-player variable, a variable field of a piece, a cell field, or a map entry. On `int`, `+=` and `-=` add and subtract. On a set, they add and remove an element or each element of a collection. On a list, `+=` appends an element or each element of a collection, and `-=` is a type error. A store into a range-typed place clamps ([section 4.1](#41-primitive-types)). |
 | `move X to D` | Moves a piece, or each piece of a collection in order, to destination `D`. `D` is a container zone, a cell, or `bottom(z)`. A stack receives the piece on top. A `slots` zone puts it in the lowest empty slot. A full `slots` zone is a rule fault. A spatial zone is not a destination. Name a cell. |
 | `put [N] T(fields) to D` | Creates `N` new pieces (default 1) of component `T` and places them like `move`. Every field without a default must be given. |
 | `draw N from Z to D` | Moves the top piece of stack `Z` to `D`, `N` times. When `Z` is empty, `refill` applies if declared. Otherwise the draw stops early. `N` at or below 0 draws nothing. |
@@ -696,7 +722,7 @@ A move is one of: `act(action, args)` for a turn decision, `answer(ask, choice)`
 
 ### 12.3 The history
 
-The history of a match is the list of accepted moves in order. A timeout move ([section 12.9](#129-timeouts)) is recorded as the move the engine chose. The history, the game version, the setup options (player count), and the seed determine every later state.
+The history of a match is the list of accepted moves in order. A timeout move ([section 12.9](#129-timeouts)) is recorded as the move the engine chose. The history, the game version, the options (the player count and every declared `option`, [section 5.8](#58-options)), and the seed determine every later state.
 
 ### 12.4 Resolving a move
 
@@ -739,8 +765,8 @@ When the answer arrives, the engine binds the answer to the ask's name and conti
 A `simultaneous` node runs in these steps.
 
 1. The engine computes the legal moves of each participant against the same state. A participant with no legal move is left out.
-2. Each participant submits one move. The server keeps the move secret. Other players see only that the participant has submitted (`p.submitted` in a view). A submitted move cannot be changed.
-3. When every participant has submitted or timed out, the engine reveals all submissions at once, raising one log entry per submission.
+2. Each participant submits one move. The server keeps the move secret. Other players see only that the participant has submitted (`p.submitted` in a view). Until the node reveals, a participant may submit again, and the new move replaces the old one. A replacement shows nothing new to other players.
+3. When every participant has a submission, or the clock of every participant without one has run out, the engine reveals all submissions at once, raising one log entry per submission. A participant whose clock ran out gets the timeout move of [section 12.9](#129-timeouts), unless they already had a submission.
 4. The engine resolves the submissions one at a time in seat order, starting at seat 0. Each resolution is a normal resolution ([section 12.4](#124-resolving-a-move)) with `current` set to the submitter.
 5. Before each resolution, the engine checks the submission against the state at that moment. If it is no longer legal, because an earlier submission changed the state, it is void: the engine skips it and logs that it was void.
 
@@ -869,7 +895,7 @@ The server projects each event for each viewer.
 - Every viewer sees which players the engine is waiting for.
 - Only the deciding player sees the ask name, its prompt, its options, and its legal move tree. Other players see "waiting for Alice". So the choice of which ask to show does not leak which branch of an effect is running.
 - Every player can see when a turn ends because the player had no legal move, and when a player is left out of a simultaneous node, as at a real table. The checker warns (`W0804`) when either fact depends on hidden information.
-- In a simultaneous node, every viewer sees who has submitted. Only the submitter sees their own submission before the reveal.
+- In a simultaneous node, every viewer sees who has submitted. Only the submitter sees their own submission before the reveal, including each replacement.
 - The seed and the random stream position are never in a projection. The seed hash is public.
 
 ### 14.6 The option visibility rule
@@ -917,6 +943,7 @@ A view reads the projection of `me`. In a view:
 - A view may call a rules `fn` only when every read in it is public (`E0803`). `Counter(territory(p))` in `honeycomb.kmj` is allowed because the board is public.
 - A view cannot run effects, roll dice, or declare actions.
 - A spectator has no `me`. The checker still types `me` as `Player`, and the client leaves out every layout node whose expression reads `me`.
+- Views have two value types that rules do not have. `text` is a plain string or a localized text literal ([section 3.7](#37-labels-and-localized-text)). `color` is a seat color such as `p.color`, a theme color name such as `"accent"`, or a string `"#rrggbb"`. Part props and custom part props can have these types.
 
 The view also has these built-in members, which the rules cannot read:
 
@@ -952,7 +979,7 @@ layout:
 | `Row` | Children left to right. |
 | `Column` | Children top to bottom. |
 | `Stack` | Children on top of one another, the last on top. |
-| `Free` | Each child gives `x:` and `y:` in layout units, where the container is 1000 units wide. |
+| `Free` | Each child gives `x:` and `y:` in layout units, where the container is 1000 units wide. A child can also give `w:` and `h:` in the same units. Without them it takes its natural size. |
 
 A name followed by `:` and children is a slot when the parent container declares that slot, and a part with children otherwise. `PlayerArea(p):` is a part with children. `top:` inside `Table` is a slot. The checker resolves this from the container's declaration (`E0901` for an unknown slot).
 
@@ -975,7 +1002,7 @@ look Cell of board as Tile(image: "art/rock.png" if .blocked else "art/grass.png
 - `look Cell of Z as Template(props)` draws each cell of spatial zone `Z`. The subject is the cell.
 - A look may write its props as a block of `name: expr` lines instead of an argument list.
 
-A template is a built-in look template ([builtin-parts.md](builtin-parts.md)) or a custom part ([section 16](#16-custom-parts)). Without a look, the client draws a default: a labeled token for pieces in spatial zones and a card for pieces in container zones, with the component label and field values as text.
+A template is a built-in look template ([builtin-parts.md](builtin-parts.md)) or a custom part ([section 16](#16-custom-parts)). A custom part used as a look gets no pointer input, because the zone part around it handles gestures. A view shows at most 64 custom look instances at once. Pieces beyond that limit use the look's fallback. Without a look, the client draws a default: a labeled token for pieces in spatial zones and a card for pieces in container zones, with the component label and field values as text.
 
 ### 15.5 Gesture bindings
 
@@ -995,7 +1022,7 @@ on dial.commit(n) -> bid(n)
 | `tap x in S` | The player taps one element of `S`. |
 | `drag a in S to b in T` | The player drags a piece from `S` and drops it on an element of `T`. Either name can be `_`, and either `name in` can be left out. |
 | `select xs in S, confirm TEXT` | The player selects several elements of `S`, then presses a button with `TEXT`. `xs` is the selection, in the order of `S`. |
-| `button TEXT` | The client shows a button in the action bar. |
+| `button TEXT` | The client shows a button in the action bar. The layout can place the action bar with an `ActionBar` part. Without one, the action bar sits under the `Prompt`. |
 | `inst.event(names)` | A custom part instance `inst` emits `event` ([section 16.4](#164-events)). |
 
 A source `S` is an expression of pieces or cells, and a zone stands for its elements ([section 4.8](#48-zones-as-collections)). An element counts as part of a source only where a part in the layout displays it.
@@ -1004,6 +1031,7 @@ Two cases need a rule:
 
 - When the target of `drag` is a container zone written without a name, such as `to order_discard`, the whole area of every part that displays that zone takes the drop, even when the zone is empty.
 - When one tap lands on a piece that sits on a cell, and both a binding on the piece and a binding on the cell are live, the binding on the piece wins.
+- When a `tap` binding and a `select` binding share elements, a tap runs the `tap` binding, and a long press or a secondary click starts selection mode for the `select` binding.
 
 The arguments on the right side are expressions over the gesture names, `me`, literals, and projected state. Arguments may be left out at the end. When a gesture fills only the first arguments, the client completes the move with a prompt for the rest ([section 15.7](#157-prompts)).
 
@@ -1038,6 +1066,7 @@ Every projected event names pieces by id or handle ([section 14.3](#143-piece-id
 - A `shuffled` event plays a shuffle on the zone. The handles change, and the client does not pair old and new handles.
 - A `rolled` event rolls each `Die` part that has no value of its own ([builtin-parts.md](builtin-parts.md)) and lands it on the result.
 - A created piece fades in. A removed piece fades out.
+- When no part displays the old or the new place of a piece, the piece slides to or from the `PlayerArea` of the zone's owner. For a global zone, or when that `PlayerArea` is not shown, the piece fades instead. A `count_only` zone animates only its count.
 
 The client queues animations in event order. A player can speed them up or turn them off in the client settings.
 
@@ -1176,10 +1205,11 @@ The checker runs these checks before a game can be published. Errors block publi
 | `W0106` | An identifier mixes scripts. |
 | `E0104` | A bare enum member name is ambiguous. |
 | `E0105` | Two declarations in `rules` have the same name. |
+| `E0107` | A reserved keyword is used as a name that expressions or statements refer to. |
 | `E0201` | A type mismatch, including `.` on an optional value. |
 | `E0202` | `.name` or `it` is used where no subject exists. |
 | `E0203` | A `match` does not cover every member. |
-| `W0205` | An increment can push a range-typed value past its range. |
+| `W0205` | A store into a range-typed place can clamp. |
 | `E0301` | `current` is used where no player is current. |
 | `E0302` | An action parameter has no finite domain. |
 | `E0303` | A simultaneous action is in `allow`, or a turn action is in a `simultaneous` node. |
@@ -1288,6 +1318,7 @@ error[E0101]: `me` is not available in rules
 | Move budget: move tree nodes per decision | 50,000 | none | The engine builds and sends the tree in pages. The checker warns (`W0304`) when a decision can exceed it. |
 | Continuation depth | Set by the source nesting | none | Cannot be exceeded. |
 | Custom part heartbeat | 2 seconds | none | The instance is replaced by its fallback. |
+| Custom look instances per view | 64 | none | Further pieces use the look's fallback. |
 
 ## 19. Reference examples
 
@@ -1296,7 +1327,7 @@ The examples in [examples/](../examples/) were written before this specification
 | File | Game | Features |
 | --- | --- | --- |
 | [tic_tac_toe.kmj](../examples/tic_tac_toe.kmj) | Tic-tac-toe | The smallest game. `grid`, `lines`, implicit subject, `end when` with `winner` and `draw`, a view without a layout. |
-| [gem_market.kmj](../examples/gem_market.kmj) | Gem Market | `owner_only` hands, `slots` market, `refill from`, `ask` in the middle of an effect, asks to another player, a named trigger with an `ask`, `subsets` with `select`, `drag`, `prompt for`, full desktop layout. |
+| [gem_market.kmj](../examples/gem_market.kmj) | Gem Market | An `option` for the winning score, `owner_only` hands, `slots` market, `refill from`, `ask` in the middle of an effect, asks to another player, a named trigger with an `ask`, `subsets` with `select`, `drag`, `prompt for`, full desktop layout. |
 | [harvest_hall.kmj](../examples/harvest_hall.kmj) | Harvest Hall | Worker placement. `rounds` and `phase`, `turns ... until ... skip when`, `graph` zone, `map` variables, enums with data, `roll`, asks from a flow `do` block, `rank by` with a tie-break. |
 | [lead_and_follow.kmj](../examples/lead_and_follow.kmj) | Lead and Follow | Trick taking. Must-follow in a `where` domain, `turns from leader ... once`, the trick winner leads the next trick, `count_only` zones, dealing with `draw`. |
 | [sealed_bids.kmj](../examples/sealed_bids.kmj) | Sealed Bids | `simultaneous action`, resolution after the reveal, `timeout`, two custom parts (`BidDial` with events and `legalTargets`, `Hourglass` without events), `fallback`, `view desktop` and `view mobile extends desktop`. |

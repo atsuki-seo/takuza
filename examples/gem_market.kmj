@@ -28,6 +28,9 @@ rules:
   component Order:
     effect: Effect
 
+  option goal: 10..20 = 15
+    label en: "Points to win", ja: "勝利に必要な点数"
+
   zone gem_deck: stack of Gem, hidden
   zone market: slots 4 of Gem, public
   zone order_deck: stack of Order, hidden, refill from order_discard
@@ -106,7 +109,7 @@ rules:
 
   fn score(p: Player) -> int = sum(p.vault, .points) + 3 * p.claimed.count
 
-  end when any(players, score(it) >= 15): rank by score(it), .coins
+  end when any(players, score(it) >= goal): rank by score(it), .coins
   end when gem_deck.count == 0 and market.count == 0: rank by score(it), .coins
 
 view:
