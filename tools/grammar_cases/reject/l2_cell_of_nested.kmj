@@ -1,0 +1,11 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  component Stone:
+    owner: Player
+
+  zone board: grid 3 by 3 of Stone, public
+
+  fn mine(p: Player) -> list of Cell of list of board = []

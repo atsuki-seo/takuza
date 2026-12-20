@@ -465,7 +465,7 @@ view:
 ```
 
 - The prop has the component type, here `gem: Gem`. The part receives a piece reference ([section 16.1](SPEC.md#161-declaration)). In `look T`, the reference holds the id and the fields. In `look T back`, it is a handle with the public fields only, so the back look cannot pass hidden information.
-- For `look Cell of Z`, the prop has type `Cell`, and the look passes `it`. The part receives a cell reference with the cell's coordinates and its cell fields. The look passes any other value the part needs, such as `.top`, as its own prop.
+- For `look Cell of Z`, the prop has type `Cell of Z` or `Cell`, and the look passes `it`. The part receives a cell reference with the cell's coordinates and its cell fields. The look passes any other value the part needs, such as `.top`, as its own prop.
 - Every prop is evaluated against the projection of `me` ([section 16.3](SPEC.md#163-props)), as in any look.
 - A look has no `as NAME`, so no `on inst.event` binding can name a look instance. Its `host.emit` calls resolve to `rejected`, and its legal targets are empty.
 - A custom part used as a look gets no pointer input. The zone part around it handles the gestures, the highlighting, and the animation.

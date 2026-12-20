@@ -147,7 +147,7 @@ A bare name in an expression resolves in this order. The first match wins.
 
 `E0103`, `E0104`, and `E0110` make every match unique in a valid program, so the order matters only for the message that the checker gives.
 
-A name in a type position resolves to a built-in type (`bool`, `int`, `Player`, `Cell`, and in views `text` and `color`), an enum, or a component. Any other name is `E0102`.
+A name in a type position resolves to a built-in type (`bool`, `int`, `Player`, `Cell`, and in views `text` and `color`), an enum, or a component. Any other name is `E0102`. In the type `Cell of Z`, `Z` resolves to a global zone or a per-player zone, and any other name is `E0102`.
 
 A name in call position `f(args)` resolves to a function, a procedure, or a built-in function. In statement position, the callee must be a procedure. In expression position, it must be a function or a built-in function. Any other combination is `E0201`.
 
@@ -322,6 +322,7 @@ Stage 5 makes these rewrites, because each one depends on a type.
 A type written in the source is checked when it is declared. A violation is `E0201`.
 
 - In a range `a..b`, `a <= b`.
+- A type `N of Z` has `N` equal to `Cell`, and `Z` is a spatial zone ([SPEC.md section 4.5](SPEC.md#45-cells)). It is the type `Cell(Some(Z))`. A plain `Cell` is `Cell(None)`.
 - A map key is `bool`, an enum, a range, or `Player` ([SPEC.md section 4.7](SPEC.md#47-collections)).
 - An option has type `bool`, an enum, or a range ([SPEC.md section 5.8](SPEC.md#58-options)).
 - `text` and `color` appear only in part props and event parameters. Rules state never holds a string ([SPEC.md section 3.6](SPEC.md#36-literals)).
@@ -451,7 +452,7 @@ The equality types are `Bool`, `Int`, ranges, enums, pieces, `Player`, cells, zo
 | `Player` | `seat` | `Member` | `Int` |
 | `Player` | `color`, `name`, `submitted`, `connected` | `Member` | `Color`, `Text`, `Bool`, `Bool`. In `rules` these are `E0101`. |
 | `Piece(A)` | A field of every component in `A` | `Field` | Field type |
-| `Piece(A)` | `location`, `position` | `Member` | `Zone(None)`, `Opt(Cell(None))` |
+| `Piece(A)` | `location`, `position` | `Member` | `Zone(None)`, `Opt(Cell(z))` |
 | `Cell(Some(Z))` | A cell field of `Z` | `Field` | Field type |
 | `Cell(z)` | `pieces`, `count`, `empty`, `top`, `location` | `Member` | `List(Piece(of z))`, `Int`, `Bool`, `Opt(Piece(of z))`, `Zone(z)` |
 | `Cell(Some(Z))` | `x`, `y` for a grid, `q`, `r` for a hex zone, `node` for a graph | `Member` | `Int`, `Int`, `Enum(E)` |
@@ -461,7 +462,7 @@ The equality types are `Bool`, `Int`, ranges, enums, pieces, `Player`, cells, zo
 | `Enum(E)` | A data field of `E` | `Field` | Field type |
 | `Timer` | `remaining_ms`, `total_ms`, `running` | `Member` | `Int`, `Int`, `Bool` |
 
-`of z` for an unknown zone is the union of the components of every zone. A cell field, `x`, `y`, `q`, `r`, or `node` on `Cell(None)` is `E0201`, because the zone is unknown.
+In the type of `position`, `z` is `Some(Z)` when `Z` is the only spatial zone whose components include a component of `A`, and `None` otherwise ([SPEC.md section 4.3](SPEC.md#43-components-and-pieces)). `of z` for an unknown zone is the union of the components of every zone. A cell field, `x`, `y`, `q`, `r`, or `node` on `Cell(None)` is `E0201`, because the zone is unknown.
 
 `x[args]` resolves by the type of `x`.
 

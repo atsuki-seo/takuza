@@ -36,7 +36,7 @@ export type Brand<T, B extends string> = T & { readonly [brand]: B };
  * | `color` | {@link CssColor} |
  * | enum `E` | the member name, as a string literal union |
  * | `Player` | {@link PlayerRef} |
- * | `Cell` | {@link CellRef} |
+ * | `Cell`, `Cell of Z` | {@link CellRef} |
  * | component `T` | {@link PieceRef} |
  * | `T?` | `T \| null` |
  * | `list of T`, `set of T` | `readonly T[]`, a set in iteration order |

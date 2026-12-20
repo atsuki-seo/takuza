@@ -24,7 +24,7 @@ rules:
     do:
       put Stone(owner: current) to c
 
-  fn mine(p: Player) -> list of Cell = board where .top?.owner == p
+  fn mine(p: Player) -> list of Cell of board = board where .top?.owner == p
 
   fn territory(p: Player) -> int = max_of(groups(mine(p)), .count, default: 0)
 

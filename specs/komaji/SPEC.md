@@ -247,7 +247,7 @@ Each piece also has these built-in members:
 | Member | Type | Meaning |
 | --- | --- | --- |
 | `.location` | zone | The zone that holds the piece. |
-| `.position` | `Cell?` | The cell that holds the piece, if the zone is spatial. |
+| `.position` | `Cell of Z?` or `Cell?` | The cell that holds the piece, if the zone is spatial. The type is `Cell of Z?` when `Z` is the only spatial zone that can hold a piece of this type, and `Cell?` otherwise ([section 4.5](#45-cells)). |
 
 `x is Card` tests whether a piece is of a component type. It does not narrow the type of `x`. A zone that holds several component types uses `or`, as in `of Stone or Rock`.
 
@@ -257,7 +257,9 @@ Each piece also has these built-in members:
 
 ### 4.5 Cells
 
-A spatial zone (`grid`, `hex`, `graph`) is made of cells. `Cell` is the type of a cell. A cell holds any number of pieces in a stack.
+A spatial zone (`grid`, `hex`, `graph`) is made of cells. A cell holds any number of pieces in a stack.
+
+`Cell of Z` is the type of a cell of spatial zone `Z`. It can stand wherever a type is written, as in `fn mine(p: Player) -> list of Cell of board`. A plain `Cell` is the type of a cell of no known zone. It allows only the members that every cell has: `.pieces`, `.count`, `.empty`, `.top`, and `.location`. The cell fields, the coordinates, `.node`, and the spatial built-ins need `Cell of Z` ([section 6.5](#65-built-in-functions)).
 
 | Member | Zone kinds | Meaning |
 | --- | --- | --- |
@@ -314,6 +316,7 @@ So `pick 1 from market` picks a piece and `place(c in board where .empty)` range
 
 - A range type is a subtype of `int` and of any range that contains it.
 - `T` is a subtype of `T?`.
+- `Cell of Z` is a subtype of `Cell`.
 - `list of T` converts to `set of T` where a set is expected. The conversion drops duplicates.
 - Komaji has no other implicit conversions. `int` never converts to `bool`, and `int` converts to a range type only through a store, which clamps ([section 4.1](#41-primitive-types)). An argument passed to a range-typed parameter, a function result of a range type, and an element of a list of a range type must already have that type (`E0201`).
 - `x == none` needs an optional `x` (`E0201`).
@@ -481,7 +484,7 @@ Using `.name` or `it` where no subject exists is `E0202`.
 
 ### 6.5 Built-in functions
 
-`S` is a collection, `f` and `P` are per-element expressions ([section 6.3](#63-implicit-subject)), and `c` is a cell.
+`S` is a collection, `f` and `P` are per-element expressions ([section 6.3](#63-implicit-subject)), and `c` is a cell of type `Cell of Z` ([section 4.5](#45-cells)).
 
 | Function | Returns | Meaning |
 | --- | --- | --- |
@@ -497,9 +500,9 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | `min(a, b)`, `max(a, b)`, `abs(a)` | `int` | Integer arithmetic. |
 | `others(p)` | `list of Player` | Every player except `p`, in seat order starting after `p`. |
 | `left_of(p)`, `right_of(p)` | `Player` | The next player clockwise or counterclockwise. |
-| `adjacent(c)` | `list of Cell` | The cells adjacent to `c`, in canonical order. |
-| `lines(z, n)` | `list of list of Cell` | Every straight run of `n` consecutive cells in grid or hex zone `z`. Grids include rows, columns, and both diagonals. Hex zones include the three axes. [SEMANTICS.md](SEMANTICS.md) fixes the order. `n` below 1 gives an empty list. |
-| `groups(S)` | `list of list of Cell` | `S` split into connected groups, using the adjacency of their zone. Groups are ordered by their first cell. |
+| `adjacent(c)` | `list of Cell of Z` | The cells adjacent to `c`, in canonical order. |
+| `lines(z, n)` | `list of list of Cell of Z` | Every straight run of `n` consecutive cells in grid or hex zone `z`. Grids include rows, columns, and both diagonals. Hex zones include the three axes. [SEMANTICS.md](SEMANTICS.md) fixes the order. `n` below 1 gives an empty list. |
+| `groups(S)` | `list of list of Cell of Z` | `S` split into connected groups, using the adjacency of their zone. Every cell of `S` is a cell of one zone `Z`. Groups are ordered by their first cell. |
 | `connected(a, b, S)` | `bool` | Whether a path of adjacent cells from `S` joins cell `a` to cell `b`. `a` and `b` must be in `S`. |
 | `distance(a, b)` | `int` | The number of adjacency steps between two cells of one grid or hex zone, ignoring contents. |
 | `bottom(z)` | position | The bottom of stack `z`, as a destination for `move`. |

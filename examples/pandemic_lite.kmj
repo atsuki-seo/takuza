@@ -162,12 +162,14 @@ rules:
           set active = left_of(active)
           set actions_left = 4
 
-  fn here(p: Player) -> City = first(pawns where any(it, .owner == p)).node
   fn pawn_of(p: Player) -> Pawn = first(pawns.pieces where .owner == p)
-  fn cubes(c: City, d: Disease) -> int = count(world[c], .color == d)
+  fn here(p: Player) -> City? = pawn_of(p).position?.node
+  fn has_station(c: City?) -> bool = c != none and world[c].station
+  fn cubes(c: City?, d: Disease) -> int = 0 if c == none else count(world[c], .color == d)
+  fn cubes_here(p: Player, d: Disease) -> list of Cube = world.pieces where .color == d and .position?.node == here(p)
   fn eradicated(d: Disease) -> bool = d in cured and not any(world.pieces, .color == d)
   fn protected(c: City, d: Disease) -> bool = d in cured and any(pawns[c], .owner.role == medic)
-  fn holds(p: Player, c: City) -> bool = any(p.hand, .city == c)
+  fn holds(p: Player, c: City?) -> bool = c != none and any(p.hand, .city == c)
   fn can_give(p: Player, card: PlayerCard) -> bool = card.city == here(p) or (p.role == researcher and card.city != none)
   fn need(p: Player) -> int = 3 if p.role == scientist else 4
   fn cure_color(cs: list of PlayerCard) -> Disease? = first(cs).city?.color
@@ -178,7 +180,7 @@ rules:
   fn lost() -> bool = outbreaks.count >= 8 or out_of_cubes or deck_out
   fn nobody() -> list of Player = []
 
-  action drive(dest in pawns where world[.node] in adjacent(world[here(current)])):
+  action drive(dest in pawns where any(adjacent(world[.node]), .node == here(current))):
     label en: "Drive or ferry", ja: "車・フェリーで移動"
     when ready()
     do:
@@ -205,26 +207,28 @@ rules:
 
   action shuttle_flight(dest in pawns where world[.node].station and .node != here(current)):
     label en: "Shuttle flight", ja: "シャトル便"
-    when ready() and world[here(current)].station
+    when ready() and has_station(here(current))
     do:
       set actions_left -= 1
       move pawn_of(current) to dest
 
   action build_station():
     label en: "Build a research station", ja: "研究所を建てる"
-    when ready() and not world[here(current)].station and (current.role == operations_expert or holds(current, here(current)))
+    when ready() and not has_station(here(current)) and (current.role == operations_expert or holds(current, here(current)))
     do:
       set actions_left -= 1
       if current.role != operations_expert:
         move first(current.hand where .city == here(current)) to player_discard
-      set world[here(current)].station = true
+      let c = here(current)
+      if c != none:
+        set world[c].station = true
 
   action treat(d in Disease where cubes(here(current), d) > 0):
     label en: "Treat disease", ja: "治療する"
     when ready()
     do:
       set actions_left -= 1
-      let found = world[here(current)] where .color == d
+      let found = cubes_here(current, d)
       if current.role == medic or d in cured:
         move found to supply
       else:
@@ -258,7 +262,7 @@ rules:
 
   action discover_cure(cards in subsets(current.hand where .kind == city_card, need(current)..need(current)) where cure_ok(cards)):
     label en: "Discover a cure", ja: "治療薬を開発する"
-    when ready() and world[here(current)].station
+    when ready() and has_station(here(current))
     do:
       set actions_left -= 1
       let d = cure_color(cards)
@@ -267,7 +271,7 @@ rules:
         set cured += d
         for each p in players:
           if p.role == medic:
-            let found = world[here(p)] where .color == d
+            let found = cubes_here(p, d)
             move found to supply
 
   action play_event(card in current.hand where .kind == event_card):
@@ -370,7 +374,7 @@ rules:
 
   on enter(m, pawns) when m.owner.role == medic:
     for each d in cured:
-      let found = world[here(m.owner)] where .color == d
+      let found = cubes_here(m.owner, d)
       move found to supply
 
   end when won(): winner players

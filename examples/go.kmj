@@ -28,7 +28,7 @@ rules:
     var agreed: bool = false
     var resigned: bool = false
 
-  var ko: Cell? = none
+  var ko: Cell of board? = none
   var passes: int = 0
   var to_move: Player = players[1] if handicap >= 2 else players[0]
 
@@ -51,19 +51,21 @@ rules:
           allow: toggle_dead, accept, resume, resign
           actions: 1
 
-  fn chains(p: Player) -> list of list of Cell = groups(board where .top?.owner == p)
+  fn chains(p: Player) -> list of list of Cell of board = groups(board where .top?.owner == p)
 
-  fn chain_at(n: Cell) -> list of Cell = first(groups(board where .top?.owner == n.top?.owner) where any(it, it == n))
+  fn chain_at(n: Cell of board) -> list of Cell of board = first(groups(board where .top?.owner == n.top?.owner) where any(it, it == n))
 
-  fn liberties(g: list of Cell) -> int = count(board, .empty and any(adjacent(it), it in g))
+  fn liberties(g: list of Cell of board) -> int = count(board, .empty and any(adjacent(it), it in g))
 
-  fn libs_at(n: Cell) -> int = liberties(chain_at(n))
+  fn libs_at(n: Cell of board) -> int = liberties(chain_at(n))
 
-  action place(
-      c in board where c.empty and c != ko and (
-        any(adjacent(c), .empty)
-        or any(adjacent(c) as n, n.top?.owner == current and libs_at(n) > 1)
-        or any(adjacent(c) as n, n.top?.owner == left_of(current) and libs_at(n) == 1))):
+  fn legal(c: Cell of board) -> bool = (
+    c.empty and c != ko and (
+      any(adjacent(c), .empty)
+      or any(adjacent(c) as n, n.top?.owner == current and libs_at(n) > 1)
+      or any(adjacent(c) as n, n.top?.owner == left_of(current) and libs_at(n) == 1)))
+
+  action place(c in board where legal(c)):
     label en: "Place a stone", ja: "石を置く"
     do:
       put Stone(owner: current) to c
@@ -113,9 +115,9 @@ rules:
       set passes = 0
       set to_move = left_of(current)
 
-  fn border(r: list of Cell) -> list of Cell = board where .top?.dead == false and any(adjacent(it), it in r)
+  fn border(r: list of Cell of board) -> list of Cell of board = board where .top?.dead == false and any(adjacent(it), it in r)
 
-  fn owns(p: Player, r: list of Cell) -> bool = border(r).count > 0 and all(border(r), .top?.owner == p)
+  fn owns(p: Player, r: list of Cell of board) -> bool = border(r).count > 0 and all(border(r), .top?.owner == p)
 
   fn surrounded(p: Player) -> int = sum(groups(board where .empty or .top?.dead == true), .count if owns(p, it) else 0)
 

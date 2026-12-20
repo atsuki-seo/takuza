@@ -117,13 +117,18 @@ per_player_decl ::= "per" "player" ":" NEWLINE INDENT ( zone_decl | var_decl )+ 
 
 setup_decl      ::= "setup" ":" block
 
-/* ---------------------------------------------------------------- Types */
+/* ---------------------------------------------------------------- Types
+
+  "Cell of Z" names the cells of one zone (SPEC.md section 4.5). Its first
+  word is a NAME, not a keyword, so "list of T" has one reading.
+*/
 
 type            ::= atom_type [ "?" ]
                   | "list" "of" type
                   | "set" "of" type
                   | "map" atom_type "to" type
 atom_type       ::= name
+                  | NAME "of" name
                   | int_lit ".." int_lit
                   | "(" type ")"
 int_lit         ::= [ "-" ] INT

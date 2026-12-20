@@ -183,7 +183,7 @@ A type is a JSON string for a type without parameters, or a JSON object with exa
 | An enum `E` | `{"enum": E}` | `{"enum": "enum:Color"}` |
 | A piece of one or more components | `{"comp": [C, ...]}` | `{"comp": ["comp:Stone", "comp:Rock"]}` |
 | `Player` | `"player"` | `"player"` |
-| `Cell` | `"cell"`, or `{"cell": Z}` when the checker knows the zone | `{"cell": "zone:board"}` |
+| `Cell`, `Cell of Z` | `"cell"` for a cell of no known zone, and `{"cell": Z}` for `Cell of Z` or when the checker knows the zone | `{"cell": "zone:board"}` |
 | `list of T` | `{"list": T}` | `{"list": "player"}` |
 | `set of T` | `{"set": T}` | `{"set": {"enum": "enum:Color"}}` |
 | `map K to V` | `{"map": [K, V]}` | `{"map": [{"enum": "enum:Resource"}, {"range": [0, 99]}]}` |

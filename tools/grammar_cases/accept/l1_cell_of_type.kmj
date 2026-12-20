@@ -1,0 +1,17 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  component Stone:
+    owner: Player
+
+  zone board: grid 3 by 3 of Stone, public
+
+  var last: Cell of board? = none
+
+  fn mine(p: Player) -> list of Cell of board = board where .top?.owner == p
+
+  fn rows(g: list of list of Cell of board, c: Cell of board) -> int = count(g, c in it)
+
+  fn near(c: Cell of board) -> list of Cell of board = adjacent(c) where .empty

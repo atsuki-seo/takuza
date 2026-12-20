@@ -435,11 +435,13 @@ rules:
 
   fn held(p: Player, v: Corner) -> int = sum(town[v].pieces where .owner == p, .size)
 
-  fn producing(h: Hex, res: Resource, n: int) -> bool = land[h.q, h.r].number == n and land[h.q, h.r].empty and yields(land[h.q, h.r].terrain, res)
+  fn hex_cell(h: Hex) -> Cell of land = land[h.q, h.r]
+
+  fn producing(h: Hex, res: Resource, n: int) -> bool = hex_cell(h).number == n and hex_cell(h).empty and yields(hex_cell(h).terrain, res)
 
   fn gain(p: Player, res: Resource, n: int) -> int = sum(Hex where producing(it, res, n), sum(corners(it), held(p, it)))
 
-  fn on_hex(p: Player, q: int, r: int) -> bool = any(Hex where .q == q and .r == r, any(corners(it), town[it].top?.owner == p))
+  fn on_hex(p: Player, c: Cell of land) -> bool = any(Hex where hex_cell(it) == c, any(corners(it), town[it].top?.owner == p))
 
   fn has(p: Player, res: Resource, n: int) -> bool = count(p.hand, .kind == res) >= n
 
@@ -468,7 +470,7 @@ rules:
       move first(current.road_supply) to e
       if second_pass:
         for each h in Hex where c.node in corners(it):
-          for each res in Resource where yields(land[h.q, h.r].terrain, it):
+          for each res in Resource where yields(hex_cell(h).terrain, it):
             grant(current, res, 1)
 
   action roll_dice():
@@ -604,7 +606,7 @@ rules:
     let spot = ask current: pick 1 from land where .empty
       label en: "Move the robber", ja: "盗賊を動かす"
     move land.pieces to spot
-    let marks = others(current) where .hand.count > 0 and on_hex(it, spot.q, spot.r)
+    let marks = others(current) where .hand.count > 0 and on_hex(it, spot)
     if marks.count > 0:
       let victim = ask current: pick 1 from marks
         label en: "Steal from whom?", ja: "誰から奪う?"

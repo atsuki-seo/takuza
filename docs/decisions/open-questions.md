@@ -134,8 +134,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Cell types of a named zone
 
-- **Status.** Open.
-- **Choice.** A type `Cell of Z` for parameters and results, and `.position` typed as a cell of `Z` when only `Z` can hold the component. Source: [gap summary S04](../research/gaps/summary.md#s04).
+- **Status.** Changed in 0.3.
+- **Choice.** `Cell of Z` is the type of a cell of spatial zone `Z`, and it can stand wherever a type is written. `.position` has the type `Cell of Z?` when `Z` is the only spatial zone that can hold a piece of the type, and `Cell?` otherwise. A plain `Cell` still names a cell of no known zone. [SPEC.md section 4.5](../../specs/komaji/SPEC.md#45-cells), [section 4.3](../../specs/komaji/SPEC.md#43-components-and-pieces), and [CHECKER.md section 4.1](../../specs/komaji/CHECKER.md#41-well-formed-types). Source: [gap summary S04](../research/gaps/summary.md#s04).
+- **Why.** `look Cell of Z` already names the cells of one zone, so the type reuses its words. It also removes defect D01: `mine` in `honeycomb.kmj` now returns `list of Cell of board`, so `groups(mine(p))` checks.
 - **Alternatives.** A built-in `cell_of(x, Z)`. Or infer the zone of a written `Cell` from the body of a function.
 
 ### Narrowing with `is`

@@ -35,16 +35,17 @@ rules:
     gulf(sea, false, -1) label en: "West Gulf", ja: "西湾"
     strait(sea, false, -1) label en: "East Strait", ja: "東海峡"
 
+  component Lane
+
   component Unit:
     owner: Player
     kind: Kind
-    var at: Province = fjord
     var order: Order = hold
     var dst: Province = fjord
     var via: Province = fjord
     var res: Res = stayed
     var dislodged: bool = false
-    var beaten_from: Province = fjord
+    var beaten_from: Province? = none
 
   zone board: graph Province of Unit, public:
     cell var holder: Player? = none
@@ -66,7 +67,7 @@ rules:
     edge vale, cape
     edge marsh, cape
 
-  zone lanes: graph Province of Unit, public:
+  zone lanes: graph Province of Lane, public:
     edge bay, fjord
     edge bay, delta
     edge bay, strait
@@ -91,7 +92,7 @@ rules:
   setup:
     for each c in board where .node.home >= 0:
       set c.holder = players[c.node.home]
-      put Unit(owner: players[c.node.home], kind: fleet if c.node.terrain == coast else army, at: c.node) to c
+      put Unit(owner: players[c.node.home], kind: fleet if c.node.terrain == coast else army) to c
 
   flow:
     repeat until any(players, centers(it) >= 5):
@@ -122,12 +123,12 @@ rules:
 
   fn units(p: Player) -> list of Unit = board.pieces where .owner == p
   fn has(p: Player, i: int) -> bool = i < units(p).count
-  fn spot(p: Player, i: int) -> Province = units(p)[i].at if has(p, i) else first(Province)
-  fn links(k: Kind, a: Province, b: Province) -> bool = lanes[b] in adjacent(lanes[a]) if k == fleet else board[b] in adjacent(board[a])
-  fn reach(u: Unit) -> list of Province = Province where links(u.kind, u.at, it)
+  fn spot(p: Player, i: int) -> Province? = units(p)[i].position?.node if has(p, i) else first(Province)
+  fn links(k: Kind, a: Province?, b: Province) -> bool = a != none and (lanes[b] in adjacent(lanes[a]) if k == fleet else board[b] in adjacent(board[a]))
+  fn reach(u: Unit) -> list of Province = Province where links(u.kind, u.position?.node, it)
   fn can_back(q: Province, t: Province) -> bool = any(board[q], q == t or links(.kind, q, t))
   fn kinds(p: Player, i: int) -> list of Order = Order if has(p, i) else [hold]
-  fn targets(p: Player, i: int, k: Order) -> list of Province = [spot(p, i)] if k == hold else reach(units(p)[i])
+  fn targets(p: Player, i: int, k: Order) -> list of Province = Province where it == spot(p, i) if k == hold else reach(units(p)[i])
   fn vias(p: Player, i: int, k: Order, t: Province) -> list of Province = Province where can_back(it, t) and it != spot(p, i) if k == support else [t]
 
   simultaneous action orders(
@@ -149,18 +150,18 @@ rules:
       set u.dst = t
       set u.via = v
 
-  fn backs(s: Unit, u: Unit) -> bool = s.order == support and s.via == u.at and (s.dst == u.dst and s.via != s.dst if u.order == attack else s.dst == s.via)
-  fn cut(s: Unit) -> bool = any(board.pieces, .order == attack and .dst == s.at and .owner != s.owner and .at != s.dst)
-  fn hit(s: Unit) -> bool = any(board.pieces, .dst == s.at and .res == moved)
-  fn hittable(s: Unit) -> bool = any(board.pieces, .order == attack and .dst == s.at and .res != stayed)
+  fn backs(s: Unit, u: Unit) -> bool = s.order == support and s.via == u.position?.node and (s.dst == u.dst and s.via != s.dst if u.order == attack else s.dst == s.via)
+  fn cut(s: Unit) -> bool = any(board.pieces, .order == attack and .dst == s.position?.node and .owner != s.owner and .position?.node != s.dst)
+  fn hit(s: Unit) -> bool = any(board.pieces, .dst == s.position?.node and .res == moved)
+  fn hittable(s: Unit) -> bool = any(board.pieces, .order == attack and .dst == s.position?.node and .res != stayed)
   fn sure(u: Unit, x: Player?) -> int = count(board.pieces, backs(it, u) and .owner != x and not cut(it) and not hittable(it))
   fn maybe(u: Unit, x: Player?) -> int = count(board.pieces, backs(it, u) and .owner != x and not cut(it) and not hit(it))
   fn free(t: Province) -> bool = all(board[t], .order == attack and .res == moved)
   fn stays(t: Province) -> bool = any(board[t], .order != attack or .res == stayed)
-  fn facing(u: Unit) -> bool = any(board[u.dst], .order == attack and .dst == u.at)
+  fn facing(u: Unit) -> bool = any(board[u.dst], .order == attack and .dst == u.position?.node)
   fn foe(u: Unit) -> Player? = board[u.dst].top?.owner
-  fn foe_won(u: Unit) -> bool = any(board[u.dst], .order == attack and .dst == u.at and .res == moved)
-  fn foe_may_win(u: Unit) -> bool = any(board[u.dst], .order == attack and .dst == u.at and .res != stayed)
+  fn foe_won(u: Unit) -> bool = any(board[u.dst], .order == attack and .dst == u.position?.node and .res == moved)
+  fn foe_may_win(u: Unit) -> bool = any(board[u.dst], .order == attack and .dst == u.position?.node and .res != stayed)
   fn rivals(u: Unit) -> list of Unit = board.pieces where .order == attack and .dst == u.dst and it != u
   fn min_attack(u: Unit) -> int = 1 + sure(u, none) if free(u.dst) and not facing(u) else (0 if foe(u) == u.owner else 1 + sure(u, foe(u)))
   fn max_attack(u: Unit) -> int = (0 if foe(u) == u.owner else 1 + maybe(u, foe(u))) if stays(u.dst) or facing(u) else 1 + maybe(u, none)
@@ -183,18 +184,17 @@ rules:
     for each u in board.pieces where .res == open:
       set u.res = stayed if facing(u) else moved
     for each u in board.pieces where .res == stayed:
-      let winners = board.pieces where .res == moved and .dst == u.at
+      let winners = board.pieces where .res == moved and .dst == u.position?.node
       if winners.count > 0:
         set u.dislodged = true
-        set u.beaten_from = first(winners).at
+        set u.beaten_from = first(winners).position?.node
     for each u in board.pieces where .res == moved:
       move u to board[u.dst]
-      set u.at = u.dst
     for each c in board:
       set c.bounced = c.empty and any(board.pieces, .order == attack and .dst == c.node and not (.dislodged and .beaten_from == c.node))
 
   fn exiles(p: Player) -> list of Unit = units(p) where .dislodged
-  fn havens(u: Unit) -> list of Province = sort_by(Province where it == u.at or (links(u.kind, u.at, it) and board[it].empty and not board[it].bounced and it != u.beaten_from), 0 if it == u.at else 1)
+  fn havens(u: Unit) -> list of Province = sort_by(Province where it == u.position?.node or (links(u.kind, u.position?.node, it) and board[it].empty and not board[it].bounced and it != u.beaten_from), 0 if it == u.position?.node else 1)
   fn flight(p: Player, i: int) -> list of Province = havens(exiles(p)[i]) if i < exiles(p).count else [first(Province)]
   fn clash(u: Unit) -> bool = count(board.pieces, .dislodged and .dst == u.dst) > 1
 
@@ -212,12 +212,11 @@ rules:
       set u.dst = r
 
   def settle_retreats():
-    let doomed = board.pieces where .dislodged and (.dst == .at or clash(it))
-    let safe = board.pieces where .dislodged and not (.dst == .at or clash(it))
+    let doomed = board.pieces where .dislodged and (.dst == .position?.node or clash(it))
+    let safe = board.pieces where .dislodged and not (.dst == .position?.node or clash(it))
     remove doomed
     for each u in safe:
       move u to board[u.dst]
-      set u.at = u.dst
       set u.dislodged = false
 
   def take_centers():
@@ -236,9 +235,9 @@ rules:
     do:
       remove gone
       for each x in armies:
-        put Unit(owner: current, kind: army, at: x) to board[x]
+        put Unit(owner: current, kind: army) to board[x]
       for each x in fleets:
-        put Unit(owner: current, kind: fleet, at: x) to board[x]
+        put Unit(owner: current, kind: fleet) to board[x]
 
   simultaneous action vote(agree in [false, true]):
     label en: "Vote on a draw", ja: "引き分けの投票"
