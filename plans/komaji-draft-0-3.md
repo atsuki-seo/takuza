@@ -211,7 +211,7 @@ After P4-1, `time tools/model/check.sh` must stay under 5 minutes, the CI limit 
 - **S27** TLC finds no violation of `StateIsReplay`: the model keeps the history of moves, and the state always equals the fold of `Apply` over that history. So the state is a function of the history.
 - **S28** TLC finds no violation of `Progress`: from every reachable state, a decision point or the end comes within a bounded number of steps.
 - **S29** Each of the four properties has a mutant in `tools/model/mutants/` that breaks it, and `tools/model/check.sh --mutants` requires TLC to report a violation of that property for that mutant.
-- **S30** The witnesses `SimultaneousResolved`, `AskAnswered`, `EndedByMoveLimit`, and `TriggerRan` are invariants written to be violated. `tools/model/check.sh --witnesses` requires TLC to report a violation of each, which shows that the model reaches each behavior.
+- **S30** The witnesses `SimultaneousResolved`, `AskAnswered`, `EndedByMoveLimit`, and `TriggerRan`, and since P5-2 `EndedByClause`, `TimedOut`, `TimedOutAsk`, `TimedOutSim`, and `Replaced`, are invariants written to be violated. `tools/model/check.sh --witnesses` requires TLC to report a violation of each, which shows that the model reaches each behavior.
 - **S31** The `model` job of CI runs all three modes on each push, and the formal verification skill records the commit of SEMANTICS.md that the model matches.
 
 ### 4.7 Attacks
