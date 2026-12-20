@@ -174,7 +174,9 @@ action_item     ::= label_line
                   | "when" expr NEWLINE
                   | "do" ":" block
 
-fn_decl         ::= "fn" name "(" [ typed_params ] ")" "->" type "=" expr NEWLINE
+fn_decl         ::= "fn" name "(" [ typed_params ] ")" "->" type fn_body
+fn_body         ::= "=" expr NEWLINE
+                  | ":" NEWLINE INDENT let_stmt* expr NEWLINE DEDENT
 def_decl        ::= "def" name "(" [ typed_params ] ")" ":" block
 
 trigger_decl    ::= "on" any_name "(" [ pattern ( "," pattern )* ] ")" [ "as" any_name ] [ "when" expr ] ":" block

@@ -374,7 +374,7 @@ Element charges of statements are in [section 5.3](#53-statements). Raising an e
 | `Elements` | A container zone gives its pieces in zone order: a stack bottom first, a set in arrival order, slots in slot order without empty slots. A spatial zone gives its cells in canonical order, without the corners and sides of a hex zone. A cell gives its pieces bottom first. The result is a `List`. |
 | `ToSet` | A `Set` built by adding each element in order. Duplicates after the first are dropped. |
 | `MapFill` | Evaluate `value` once. A `Map` with that value at every key. |
-| `Call` | Evaluate the arguments in order. Push one lambda binding per parameter, evaluate the body, and pop them. The current player stays the same. |
+| `Call` | Evaluate the arguments in order. Push one lambda binding per parameter. For each `Let` of `lets`, when present, in order, evaluate its value and push one lambda binding for its binder. A `Let` here is not a statement and has no statement charge. Evaluate the body, and pop every binding the call pushed. The current player stays the same. |
 | `BCall` | [Section 4.4](#44-built-in-functions). |
 
 Members:

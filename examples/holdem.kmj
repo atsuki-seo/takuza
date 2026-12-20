@@ -112,14 +112,17 @@ rules:
   fn tally(h: list of Card, r: int) -> int = count(h, .rank == r)
   fn most(h: list of Card) -> int = max_of(h as c, tally(h, c.rank))
   fn kinds(h: list of Card) -> int = count(2..14 as r, any(h, .rank == r))
-  fn flush(h: list of Card) -> bool = all(h, .suit == first(h).suit)
-  fn wheel(h: list of Card) -> bool = kinds(h) == 5 and max_of(h, .rank) == 14 and max_of(h where .rank < 14, .rank) == 5
-  fn straight(h: list of Card) -> bool = kinds(h) == 5 and (max_of(h, .rank) - min_of(h, .rank) == 4 or wheel(h))
-  fn top_rank(h: list of Card) -> int = 5 if wheel(h) else max_of(h, .rank)
   fn ordered(h: list of Card) -> list of Card = sort_by(h as c, 0 - 16 * tally(h, c.rank) - c.rank)
   fn kickers(s: list of Card) -> int = s[0].rank * 50625 + s[1].rank * 3375 + s[2].rank * 225 + s[3].rank * 15 + s[4].rank
-  fn category(h: list of Card) -> int = 8 if straight(h) and flush(h) else 7 if most(h) == 4 else 6 if most(h) == 3 and kinds(h) == 2 else 5 if flush(h) else 4 if straight(h) else 3 if most(h) == 3 else 2 if most(h) == 2 and kinds(h) == 3 else 1 if most(h) == 2 else 0
-  fn score(h: list of Card) -> int = category(h) * 759375 + (top_rank(h) * 50625 if straight(h) else kickers(ordered(h)))
+  fn score(h: list of Card) -> int:
+    let k = kinds(h)
+    let m = most(h)
+    let hi = max_of(h, .rank)
+    let wheel = k == 5 and hi == 14 and max_of(h where .rank < 14, .rank) == 5
+    let straight = k == 5 and (hi - min_of(h, .rank) == 4 or wheel)
+    let flush = all(h, .suit == first(h).suit)
+    let cat = 8 if straight and flush else 7 if m == 4 else 6 if m == 3 and k == 2 else 5 if flush else 4 if straight else 3 if m == 3 else 2 if m == 2 and k == 3 else 1 if m == 2 else 0
+    cat * 759375 + ((5 if wheel else hi) * 50625 if straight else kickers(ordered(h)))
   fn best(p: Player) -> int = max_of(subsets(p.seven, 5..5), score(it))
 
   def pay(p: Player, n: int):

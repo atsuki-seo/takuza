@@ -403,9 +403,22 @@ Variable visibility is `public` (the default), `owner_only` (per-player variable
 
 ```
 fn NAME(PARAMS) -> TYPE = EXPR
+
+fn NAME(PARAMS) -> TYPE:
+  let NAME = EXPR
+  EXPR
 ```
 
 A function is a named pure expression. It reads state and returns a value. It has no effects. A function may read `current` when every call site has a current player.
+
+The body is one expression after `=`, or a block after `:`. A block holds zero or more `let` lines and ends with one line that holds the result expression. Each `let` is evaluated once, in order, and its name is visible in the lines below it. A block holds no other statement, so the body stays pure. A `let` line costs the steps of its expression and nothing more ([section 12.8](#128-step-limit)).
+
+```
+fn spread(h: list of Card) -> int:
+  let hi = max_of(h, .rank)
+  let lo = min_of(h, .rank)
+  hi - lo
+```
 
 ### 5.7 Procedures
 

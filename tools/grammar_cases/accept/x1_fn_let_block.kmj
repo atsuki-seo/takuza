@@ -1,0 +1,27 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  component Card:
+    rank: 2..14
+
+  zone hand: stack of Card, public
+
+  fn spread(h: list of Card) -> int:
+    let hi = max_of(h, .rank)
+    let lo = min_of(h, .rank)
+    hi - lo
+
+  fn size(h: list of Card) -> int:
+    h.count
+
+  fn top_rank() -> int = spread(hand) + size(hand)
+
+  flow:
+    turns from players[0]:
+      allow: wait
+
+  action wait():
+    do:
+      pass

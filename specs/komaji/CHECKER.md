@@ -212,7 +212,7 @@ Each of these opens a scope. A name is visible from its binder to the end of the
 | --- | --- | --- |
 | Action | Each parameter | The later parameters, `when`, and `do`. Inside its own domain, the parameter names the candidate element ([section 3.2](#32-where-and-parameter-names)). |
 | `fn`, `def` | Each parameter | The body |
-| `let`, ask, roll, random | The name | The statements after it in the same block, and their nested blocks |
+| `let`, ask, roll, random | The name | The statements after it in the same block, and their nested blocks. In a `fn` body, the later `let` lines and the result expression. |
 | `for each x in S` | `x` | The loop body. `S` is outside the scope. |
 | Trigger | Pattern binders | `when` and the body |
 | `S as x` | `x` | The per-element arguments of the built-in ([section 3.1](#31-implicit-subject)) |
@@ -625,7 +625,7 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 | Option | The type is well formed ([section 4.1](#41-well-formed-types)). The default is a constant expression (`E0207`) of the type. |
 | Flow | `rounds N` and `repeat N`: `N ⇐ Int`. `repeat until C` and `until C`: `C ⇐ Bool`. `turns from E` and `turn E`: `E ⇐ Player`. `skip when P`: `P ⇐ Bool` over the player. `actions: N`: `N ⇐ Int`. `allow` and `free` name turn actions. A simultaneous action in `allow` or `free` is `E0303`. `simultaneous A, B for S` names simultaneous actions, and a turn action there is `E0303`. `S: Coll<Player>`. |
 | Action | Each domain has a collection type: a zone, a cell, a list, a set, an enum type, a `Range`, `subsets`, or `bags` ([SPEC.md section 9.1](SPEC.md#91-finite-domains)). Any other type is `E0302`. The parameter gets the element type. `when ⇐ Bool`. |
-| Function | The body checks against the return type. It is not a range entry ([section 4.9](#49-range-entry)). |
+| Function | Each `let` line of the body is typed as the statement `Let` ([section 4.8](#48-statements)), in order. The result expression checks against the return type. It is not a range entry ([section 4.9](#49-range-entry)). |
 | Trigger | Patterns as in [section 2.10](#210-event-patterns). `when ⇐ Bool`. |
 | End clause | `after P` names a phase (`E0102`). `when ⇐ Bool`. `winner E`: `E` is `Player` or `Coll<Player>`, and a list literal checks as `List(Player)` ([section 4.3](#43-bidirectional-checking-and-coercions)). `rank by K`: each key `⇐ Int` over the player. `score E`: `E ⇐ Int`. |
 
@@ -1041,7 +1041,7 @@ The label of an expression is the join of the labels of its reads, with these ru
 - A `BCall` with a lambda has the label `elems(S) ⊔ label(body)`, with the same binder rule.
 - `count(S)` and `any(S)` without a predicate on a filter have the label of the filter.
 - `can_act(A, p)` has the label of `p` joined with the labels of every read in the option set of `A` ([section 9.7](#97-the-option-rule-e0802)), with `Current` read as the term of `p`.
-- A `Call(f, args)` has the label of the body of `f` with each parameter bound to the abstract value of its argument. The checker inlines the call. The call graph is acyclic, so inlining ends. It caches results by function and argument abstractions.
+- A `Call(f, args)` has the label of the body of `f` with each parameter bound to the abstract value of its argument, and each `let` binder of the body bound to the label of its value. The checker inlines the call. The call graph is acyclic, so inlining ends. It caches results by function and argument abstractions.
 - A field or member read on `x` joins the value label of `x` with the read label of [section 9.4](#94-read-labels).
 
 `elems(S)` is the label of which elements `S` holds. For a zone, it is the element label of [section 9.4](#94-read-labels). For any other expression, it is the label of the expression.

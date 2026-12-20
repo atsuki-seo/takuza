@@ -94,8 +94,8 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Local names in functions
 
-- **Status.** Open.
-- **Choice.** A `fn` body may be a block of `let` lines that ends with the result expression. Source: [gap summary S12](../research/gaps/summary.md#s12).
+- **Status.** Changed in 0.3.
+- **Choice.** A `fn` body may be a block after `:` that holds `let` lines and ends with the result expression. Each `let` is evaluated once, in order, and costs only the steps of its expression. The block holds no other statement, so the function stays pure. [SPEC.md section 5.6](../../specs/komaji/SPEC.md#56-functions). Source: [gap summary S12](../research/gaps/summary.md#s12).
 - **Alternatives.** Keep single-expression bodies and repeat subexpressions.
 
 ### An empty statement
