@@ -1,0 +1,129 @@
+game hanabi:
+  label en: "Hanabi", ja: "花火"
+  version: "0.1.0"
+  players: 2..5
+
+rules:
+  enum Color(index: 1..5):
+    red(1) label en: "Red", ja: "赤"
+    yellow(2) label en: "Yellow", ja: "黄"
+    green(3) label en: "Green", ja: "緑"
+    blue(4) label en: "Blue", ja: "青"
+    white(5) label en: "White", ja: "白"
+
+  component Card:
+    color: Color
+    rank: 1..5
+    public var color_clue: 0..5 = 0
+    public var rank_clue: 0..5 = 0
+
+  zone deck: stack of Card, hidden
+  zone fireworks: graph Color of Card, public
+  zone discards: set of Card, public
+
+  per player:
+    zone hand: stack of Card, hidden
+
+  var clues: 0..8 = 8
+  var fuses: 0..3 = 0
+  var last_turns: int = 0
+
+  setup:
+    for each c in Color:
+      put 3 Card(color: c, rank: 1) to deck
+      put 2 Card(color: c, rank: 2) to deck
+      put 2 Card(color: c, rank: 3) to deck
+      put 2 Card(color: c, rank: 4) to deck
+      put 1 Card(color: c, rank: 5) to deck
+    shuffle deck
+    for each p in players:
+      draw hand_size() from deck to p.hand
+
+  flow:
+    turns from players[0] clockwise:
+      actions: 1
+
+  fn hand_size() -> int = 5 if player_count <= 3 else 4
+  fn points() -> int = fireworks.count
+  fn nobody() -> list of Player = []
+
+  action play(card in current.hand):
+    label en: "Play a card", ja: "カードを出す"
+    do:
+      let pile = fireworks[card.color]
+      if card.rank == pile.count + 1:
+        move card to pile
+        if card.rank == 5:
+          set clues += 1
+      else:
+        move card to discards
+        set fuses += 1
+      draw 1 from deck to current.hand
+
+  action discard(card in current.hand):
+    label en: "Discard a card", ja: "カードを捨てる"
+    when clues < 8
+    do:
+      move card to discards
+      set clues += 1
+      draw 1 from deck to current.hand
+
+  action hint_color(p in others(current), card in p.hand):
+    label en: "Give a color clue", ja: "色のヒントを出す"
+    when clues > 0
+    do:
+      set clues -= 1
+      for each k in p.hand where .color == card.color:
+        set k.color_clue = card.color.index
+
+  action hint_rank(p in others(current), card in p.hand):
+    label en: "Give a number clue", ja: "数字のヒントを出す"
+    when clues > 0
+    do:
+      set clues -= 1
+      for each k in p.hand where .rank == card.rank:
+        set k.rank_clue = card.rank
+
+  on enter(card, p.hand):
+    reveal card to others(p)
+
+  on leave(_, deck) when deck.empty:
+    set last_turns = player_count + 1
+
+  on turn_end(_) when deck.empty:
+    set last_turns -= 1
+
+  end when fuses == 3: winner nobody()
+  end when points() == 25: winner players
+  end when flow_done or (deck.empty and last_turns == 0): rank by points()
+
+view:
+  layout:
+    Table:
+      top:
+        Row:
+          for each p in others(me):
+            PlayerArea(p):
+              Hand(p.hand)
+      center:
+        Column:
+          Graph(fireworks)
+          Row:
+            Deck(deck)
+            Counter(clues, title: {en: "Clues", ja: "ヒント"})
+            Counter(fuses, title: {en: "Fuses", ja: "ミス"})
+            Counter(points(), title: {en: "Score", ja: "得点"})
+          Row(discards)
+      bottom:
+        PlayerArea(me):
+          Hand(me.hand)
+      right:
+        Log()
+  look Card as CardFace(title: .rank, corner: .color, image: "art/{.color}_{.rank}.png")
+  look Card back as CardBack(title: .rank_clue, image: "art/back_{.color_clue}.png")
+  on tap c in me.hand -> play(c)
+  on drag c in me.hand to discards -> discard(c)
+  on button {en: "Color clue", ja: "色のヒント"} -> hint_color
+  on button {en: "Number clue", ja: "数字のヒント"} -> hint_rank
+  prompt for hint_color: {en: "Point at a card whose color you name", ja: "色を伝えるカードを指す"}
+  prompt for hint_rank: {en: "Point at a card whose number you name", ja: "数字を伝えるカードを指す"}
