@@ -69,6 +69,7 @@ SPEC section 8.
 | --- | --- | --- | --- | --- |
 | I1 | A leak | [p1](../../tools/probes/x/p1.py) | [SPEC 14](../../specs/komaji/SPEC.md#14-visibility) | `tools/probes/x/p1.py` |
 | I2 | A stale replace | [p2](../../tools/probes/x/p2.py) | [SPEC 14](../../specs/komaji/SPEC.md#14-visibility) | `NoStaleReplace` |
+| I4 | A lost answer | [p2](../../tools/probes/x/p2.py) | [SPEC 14](../../specs/komaji/SPEC.md#14-visibility) | `AskAnswered` |
 | I3 | Accepted | [p1](../../tools/probes/x/p1.py) | [Hidden hands](../decisions/open-questions.md#hidden-hands) | - |
 === tools/probes/x/p1.py
 print(1)
@@ -78,7 +79,14 @@ print(2)
 #!/bin/sh
 for p in tools/probes/*/*.py; do python3 $p; done
 === tools/model/M.cfg
-INVARIANT NoStaleReplace
+INIT Init
+INVARIANTS
+    NoStaleReplace
+    Progress
+CONSTANT N = 2
+=== tools/model/check.sh
+#!/bin/sh
+WITNESSES="SimultaneousResolved AskAnswered"
 === specs/komaji/SPEC.md
 # Spec
 

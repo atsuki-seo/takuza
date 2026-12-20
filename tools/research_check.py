@@ -330,19 +330,51 @@ def check_arena(path, root, rep, allow_pending):
             rep.add('R017', where, judge)
 
 
-def check_interrogate(path, root, rep, allow_pending):
-    runners = ''
-    for f in ('tools/check.sh', 'tools/model/check.sh'):
-        p = os.path.join(root, f)
-        if os.path.exists(p):
-            runners += open(p, encoding='utf-8').read()
-    properties = ''
+CFG_KEYWORDS = {'CONSTANT', 'CONSTANTS', 'INIT', 'NEXT', 'SPECIFICATION', 'PROPERTY', 'PROPERTIES',
+                'INVARIANT', 'INVARIANTS', 'SYMMETRY', 'VIEW', 'CONSTRAINT', 'CONSTRAINTS',
+                'ACTION_CONSTRAINT', 'ACTION_CONSTRAINTS', 'CHECK_DEADLOCK', 'POSTCONDITION', 'ALIAS'}
+RUNNERS = ('tools/check.sh', 'tools/model/check.sh')
+EVIDENCE_DIRS = ('tools/probes/', 'tools/grammar_cases/')
+
+
+def read(path):
+    return open(path, encoding='utf-8').read() if os.path.isfile(path) else ''
+
+
+def runner_globs(root):
+    out = set()
+    for f in RUNNERS:
+        out.update(re.findall(r'tools/(?:probes|grammar_cases)/[\w./*?-]+', read(os.path.join(root, f))))
+    return out
+
+
+def model_properties(root):
+    names = set()
     model = os.path.join(root, 'tools/model')
-    if os.path.isdir(model):
-        for d, _, fs in os.walk(model):
-            for f in fs:
-                if f.endswith(('.cfg', '.tla')):
-                    properties += open(os.path.join(d, f), encoding='utf-8').read()
+    for d, _, fs in os.walk(model):
+        for f in fs:
+            if not f.endswith('.cfg'):
+                continue
+            on = False
+            for tok in re.sub(r'\\\*.*', '', read(os.path.join(d, f))).split():
+                if tok in CFG_KEYWORDS:
+                    on = tok in ('INVARIANT', 'INVARIANTS')
+                elif on:
+                    names.add(tok)
+    m = re.search(r'(?m)^WITNESSES="([^"]*)"', read(os.path.join(model, 'check.sh')))
+    if m:
+        names.update(m.group(1).split())
+    return names
+
+
+def glob_runs(glob, rel):
+    a, b = glob.split('/'), rel.split('/')
+    return len(a) == len(b) and all(fnmatch.fnmatchcase(y, x) for x, y in zip(a, b))
+
+
+def check_interrogate(path, root, rep, allow_pending):
+    globs = runner_globs(root)
+    properties = model_properties(root)
     for where, row in table_rows(path, 'interrogate', rep):
         proofs = [resolve(path, t)[0] for t in links(row['Proof'])]
         probes = os.path.join(root, 'tools', 'probes') + os.sep
@@ -352,7 +384,7 @@ def check_interrogate(path, root, rep, allow_pending):
         if resolution == 'pending':
             pending_ok(where, rep, allow_pending)
             if regression != 'pending':
-                check_regression(where, regression, root, runners, properties, rep)
+                check_regression(where, regression, root, globs, properties, rep)
             continue
         targets = links(resolution)
         if not targets:
@@ -372,21 +404,17 @@ def check_interrogate(path, root, rep, allow_pending):
             else:
                 rep.add('R006', where, t)
         if fixed or regression != '-':
-            check_regression(where, regression, root, runners, properties, rep)
+            check_regression(where, regression, root, globs, properties, rep)
 
 
-def check_regression(where, cell, root, runners, properties, rep):
-    names = TICKS.findall(cell)
+def check_regression(where, cell, root, globs, properties, rep):
     ok = False
-    for n in names:
-        p = os.path.join(root, n)
-        if os.path.isfile(p):
-            rel = os.path.relpath(p, root).replace(os.sep, '/')
-            if rel.startswith('tools/grammar_cases/') or any(
-                    fnmatch.fnmatch(rel, t) or rel.startswith(t.rstrip('/') + '/')
-                    for t in re.findall(r'[\w./*-]+', runners)):
+    for n in TICKS.findall(cell):
+        if os.path.isfile(os.path.join(root, n)):
+            rel = os.path.relpath(os.path.join(root, n), root).replace(os.sep, '/')
+            if rel.startswith(EVIDENCE_DIRS) and any(glob_runs(g, rel) for g in globs):
                 ok = True
-        elif re.fullmatch(r'[A-Za-z]\w*', n) and re.search(rf'\b{re.escape(n)}\b', properties):
+        elif n in properties:
             ok = True
     if not ok:
         rep.add('R019', where, cell)
