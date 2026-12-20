@@ -13,3 +13,7 @@ This repository holds the design, draft 0.2. Nothing here is implemented yet.
 | [examples/](examples/) | Six reference games. |
 | [tools/](tools/) | Checks that keep the documents consistent. Run `tools/check.sh`. |
 | [bench/interpreter/](bench/interpreter/) | The interpreter benchmark behind [docs/decisions/tech-stack.md](docs/decisions/tech-stack.md). |
+
+## License
+
+[MIT](LICENSE).
