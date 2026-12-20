@@ -603,7 +603,7 @@ Narrowing does not cross a statement boundary. After `if x == none: end turn`, t
 | `Shuffle(Z)` | `Z` is a container zone. A spatial zone is `E0201` ([SPEC.md section 7](SPEC.md#7-effects)). |
 | `Roll(x, n, K)` | The name after `roll` is `d` followed by decimal digits with a value of at least 1 (`E0201`). `n ⇐ Int`. `x` is `Int` when the count is absent or the literal `1`, and `List(Int)` otherwise. |
 | `Random(x, n, S)` | `n ⇐ Int`. `S: Coll<T>`. `x` is `T` when `n` is the literal `1`, and `List(T)` otherwise. |
-| `Ask(x, P, pick)` | `P ⇐ Player`. `from: Coll<T>`. The count is `one` for the literal `1` and `order` for the word `order`, and its expressions are `⇐ Int` otherwise. `x` is `T` for `one` and `List(T)` otherwise. With `each`, `S ⇐ List(Player)`, the binder of `each` has type `Player`, and `x` is `Map(Player, List(T))` for every count ([SPEC.md section 7.2](SPEC.md#72-asks-to-several-players)). |
+| `Ask(x, P, pick)` | `P ⇐ Player`. `from: Coll<T>`, with `T` an equality type ([section 4.4](#44-expressions)). The count is `one` for the literal `1` and `order` for the word `order`, and its expressions are `⇐ Int` otherwise. `x` is `T` for `one` and `List(T)` otherwise. With `each`, `S ⇐ List(Player)`, the binder of `each` has type `Player`, and `x` is `Map(Player, List(T))` for every count ([SPEC.md section 7.2](SPEC.md#72-asks-to-several-players)). |
 | `Reveal(X, P)` | `X` as for `Move`. `P` is `Player` or `Coll<Player>`. |
 | `Remove(X)` | `X` as for `Move`. |
 | `If` | Each condition `⇐ Bool`. Narrowing as in [section 4.7](#47-narrowing). |

@@ -609,7 +609,7 @@ An ask is the only way an effect can wait for a player. It suspends the effect u
 
 `pick order from S` asks for an ordering of `S`, such as the order in which cards go back on a deck. The answer holds each element of `S` once. The count `order` is the bare word, which the checker reads as this form. So a local or variable named `order` cannot be a count by itself.
 
-`S` is any finite collection: pieces, cells, players, enum members, or integers. To offer named choices, declare an enum and pick from it, as `pick 1 from Bonus` does in `gem_market.kmj`.
+`S` is any finite collection of values that `==` compares ([section 6.1](#61-precedence)): pieces, cells, players, enum members, integers, or lists of these. `mahjong_calls.kmj` asks for one list of two tiles from `chis(top)`. To offer named choices, declare an enum and pick from it, as `pick 1 from Bonus` does in `gem_market.kmj`.
 
 The engine drops repeated elements of `S` before it asks, keeping the first of each. If `S` then has fewer elements than the minimum count, the ask is a rule fault. An ordering has no minimum, so an empty `S` gives the empty answer. Guard the ask with `if` or with the action's `where` and `when` clauses. If exactly one answer is possible, and the checker proves that the option set and the count read only public data, the engine takes the answer without asking. Otherwise the engine asks even when one answer is possible, so other players cannot learn how many options the asked player had. The log entry of an automatic answer goes to the asked player only.
 
