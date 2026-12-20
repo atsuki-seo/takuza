@@ -11,6 +11,7 @@
 - Decisions that research or the project rules settle are marked `[Decided]` with a "Decision:" line. Decisions that only the owner can make are marked `[Open]` until P0-1 settles them.
 - The facts in section 3 were checked on 2026-12-20 against the repository at `03d4afa` and the pstack 0.9.185 skill files.
 - Checkable claims in section 4 carry ids `S1`, `S2`, and so on. The coverage table in section 5.3 gives each one a goal, or a hand-off with a reason.
+- The owner settled D2, D3, and D4 on 2026-12-20 by accepting every recommendation at once, with no question asked one by one.
 - An independent audit of the first version of this plan found 31 problems. All of them are taken into this version. Section 5.3 ends with the list.
 
 ---
@@ -48,8 +49,9 @@
 - **Decision:** Work on `draft-0.3`, cut from `main`. Push the branch at each phase gate and read its CI run. Merge into `main` with `--no-ff` after the final gate. (2026-12-20, settled by the global rule that work goes on a working branch, and the owner's standing permission to push and merge in their own repositories.)
 - Alternative: commit to `main` directly. Rejected, because the arena and interrogate runs produce intermediate states that should not land on `main` one by one.
 
-### D2. The ten stress games [Open]
+### D2. The ten stress games [Decided]
 
+- **Decision:** The ten games of the recommendation, with the slugs of its table. (2026-12-20, owner confirmed the recommendation.)
 - **Recommendation:** these ten, each chosen for a mechanic that draft 0.2 has not met. The slug is the file name in `examples/` and `docs/research/gaps/`.
 
   | Slug | Game | Mechanic it tests |
@@ -67,14 +69,16 @@
 
 - Alternative: the owner names other games, or fewer than ten. Fewer games cost less and find fewer gaps.
 
-### D3. How far the language grows [Open]
+### D3. How far the language grows [Decided]
 
+- **Decision:** The recommendation: add a feature when the mechanic is common and its moves stay finite and enumerable, and mark a mechanic out of scope when it needs free text, real time, or unbounded choice. (2026-12-20, owner confirmed the recommendation.)
 - **Recommendation:** add a feature when the mechanic is common in published board games and its moves stay finite and enumerable. Mark a mechanic out of scope when it needs free text, real time, or unbounded choice. So out-of-turn claims, team play, and "visible to everyone but me" are in. Free negotiation by chat is out. Catan trades are in only as fixed offers that the other player accepts or declines.
 - Alternative: keep the language at its 0.2 size and accept workarounds in the examples. The language stays small, and some genres stay awkward.
 - Alternative: grow for every gap. Every game becomes writable, and the language grows without a rule.
 
-### D4. Downloads for the model checker [Open]
+### D4. Downloads for the model checker [Decided]
 
+- **Decision:** Download the Temurin JDK 21 archive and `tla2tools.jar` to `~/.local/share/takuza-tla/` in P4-1, each checked against its published SHA-256. (2026-12-20, owner confirmed the recommendation, which is also the explicit permission for these two downloads.)
 - **Recommendation:** allow two downloads to `~/.local/share/takuza-tla/` on this machine: an Eclipse Temurin JDK 21 archive (about 200 MB) from `api.adoptium.net`, and `tla2tools.jar` (about 4 MB) from the TLA+ GitHub releases, each with its published SHA-256 checked. `tools/model/check.sh` reads them through the `JAVA` and `TLA2TOOLS` variables, which the `statechart` skill also reads. The `statechart` skill does not install `mise` itself, and `mise` is not on this machine, so the skill's own install path does not apply.
 - Alternative: no download. The execution model is then checked by hand only. In that case P0-1 also deletes S24 to S31, their rows in section 5.3, P4-1, and the goals `G-03-MODEL` and `G-03-MODEL-SYNC`, and drops D5.
 
