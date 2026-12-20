@@ -227,8 +227,8 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Simultaneous submissions
 
-- **Status.** Changed in 0.2.
-- **Choice.** A participant may submit again until the node reveals, and the new move replaces the old one. Resolution runs in seat order from seat 0. A submission made illegal by an earlier one is void. SPEC.md section 12.6.
+- **Status.** Changed in 0.3.
+- **Choice.** A participant may submit again until the node reveals, and the new move replaces the old one. Resolution runs in the order of `for S`, with repeated players dropped after the first, which is seat order from seat 0 for the default `players`. Draft 0.2 always resolved from seat 0 ([defect D10](../research/gaps/summary.md#defects-found-while-porting), fixed with [answers from several players at once](#answers-from-several-players-at-once)). A submission made illegal by an earlier one is void. SPEC.md section 12.6.
 - **Why.** At a table, a player can pick up their face-down card and swap it until everyone has committed. Other players learn nothing from a replacement, because the submitted flag does not change.
 - **Alternatives.** Final submissions, as draft 0.1 did. Resolve from the first player of the round instead of seat 0. Give the resolving code all submissions at once.
 
