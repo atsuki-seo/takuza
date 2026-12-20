@@ -324,11 +324,11 @@ Children evaluate in the order of their fields in [ir-schema.md section 8](ir-sc
 
 ### 4.2 Steps
 
-Each call of `init` and `apply` has one step counter that starts at 0. It is one resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit). The counter grows in three ways.
+Each call of `init` and `apply` has one step counter that starts at 0. It is one resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit). In `apply`, the resolution starts when the move is accepted. The check of the move comes before that, on counters of its own ([section 8.4](#84-validating-a-move)). The counter grows in three ways.
 
 1. **Node charge.** 1 step each time the evaluator starts an expression node, and 1 step each time the statement machine starts a statement ([section 5.2](#52-the-statement-loop)). A `Lambda` is not an expression and costs nothing itself. Its body costs its nodes each time it runs. A `Block` costs nothing.
 2. **Element charge.** The nodes and statements in the tables below charge for each element they produce, test, or process. [SPEC.md section 12.8](SPEC.md#128-step-limit) counts each element that a built-in, a range, a filter, or a collection store visits. This document counts every other operation over a collection that the engine provides in the same way.
-3. **Search charge.** The search for a legal move and the validation of a move charge as [section 8.2](#82-domains-and-the-canonical-search) defines.
+3. **Search charge.** The search for a legal move charges as [section 8.2](#82-domains-and-the-canonical-search) defines. The check of a move charges in the same way on a counter of its own ([section 8.4](#84-validating-a-move)).
 
 After every charge, if the counter exceeds the limit (the header's `max_steps`, or 100,000), the call raises the fault `StepLimit`. The engine adds an element charge before it builds the collection, so a huge range faults before it is built.
 
@@ -1010,7 +1010,7 @@ The `Turns` frame keeps the seat of the next position (`seat`), the number of po
 | --- | --- |
 | `Start` | Evaluate `for` with no current player. Drop repeated players, keeping the first of each, in the order of `for`. Without `per`, for each player in that order, search for a first legal move among the actions of the node in declaration order, with that player current. A player with none is left out: `emit(LeftOut { p })`. With `per`, for each player in that order, evaluate the `per` lambda with the player as its argument and no current player, and drop repeated elements, keeping the first of each. Keep each element `e` for which some action, in declaration order, passes the membership test of `e` against its first parameter, as `check_args` tests one argument ([section 8.4](#84-validating-a-move)), and then `search` with `args = [e]` finds a leaf, with that player current ([section 8.2](#82-domains-and-the-canonical-search)). A player with no element left is left out: `emit(LeftOut { p })`. The steps are the sum over the players and the elements. If nobody is left, pop. Otherwise set `participants`, set `elems` to the element list of each participant when the node has `per`, set `subs` to one `None` and `replacements` and `counters` to one 0 per participant, set stage `Collect { seq: new_seq(s) }`, and return `Stop::Decision`. |
 | `Collect` | Only `apply` leaves this stage. |
-| `Resolve` | If `i == participants.len()`, `end_check`, then pop. If `j` is the number of orders of `subs[i]`, set `i += 1` and `j = 0`. Otherwise validate order `j` of `subs[i]` against the state now, with `participants[i]` current ([section 8.4](#84-validating-a-move)). If it is not legal, also because its check faults ([section 8.2](#82-domains-and-the-canonical-search)), `emit(Void { .. })` for that order and `j += 1`. If it is legal and the action has `after`, the state becomes the trial state that validation found, and the engine emits the trial's records in the order they were raised ([section 9.2](#92-the-procedure)). If it is legal without `after`, push a frame for the action body with the parameters bound and current `participants[i]`. In both legal cases, set stage `Body`. |
+| `Resolve` | If `i == participants.len()`, `end_check`, then pop. If `j` is the number of orders of `subs[i]`, set `i += 1` and `j = 0`. Otherwise validate order `j` of `subs[i]` against the state now, with `participants[i]` current, as one check on a counter of its own, so its steps do not count toward the resolution ([section 8.4](#84-validating-a-move)). If it is not legal, also because its check faults or runs past its budget ([section 8.2](#82-domains-and-the-canonical-search)), `emit(Void { .. })` for that order and `j += 1`. If it is legal and the action has `after`, the state becomes the trial state that validation found, and the engine emits the trial's records in the order they were raised ([section 9.2](#92-the-procedure)). If it is legal without `after`, push a frame for the action body with the parameters bound and current `participants[i]`. In both legal cases, set stage `Body`. |
 | `Body` | Set stage `Done`. `raise(action_done(action, p), Some(p))` for order `j` of the submission at `i`. |
 | `Done` | `j += 1`. Set stage `Resolve`. |
 
@@ -1116,14 +1116,15 @@ fn search(s: &State, cx: &mut Cx, a: u32, p: u32, args: &mut Vec<Value>) -> Resu
     Ok(false)
 }
 
-// One candidate check: a domain for a prefix of arguments, a `where` for one value, or `when` for a tuple.
+// One candidate check: a domain for a prefix of arguments, a `where` for one value, `when` for a tuple,
+// or the check of one move (section 8.4).
 fn candidate<T>(cx: &mut Cx, a: u32, check: impl FnOnce(&mut Cx) -> Result<T, Fault>) -> Result<Option<T>, Fault> {
     let outer = cx.candidate_limit.replace(cx.steps + cx.max_steps);   // a budget of its own
     let r = check(cx);
     cx.candidate_limit = outer;
     match r {
         Ok(v) => Ok(Some(v)),
-        Err(StepLimit) if cx.resolution_spent() => Err(StepLimit),     // the resolution's own budget
+        Err(StepLimit) if cx.resolution && cx.steps > cx.max_steps => Err(StepLimit),   // the resolution is spent
         Err(kind) => { cx.diagnostics.push(CandidateFault { action: a, kind }); Ok(None) }
     }
 }
@@ -1160,7 +1161,7 @@ The search runs with `p` as the current player. During a resolution, every searc
 
 **Candidate faults.** A rule fault while the engine checks one candidate makes that candidate not legal, and the search goes on ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). A fault in the domain of a parameter, given the arguments before it, removes every value of that parameter. A fault in `where` removes that value. A fault in `when` or in the trial of `after` removes that argument tuple. The engine records each such fault in the diagnostics of the call, as `CandidateFault { action, kind }`. The steps that the check charged before the fault stay charged. The canonical search, the move tree ([section 8.3](#83-the-move-tree)), and validation ([section 8.4](#84-validating-a-move)) all follow this rule. So a player whose move would make the check fault gets a rejection, and the match goes on.
 
-**Candidate budgets.** Each candidate check has a step budget of its own, equal to the step limit ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). `cx.charge` fails with `StepLimit` when the steps pass `cx.candidate_limit`, and also, inside a resolution, when they pass the resolution's limit. A check that runs past its own budget makes that candidate not legal, like any other fault. Only a resolution that runs past its own limit ends as a rule fault. Validation and move tree pages run outside every resolution, so for them a heavy candidate is only not legal. A player therefore cannot stop a match with a move whose check is expensive.
+**Candidate budgets.** Each candidate check has a step budget of its own, equal to the step limit ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). `cx` holds one step counter. `Cx::new` makes the counter of a resolution, with `cx.resolution` true. `Cx::check` makes a counter outside every resolution, which starts at 0 and has `cx.resolution` false. `cx.charge` fails with `StepLimit` when the steps pass `cx.candidate_limit`, and also, on the counter of a resolution, when they pass `cx.max_steps`. A check that runs past its own budget makes that candidate not legal, like any other fault. A `StepLimit` passes out of `candidate` only on the counter of a resolution whose steps have passed its limit, and then the resolution ends as a rule fault. Validation and move tree pages run outside every resolution, so for them a heavy candidate is only not legal. A player therefore cannot stop a match with a move whose check is expensive.
 
 For example, a hand holds cards of rank 3 and rank 5, and an action has the domain `c in current.hand where c.rank // (c.rank - 5) > 0`. The filter faults with `DivZero` on the rank 5 card. That card is not legal, the diagnostics hold one `CandidateFault`, and the rank 3 card is tested as usual. The match does not stop.
 
@@ -1178,14 +1179,17 @@ Building the tree outside a resolution may use any order of evaluation, as long 
 
 ### 8.4 Validating a move
 
-Validation decides whether a move is in the legal set of the current decision. It runs inside `apply` and charges its steps to the resolution.
+Validation decides whether a move is in the legal set of the current decision. `apply` runs it before it accepts the move, so it is not part of the resolution. Each act move, each order of a submission, and each answer is one candidate check ([section 8.2](#82-domains-and-the-canonical-search)), on a counter of its own that starts at 0, with a budget equal to the step limit. A check that runs past its budget makes the move not legal, and the match goes on. Stage `Resolve` checks each order again in the same way ([section 7.6](#76-simultaneous)). The steps of a check never count toward a resolution.
 
 ```rust
 const NOT_LEGAL: Leaf = Leaf { legal: false, trial: None };
 
-fn valid_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<Leaf, Fault> {
-    if args.len() != action(a).params.len() { return Ok(NOT_LEGAL) }
-    Ok(candidate(cx, a, |cx| check_args(s, cx, a, p, args))?.unwrap_or(NOT_LEGAL))   // section 8.2
+fn valid_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Leaf {
+    if args.len() != action(a).params.len() { return NOT_LEGAL }
+    let mut vx = Cx::check(cx.max_steps);                 // a counter of its own, outside every resolution
+    let r = candidate(&mut vx, a, |vx| check_args(s, vx, a, p, args));   // section 8.2
+    cx.diagnostics.append(&mut vx.diagnostics);
+    r.ok().flatten().unwrap_or(NOT_LEGAL)                 // outside a resolution, candidate keeps every fault
 }
 
 fn check_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<Leaf, Fault> {
@@ -1196,10 +1200,10 @@ fn check_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<
         let member = match src {
             Range(lo, hi) => { cx.charge(1)?; let (l, h) = (eval(lo)?, eval(hi)?); is_int_in(v, l, h) }
             Subsets(coll, lo, hi) => { cx.charge(2)?; let c = eval(coll)?; let (l, h) = (eval(lo)?, eval(hi)?);
-                                      cx.charge(c.len())?; is_sublist_in_order(v, &c) && size_in(v, l, h, c.len()) }
-            Bags(coll, lo, hi) => { cx.charge(2)?; let c = dedupe(eval(coll)?); let (l, h) = (eval(lo)?, eval(hi)?);
-                                      cx.charge(c.len())?; is_multiset_in_order(v, &c) && size_in(v, l, h, i32::MAX) }
-            other => { let c = eval(other, &bound, p)?; contains_charging(&c, v, cx)? }
+                                      is_sublist_in_order(v, &c) && size_in(v, l, h, c.len()) }
+            Bags(coll, lo, hi) => { cx.charge(2)?; let c = eval(coll)?; let (l, h) = (eval(lo)?, eval(hi)?);
+                                      cx.charge(c.len())?; is_multiset_in_order(v, &dedupe(c)) && size_in(v, l, h, i32::MAX) }
+            other => { let c = eval(other, &bound, p)?; c.contains(v) }
         };
         if !member { return Ok(NOT_LEGAL) }
         if let Some(f) = pred {
@@ -1212,20 +1216,17 @@ fn check_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<
 }
 ```
 
-Validation tests a lazy source directly. A `Range` source costs its node and its bounds, with no element charge. A `subsets` or `bags` source costs its two nodes, its arguments, and one step per element of the collection. This is the direct check of a full selection that [SPEC.md section 13.4](SPEC.md#134-budget) asks for.
+A check charges what the canonical search charges in the candidate checks of the same tuple: the domain of each parameter given the arguments before it, the `Filter` node and one element charge for each `where`, the `where` itself, `when`, and the trial of `after`. A test of membership in a domain costs nothing. A `Range` source costs its node and its bounds, with no element charge. A `subsets` or `bags` source costs its two nodes and its arguments, and `bags` also costs the count of its collection, as in the search. This is the direct check of a full selection that [SPEC.md section 13.4](SPEC.md#134-budget) asks for. The search also charges each element that a lazy source produces before it reaches the value. The check does not, because it tests the value directly.
 
-`contains_charging` compares `v` with each element in order, charges 1 per comparison, and stops at the first equal element. `is_sublist_in_order` is true when `v` is a list of distinct positions of `c` in increasing order, compared by equality. `is_multiset_in_order` is the same with positions that may repeat, in non-decreasing order.
+`is_sublist_in_order` is true when `v` is a list of distinct positions of `c` in increasing order, compared by equality. `is_multiset_in_order` is the same with positions that may repeat, in non-decreasing order.
 
 A fault anywhere in `check_args`, the trial included, makes the move not legal, as for any candidate. The move is rejected, the diagnostics hold the fault, and the state stays as it was ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
 
-An answer is valid when it matches the `Pending` of the answering seat. Validation reads only the options that the `Pending` holds, so it cannot fault except by `StepLimit`.
+An answer is valid when it matches the `Pending` of the answering seat. Validation reads only the options that the `Pending` holds, so it cannot fault. It charges nothing, as the move tree charges nothing for the options of an ask, so an engine may test it in any way.
 
-- For `Count::One`, the choice equals one of the options. The engine compares the choice with each option in order and stops at the first equal one. It charges 1 per comparison.
-- For `Count::Sizes { lo, hi }`, the choice is a list whose size is in `lo..=hi`, whose elements equal options at strictly increasing positions. The engine first checks the size, which costs nothing. Then it walks the options and the choice with two indices, `i` over the options and `j` over the choice, both from 0. While `j` is below the size of the choice: if `i` has reached the end of the options, the answer is not valid. Otherwise it compares option `i` with element `j` and charges 1, adds 1 to `j` when they are equal, and adds 1 to `i`. The answer is valid when `j` reaches the size of the choice.
-
-- For `Count::Order`, the choice is a list of exactly `m` elements. For each element in order, the engine compares it with the options in order, skipping the options already matched, until it finds an equal one, and charges 1 per comparison. The answer is valid when every element finds one.
-
-So the charge is the number of comparisons. For the options `[a, b, c, d]` and the choice `[b, d]`, the engine compares `a` with `b`, `b` with `b`, `c` with `d`, and `d` with `d`, which charges 4 steps.
+- For `Count::One`, the choice equals one of the options.
+- For `Count::Sizes { lo, hi }`, the choice is a list whose size is in `lo..=hi`, whose elements equal options at strictly increasing positions.
+- For `Count::Order`, the choice is a list of exactly `m` elements, and each option equals exactly one of them.
 
 ### 8.5 Moves
 
@@ -1260,7 +1261,7 @@ A rejected move also leaves the state unchanged. A rejection is not a fault.
 ```rust
 fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Failure> {
     let mut s = s0.clone();
-    let mut cx = Cx::new(max_steps());                    // step counter, records, diagnostics
+    let mut cx = Cx::new(max_steps());                    // the resolution: step counter, records, diagnostics
     if s.status != Running { return Err(Reject(Finished)) }
     let d = decision(&s);
     if mv.seq != d.seq() { return Err(Reject(Stale)) }
@@ -1269,7 +1270,7 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
         (Act { action, args }, Turn { player, .. }) if mv.player == player => {
             if !turn_allows(&s, *action) { return Err(Reject(Illegal)) }
             // Validation runs outside the resolution, so every candidate fault, StepLimit included, makes the move illegal.
-            let leaf = valid_args(&s, &mut cx, *action, player, args).map_err(Fault)?;
+            let leaf = valid_args(&s, &mut cx, *action, player, args);
             if !leaf.legal { return Err(Reject(Illegal)) }
             let kept = leaf.trial.map(|(t, records)| { s = t; records });   // the trial state, after the body
             s.move_count += 1;
@@ -1283,7 +1284,7 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
         (Answer { ask, choice }, Ask { waiting, .. }) if waiting.contains(&mv.player) => {
             let w = s.exec.waiting.as_mut().unwrap();
             let k = w.asks.iter().position(|q| q.player == mv.player).unwrap();
-            if *ask != w.ask || !valid_answer(&mut cx, &w.asks[k], choice).map_err(Fault)? { return Err(Reject(Illegal)) }
+            if *ask != w.ask || !valid_answer(&w.asks[k], choice) { return Err(Reject(Illegal)) }   // section 8.4, no charge
             s.move_count += 1;
             w.asks[k].answer = Some(choice.clone());
             if w.asks.iter().any(|q| q.answer.is_none()) {      // an ask each that waits for other seats
@@ -1308,7 +1309,7 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
             if !sheet_fits(&s, k, orders) { return Err(Reject(Illegal)) }
             for o in orders {                                     // each against the same state
                 if !node_lists(&s, o.action) { return Err(Reject(Illegal)) }
-                if !valid_args(&s, &mut cx, o.action, mv.player, &o.args).map_err(Fault)?.legal { return Err(Reject(Illegal)) }
+                if !valid_args(&s, &mut cx, o.action, mv.player, &o.args).legal { return Err(Reject(Illegal)) }
             }
             if replaced { replacements_mut(&mut s)[k] += 1 } else { s.move_count += 1 }
             counters_mut(&mut s)[k] = *counter;
@@ -1333,9 +1334,9 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
 ```
 
 - `push_body` pushes a frame for the action body with each parameter binder bound to its argument and the given current player.
-- For an action with `after`, validation has already run the body in the trial. `apply` keeps the trial state and its records, so the body runs once ([SPEC.md section 9.4](SPEC.md#94-legality-after-the-move)). A submission drops its trial when it is stored. Stage `Resolve` runs the trial again on the state of that moment and keeps it ([section 7.6](#76-simultaneous)).
-- The step counter covers validation, the effects, the triggers, and the flow up to the next decision. That is the resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit).
-- `sheet_fits` checks the shape of a submission. Without `per`, it holds one order. With `per`, it holds one order for each element of `elems[k]`, in list order, and order `n` has a first argument equal to element `n`. Each order is then validated on its own against the same state, so the steps are the sum over the orders, and one order that is not legal rejects the whole submission with `Illegal` ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)).
+- For an action with `after`, validation has already run the body in the trial, on the counter of the check. `apply` keeps the trial state and its records, so the body runs once ([SPEC.md section 9.4](SPEC.md#94-legality-after-the-move)), and the resolution goes on from the end of the body. A submission drops its trial when it is stored. Stage `Resolve` runs the trial again on the state of that moment and keeps it ([section 7.6](#76-simultaneous)).
+- The step counter of `cx` starts when the move is accepted. It counts the effects, the triggers, and the flow up to the next decision. That is the resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit). Each check of `valid_args` runs before it, on a counter of its own ([section 8.4](#84-validating-a-move)), so a check never adds to the resolution and never faults the match.
+- `sheet_fits` checks the shape of a submission. Without `per`, it holds one order. With `per`, it holds one order for each element of `elems[k]`, in list order, and order `n` has a first argument equal to element `n`. Each order is then validated on its own against the same state, as one check with a budget of its own, and one order that is not legal rejects the whole submission with `Illegal` ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)).
 - A submission that is not the last one only stores the move. `advance` then finds the `Collect` stage and returns at once.
 - An answer of an `ask each` that is not the last one only stores the answer. The resolution stays suspended, so `apply` does not call `advance`. The last answer emits one `Answer` record for each answer that was not automatic, in the order of `S`, binds the map, and resumes. A second answer from a seat is `Reject(Stale)`, because that seat no longer has an open decision. A plain `ask` closes at its only answer and emits one `Answer`, as before.
 - `Ignored` is not a rejection of the move as illegal. It means that the engine already accepted this submission or a newer one from that participant. The state does not change, and the move does not enter the history ([SPEC.md section 12.2](SPEC.md#122-decision-points)). The counter check comes before every other check of a submission, so it charges no step. A rejected submission does not move the counter.
@@ -1604,7 +1605,7 @@ The host makes these checks before `apply`, and before it looks at the sequence 
 
 The host applies the timeout move with `timeout: true`. `apply` handles it like any move, and rejects a timeout submission from a participant who already has one. In a simultaneous node, the reveal happens when the last participant without a submission gets one, whether by a choice or by a timeout. In an `ask each`, each asked seat has its own clock and its own timeout answer, and the ask closes when the last seat answers in either way.
 
-The search in `timeout_move` runs outside a resolution and charges nothing. `apply` validates the move and charges the validation as usual.
+The search in `timeout_move` runs outside every resolution and charges nothing to one. `apply` validates the timeout move as any move, before the resolution and on counters of its own ([section 8.4](#84-validating-a-move)). So the check of a timeout move never faults the match either.
 
 ## 13. Conformance testing
 
@@ -1722,4 +1723,4 @@ The first draft of this document asked SPEC.md and ir-schema.md 31 questions. Th
 
 | # | Answer | SPEC.md |
 | --- | --- | --- |
-| Q34 | Each candidate check has a step budget of its own, equal to the step limit. Running past it makes the candidate not legal. Only a resolution that runs past its own limit is a rule fault ([section 8.2](#82-domains-and-the-canonical-search)). | [section 13.2](SPEC.md#132-how-each-construct-becomes-finite) |
+| Q34 | Each candidate check has a step budget of its own, equal to the step limit. Running past it makes the candidate not legal. Only a resolution that runs past its own limit is a rule fault ([section 8.2](#82-domains-and-the-canonical-search)). The check of a move is a candidate check before the resolution ([section 8.4](#84-validating-a-move)). | [section 13.2](SPEC.md#132-how-each-construct-becomes-finite) |

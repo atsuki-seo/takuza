@@ -58,7 +58,7 @@ apply_sec = section(SEM, '9.2 The procedure')
 code = apply_sec.split('```rust', 1)[1].split('```', 1)[0]
 one_cx = code.count('Cx::new(') == 1
 act_faults = bool(re.search(r'valid_args\(&s, &mut cx, \*action, player, args\)\.map_err\(Fault\)\?', code))
-sheet_faults = bool(re.search(r'for o in orders \{.*?valid_args\(&s, &mut cx, o\.action.*?\.map_err\(Fault\)\?', code, re.S))
+sheet_faults = bool(re.search(r'for o in orders \{.*?valid_args\(&s, &mut cx, o\.action[^\n]*?\.map_err\(Fault\)\?', code, re.S))
 body_shares = bool(re.search(r'advance\(&mut s, &mut cx\)', code))
 covers_validation = 'The step counter covers validation' in apply_sec
 comment_outside = 'Validation runs outside the resolution, so every candidate fault, StepLimit included, makes the move illegal' in code
@@ -68,6 +68,7 @@ sim_sec = section(SEM, '7.6 Simultaneous')
 void_on_fault = 'If it is not legal, also because its check faults' in sim_sec
 promise_trial = 'A rule fault or a step overrun in the trial makes the move not legal, and the match goes on' in section(SPEC, '9.4 Legality after the move')
 range_validation = 'A `Range` source costs its node and its bounds, with no element charge' in check_sec
+own_counter = 'Cx::check(' in check_sec      # each check on a counter of its own, not the counter of apply
 
 print(f'step limit {MAX}; SPEC 12.8 starts the resolution at acceptance: {starts_at_acceptance}')
 print(f'SEMANTICS 9.2: one step counter per apply: {one_cx}, it covers validation: {covers_validation}, '
@@ -76,6 +77,7 @@ print(f'SEMANTICS 4.2 absolute limit after every charge: {absolute}; 8.2 candida
       f'StepLimit passes out of a candidate once the resolution is spent: {propagates}')
 print(f'SEMANTICS 9.2 maps a validation fault to a match fault: act {act_faults}, sheet {sheet_faults}')
 print(f'yet the text also says validation runs outside every resolution: 8.2 {sem_outside}, comment in 9.2 {comment_outside}')
+print(f'SEMANTICS 8.4 runs each check on a counter of its own: {own_counter}')
 
 
 class StepLimit(Exception):
@@ -122,6 +124,8 @@ def check_cost(k):
 
 
 def run_check(cx, k):
+    if own_counter:
+        cx = Cx(in_resolution=False)
     def check(cx):
         domain, when = check_cost(k)
         cx.charge(domain)
