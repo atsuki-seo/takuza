@@ -11,8 +11,8 @@ Love Letter is a card game for 2 to 4 players by Seiji Kanai. The example follow
 | G5 | A forced discard (Countess) | covered | - | None. The domain of `play` is `may_play(c)`, which the cover lemma accepts, so the checker proves that the `turns` node always has a move. |  | - | [S32](summary.md#s32) |
 | G6 | Rounds until a token goal, and the round winner starts | covered | - | None. `repeat until` with three phases, an `end when` clause equal to the loop condition, an `if` expression for the goal by player count, and `var starter`. |  | - | [S31](summary.md#s31) |
 | G7 | A card with no effect in a dispatch on its rank | spec-change | common-and-finite | None after draft 0.3. | An empty statement that may stand alone in a block, so a `match` case can say that a member does nothing. | `pass` | [S13](summary.md#s13) |
-| G8 | What a player knows about a card that moves between hidden hands (King) | spec-change | common-and-finite | None after draft 0.3. | A move from one `hidden` or `owner_only` container to another keeps every player who saw the piece's face just before the move in its reveal set. A shuffle still clears it. | - | [S14](summary.md#s14) |
-| G9 | Choosing a target player on the table | built-in | common-and-finite | None after draft 0.3. | `PlayerArea` displays its player as an element, so the options of an ask over players become live on each player's area without a binding. | - | [S25](summary.md#s25) |
+| G8 | What a player knows about a card that moves between hidden hands (King) | spec-change | common-and-finite | None after draft 0.3. | A move from one `hidden` or `owner_only` container to another keeps every player who saw the piece's face just before the move in its reveal set. A shuffle still clears it. | rule-only | [S14](summary.md#s14) |
+| G9 | Choosing a target player on the table | built-in | common-and-finite | None after draft 0.3. | `PlayerArea` displays its player as an element, so the options of an ask over players become live on each player's area without a binding. | `PlayerArea(` | [S25](summary.md#s25) |
 
 ## Hand trace
 

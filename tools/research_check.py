@@ -64,6 +64,7 @@ ERRORS = {
     'R025': 'skill name differs from its folder',
     'R026': 'row has the wrong number of cells',
     'R027': 'hand trace section has no link to SPEC.md, CHECKER.md, or SEMANTICS.md',
+    'R028': 'new construct is neither a pattern in backticks nor rule-only',
 }
 
 MISSING = None
@@ -256,7 +257,10 @@ def check_gap(path, root, rep, allow_pending):
             continue
         if summary_row_changed(summary, target[1], root):
             text = open(game, encoding='utf-8').read() if os.path.exists(game) else ''
-            for pattern in TICKS.findall(row['New construct']):
+            patterns = TICKS.findall(row['New construct'])
+            if row['Class'] in ('spec-change', 'built-in') and not patterns and row['New construct'] != 'rule-only':
+                rep.add('R028', where, row['New construct'])
+            for pattern in patterns:
                 if pattern not in text:
                     rep.add('R022', where, f'{pattern} in {game}')
 
