@@ -105,7 +105,7 @@ The rule "no AI during a game" in the language design means that the rules and t
 
 ## 5. Spectators and replays
 
-**Spectators** receive the public projection of SPEC.md section 14.7. A match can also offer full-information spectating with a delay, for example two minutes or until the match ends. A delayed spectator receives full projections from a separate stream that the host builds with the delay. A seated player can never join that stream for their own running match.
+**Spectators** receive the projection of SPEC.md section 14.7, which shows only what every seat sees. A match can also offer full-information spectating with a delay, for example two minutes or until the match ends. A delayed spectator receives full projections from a separate stream that the host builds with the delay. A seated player can never join that stream for their own running match.
 
 **Replays.** After a match ends, the replay service serves the header, the seed, and the history. The replay viewer runs the engine library in the browser, so it can show the match from any seat or with full information. Anyone can check two facts:
 

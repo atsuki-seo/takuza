@@ -40,11 +40,11 @@ other_soft_kw   ::= "action" | "actions" | "after" | "allow" | "back" | "by" | "
                   | "counterclockwise" | "def" | "do" | "each" | "edge"
                   | "enum" | "events" | "extends" | "fallback" | "flow" | "fn"
                   | "free" | "from" | "game" | "graph" | "grid" | "hex" | "hidden"
-                  | "label" | "layout" | "list" | "look" | "map" | "of" | "on"
+                  | "label" | "layout" | "list" | "lobby" | "look" | "map" | "of" | "on"
                   | "once" | "option" | "owner_only" | "part" | "pass" | "per"
                   | "phase" | "pick" | "player" | "prompt" | "props"
                   | "public" | "radius" | "rank" | "refill" | "repeat"
-                  | "rounds" | "rules" | "score" | "setup" | "sides" | "simultaneous" | "skip"
+                  | "rounds" | "rules" | "score" | "setup" | "shown" | "sides" | "simultaneous" | "skip"
                   | "slots" | "stack" | "strict" | "to" | "turn" | "turns" | "up" | "var"
                   | "view" | "when" | "winner" | "zone"
 name_list       ::= name ( "," name )*
@@ -73,6 +73,7 @@ rules_item      ::= enum_decl
                   | var_decl
                   | option_decl
                   | per_player_decl
+                  | lobby_decl
                   | setup_decl
                   | flow_decl
                   | action_decl
@@ -108,6 +109,7 @@ visibility      ::= "public"
                   | "hidden"
                   | "owner_only"
                   | "count_only"
+                  | "shown" "to" where_expr
 zone_item       ::= "cell" field_decl
                   | "edge" name "," name [ "in" name ] NEWLINE
                   | "corners" "of" type_union zone_tail
@@ -116,7 +118,8 @@ zone_item       ::= "cell" field_decl
 
 var_decl        ::= "var" name ":" type "=" expr [ "," visibility ] NEWLINE
 option_decl     ::= "option" name ":" type "=" expr NEWLINE [ label_block ]
-per_player_decl ::= "per" "player" ":" NEWLINE INDENT ( zone_decl | var_decl )+ DEDENT
+per_player_decl ::= "per" "player" ":" NEWLINE INDENT ( zone_decl | var_decl | option_decl )+ DEDENT
+lobby_decl      ::= "lobby" expr NEWLINE [ label_block ]
 
 setup_decl      ::= "setup" ":" block
 

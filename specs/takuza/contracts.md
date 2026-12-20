@@ -23,7 +23,7 @@ project(state, viewer)           -> Projection
 projectEvents(events, viewer)    -> ProjectedEvent[]
 ```
 
-- `init` evaluates variable initializers and `setup`, then advances to the first decision point.
+- `init` checks the options, with one value per seat for each per-player option, and every `lobby` condition. It evaluates the seat sets of `shown to`, the variable initializers, and `setup`, then advances to the first decision point.
 - `decision` names the decision kind, the deciding players, the ask name if any, and the decision sequence number.
 - `legal` returns the move tree of SPEC.md section 13, one page at a time. `path` selects a branch to expand.
 - `apply` validates and resolves one move, as SPEC.md section 12.4 describes, and advances to the next decision point. On a rule fault it returns the fault and no new state.
@@ -84,7 +84,7 @@ Rules for the protocol:
 
 The match store keeps for each match:
 
-- the header: package hash, engine version, options (the player count and the value of every declared option, [ir-schema.md section 14.5](../komaji/ir-schema.md#145-match-options)), seats, seed hash,
+- the header: package hash, engine version, options (the player count, the value of every declared option, and one value per seat for each per-player option, [ir-schema.md section 14.5](../komaji/ir-schema.md#145-match-options)), seats, seed hash,
 - the history: each accepted move, its decision number, the player, the server time, and a mark when a timeout chose it. A submission that a later submission replaced stays in the history,
 - the state hash after each move,
 - a snapshot of the state every 50 moves,

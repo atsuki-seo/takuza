@@ -136,9 +136,9 @@ put random remove reveal roll set shuffle true until where
 ```
 action actions after allow back button by cell clockwise component confirm
 corners count_only counterclockwise def do drag each edge enum events extends
-fallback flow fn free from game graph grid hex hidden label layout list look map
+fallback flow fn free from game graph grid hex hidden label layout list lobby look map
 of on once option owner_only part pass per phase pick player prompt props public
-radius rank refill repeat rounds rules score select setup sides simultaneous skip slots
+radius rank refill repeat rounds rules score select setup shown sides simultaneous skip slots
 stack strict tap to turn turns up var view when winner zone
 ```
 
@@ -254,7 +254,7 @@ Each piece also has these built-in members:
 
 ### 4.4 Players
 
-`Player` is the type of a seat at the table. Players are ordered by seat. `players` is the list of all players in seat order, starting at seat 0. `p.seat` is the seat number. Per-player zones and variables are members of a player: `p.hand`, `p.coins`.
+`Player` is the type of a seat at the table. Players are ordered by seat. `players` is the list of all players in seat order, starting at seat 0. `p.seat` is the seat number. Per-player zones, variables, and options are members of a player: `p.hand`, `p.coins`, `p.team`.
 
 ### 4.5 Cells
 
@@ -339,7 +339,7 @@ So `pick 1 from market` picks a piece and `place(c in board where .empty)` range
 
 `rules` holds at most one `setup` and exactly one `flow`. All other declarations may appear in any order and any number.
 
-All names declared directly in `rules` share one namespace: enums, components, global zones, global variables, options, phases, actions, functions, procedures, and named triggers. Two declarations with one name are `E0105`. Per-player zones and variables are members of `Player` and have their own namespace, so `var bid` inside `per player` and `action bid` do not clash. Enum members live in their enum, and a bare member name must not equal a name in that namespace (`E0104`). Ask names are unique within their owner.
+All names declared directly in `rules` share one namespace: enums, components, global zones, global variables, options, phases, actions, functions, procedures, and named triggers. Two declarations with one name are `E0105`. Per-player zones, variables, and options are members of `Player` and have their own namespace, so `var bid` inside `per player` and `action bid` do not clash. Enum members live in their enum, and a bare member name must not equal a name in that namespace (`E0104`). Ask names are unique within their owner.
 
 ### 5.1 Enums
 
@@ -374,7 +374,7 @@ zone map: graph City of Train, public:
 
 `refill from Z` applies to a `stack`. When a `draw` finds the stack empty, the engine moves every piece of `Z` into the stack and shuffles it, then continues the draw. When `Z` is empty too, the draw stops without a shuffle.
 
-Every zone declares exactly one visibility. The sizes `N`, `W`, `H`, and `R` are integer literals, so the shape of every zone is known before the game starts.
+Every zone declares exactly one visibility: `public`, `hidden`, `owner_only`, `count_only`, or `shown to S` ([section 14.1](#141-zone-visibility)). The sizes `N`, `W`, `H`, and `R` are integer literals, so the shape of every zone is known before the game starts.
 
 A zone declared inside `per player` exists once for each player. In a per-player zone, `refill from Z` names a zone of the same player when `Z` is also declared inside `per player`.
 
@@ -393,7 +393,7 @@ var NAME: TYPE = EXPR [, VISIBILITY]
 
 A variable at the top level of `rules` is global. A variable inside `per player` exists once for each player. The initializer runs before `setup`. It may read `players`, the options, the zones, and the variables declared above it. Zones are empty before `setup`, so a zone read there holds no pieces.
 
-Variable visibility is `public` (the default), `owner_only` (per-player variables only: the owning player sees it), or `hidden` (no player sees it).
+Variable visibility is `public` (the default), `owner_only` (per-player variables only: the owning player sees it), `hidden` (no player sees it), or `shown to S` (the players of the seat set `S` see it, [section 14.2](#142-variable-visibility)).
 
 ### 5.5 Setup
 
@@ -439,6 +439,20 @@ option variant: Variant = basic
 ```
 
 An option is a value that the lobby chooses before the match starts, such as a rule variant. Its type is `bool`, an enum, or a range type, so the lobby can offer every value. The initializer is the default. Rules and views read an option like a public global variable, and no effect can change it. The chosen values are part of the match options ([section 12.3](#123-the-history)).
+
+An `option` inside `per player` is a per-player option. It has one value for each seat, and the lobby sets each value before the match starts. Its type and its default follow the rules above. Rules and views read it as a member of the player, such as `p.role`. It is public, and no effect can change it. Its values are part of the match options.
+
+```
+per player:
+  option team: Team = red
+    label en: "Team", ja: "チーム"
+  option role: Role = operative
+
+lobby all(Team as t, count(players, .team == t and .role == spymaster) == 1)
+  label en: "Each team needs one spymaster", ja: "各チームにスパイマスターが1人必要"
+```
+
+A `lobby` line holds a condition of type `bool` that the lobby checks before the match starts. It may read only the values that the lobby fixes, as a seat set does ([section 14.1](#141-zone-visibility)), except `owner`, because a condition has no owner (`E0806`). The lobby does not start a match while a condition is false or faults, and it shows the label of that condition as the reason. So the lobby cannot start a match that the rules cannot play, such as a Codenames table without a spymaster.
 
 ## 6. Expressions
 
@@ -508,6 +522,7 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | `me` | `Player` | view | The player looking at the screen. [Section 15.2](#152-view-scope) covers spectators. |
 | `timer` | record | view | The current decision clock: `.remaining_ms`, `.total_ms`, `.running`. Without a `timeout` in the header, or while no decision is pending, all three are `0`, `0`, and `false`. |
 | `width`, `height` | `int` | view `when` | The game viewport size in CSS pixels. |
+| `owner` | `Player` | a `shown to` set, a `lobby` condition | The player who has the per-player zone or variable, or the `owner` field of a piece in a global zone ([section 14.1](#141-zone-visibility)). |
 
 ### 6.5 Built-in functions
 
@@ -853,7 +868,7 @@ A move is one of: `act(action, args)` for a turn decision, `answer(ask, choice)`
 
 ### 12.3 The history
 
-The history of a match is the list of accepted moves in order. A timeout move ([section 12.9](#129-timeouts)) is recorded as the move the engine chose. The history, the game version, the options (the player count and every declared `option`, [section 5.8](#58-options)), and the seed determine every later state.
+The history of a match is the list of accepted moves in order. A timeout move ([section 12.9](#129-timeouts)) is recorded as the move the engine chose. The history, the game version, the options (the player count, every declared `option`, and one value per seat for each per-player option, [section 5.8](#58-options)), and the seed determine every later state.
 
 ### 12.4 Resolving a move
 
@@ -1003,10 +1018,21 @@ The server holds the full state. For each viewer it computes a projection: the s
 | `hidden` | The count, the order, and each piece as a handle with its public fields. | The same. |
 | `owner_only` | Every piece with every field. | As `hidden`. |
 | `count_only` | The count only. | The count only. |
+| `shown to S` | As for other players. | Every piece with every field for a player in the seat set `S`. As `hidden` for every other player. |
 
 For a per-player zone, the owner is the player who has the zone. For a global zone declared `owner_only`, the owner of each piece is its `owner` field, and the checker requires every component in the zone to have one (`E0801`). This rule supports boards where each player sees only their own pieces.
 
-`reveal X to P` adds `P` to the reveal set of `X`. A viewer in the reveal set sees `X` as `public`. Shuffling the zone of `X` clears the set. Moving `X` to another container clears the set too, unless both containers are `hidden` or `owner_only`. A move between two such containers keeps the set, and adds the owner of `X` in the old container when that container is `owner_only`. So every player who saw the face of `X` just before the move still sees it after the move. In a spatial zone, each cell is a container. A reveal does not show a piece in a `count_only` zone. Every viewer learns that a reveal happened, and only the players in the set see the piece.
+In `shown to S`, `S` is the seat set. It has type `list of Player`. It may read only values that the lobby fixes: `players`, `player_count`, `.seat`, `left_of`, `right_of`, `others`, options, per-player options, enum members, literals, `owner`, and functions that read only these (`E0806`). In a per-player declaration, `owner` is the player who has the zone or variable. In a global zone, `owner` is the `owner` field of each piece, and when `S` reads `owner`, every component in the zone needs that field (`E0806`). The engine evaluates `S` once for each owner when the match starts, after the options and before the variable initializers, and a rule fault there stops the match before it starts ([section 5.5](#55-setup)). The set never changes during the match. So every player knows who sees each zone, as at a real table.
+
+```
+per player:
+  zone hand: stack of Card, shown to others(owner)
+zone board: grid 5 by 5 of Card, shown to players where .role == spymaster
+```
+
+Three other visibilities are seat sets too. `public` is `shown to players`, `hidden` is a set with no seat, and `owner_only` is `shown to [owner]`. A set that depends on hidden roles, as in a werewolf game, is not a seat set. Such a game keeps `owner_only` role cards and `reveal`.
+
+`reveal X to P` adds `P` to the reveal set of `X`. A viewer in the reveal set sees `X` as `public`. Shuffling the zone of `X` clears the set. Moving `X` to another container clears the set too, unless both containers are `hidden`, `owner_only`, or `shown to`. A move between two such containers keeps the set, and adds the players who saw `X` in the old container: its owner when that container is `owner_only`, and its seat set when that container is `shown to`. So every player who saw the face of `X` just before the move still sees it after the move. In a spatial zone, each cell is a container. A reveal does not show a piece in a `count_only` zone. Every viewer learns that a reveal happened, and only the players in the set see the piece.
 
 Cell fields are visible wherever the zone is not `count_only`.
 
@@ -1017,6 +1043,7 @@ Cell fields are visible wherever the zone is not `count_only`.
 | `public` | Everyone. |
 | `owner_only` | The owning player of a per-player variable. |
 | `hidden` | Nobody. The rules use it, and the history replay shows it after the match. |
+| `shown to S` | The players of the seat set `S` ([section 14.1](#141-zone-visibility)). A global variable has no owner, so its set cannot read `owner` (`E0806`). |
 
 ### 14.3 Piece identity in projections
 
@@ -1068,13 +1095,14 @@ For each action and each ask, the checker collects every state read in the domai
 | The count of any zone | Always. |
 | A face field of a piece in an `owner_only` zone | The checker can prove the deciding player is the owner, for example `current.hand` in a turn action. |
 | An `owner_only` variable | Same as above. |
+| A face field of a piece in a `shown to` zone, or a `shown to` variable | The checker can prove that the deciding player is in the seat set, for example `p.hand` shown to `others(owner)` with `p in others(current)`. |
 | A face field in a `hidden` or `count_only` zone, or a `hidden` variable | Never. |
 
 The checker treats reveals as absent, because a reveal is a run-time fact. One exception holds inside an effect body: after `reveal X to players`, every player knows the face of `X` for the rest of that body ([CHECKER.md section 9.6](CHECKER.md#96-knowledge-in-effect-bodies)). Inside a trial, no move makes a face known, because nobody sees a trial. A violation is `E0802`. The rule applies to the option set, not to the effects: an effect may read anything, because effects run on the server and their results reach players only through projections.
 
 ### 14.7 Spectators
 
-A spectator is a viewer without a seat. A spectator receives the projection that a player who owns nothing would receive: public data and counts. Platform settings may offer delayed full-information spectating ([architecture.md](../../docs/architecture.md)).
+A spectator is a viewer without a seat. A spectator sees a piece or a variable only when every seat sees it. So a spectator sees public data, counts, and a piece revealed to every player, but no Hanabi hand, which its owner does not see. A spectator who saw such a hand could tell its owner what it holds. Platform settings may offer delayed full-information spectating ([architecture.md](../../docs/architecture.md)).
 
 ## 15. Views
 
@@ -1095,7 +1123,7 @@ A view has at most one `layout`, any number of `look` declarations, gesture bind
 
 A view reads the projection of `me`. In a view:
 
-- The checker types every value that might be hidden from `me` as optional: a face field of a piece, another player's `owner_only` variable, and a `hidden` variable. For example, in `Hand(p.hand)` for another player `p`, `.suit` has type `Suit?`. In a `back` look ([section 15.4](#154-looks)) the checker allows only public fields.
+- The checker types every value that might be hidden from `me` as optional: a face field of a piece, another player's `owner_only` variable, a `shown to` variable whose set may not hold `me`, and a `hidden` variable. For example, in `Hand(p.hand)` for another player `p`, `.suit` has type `Suit?`. In a `back` look ([section 15.4](#154-looks)) the checker allows only public fields.
 - A view may call a rules `fn` only when every read in it is public (`E0803`). `Counter(territory(p))` in `honeycomb.kmj` is allowed because the board is public.
 - A view cannot run effects, roll dice, or declare actions.
 - In a view, `==` on two pieces is true only when both are the same visible piece, or the same handle, or the same token. Two hidden pieces from different places compare as different, even when they are one piece.
@@ -1245,6 +1273,7 @@ When the file has no view, or a view has no layout, the client builds one from t
 | `stack` zone, `public` | `Pile` |
 | `set` or `slots` zone, visible to `me` | `Row` |
 | `set` zone, `owner_only`, owned by `me` | `Hand` |
+| Per-player `stack` or `set` zone, `shown to` | `Hand` |
 | `count_only` zone | `Pile` showing the count |
 | Per-player zones and variables | `PlayerArea` for each player |
 | `int` variable | `Counter` |
@@ -1371,7 +1400,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0004` | The header or the file structure is wrong: a missing or unknown header key, a bad value, no `flow` or two, or two `setup` blocks. |
 | `E0101` | `rules` names something that only views can see. |
 | `E0102` | A name is unknown. |
-| `E0103` | A declaration shadows a built-in name. A per-player variable or zone, a component field, or a cell field has the name of a built-in member of its owner, such as `seat`, `location`, or `top`. A custom part prop has a built-in name. |
+| `E0103` | A declaration shadows a built-in name. A per-player variable, zone, or option, a component field, or a cell field has the name of a built-in member of its owner, such as `seat`, `location`, or `top`. A custom part prop has a built-in name. |
 | `W0106` | An identifier mixes scripts. |
 | `E0104` | A bare enum member name is ambiguous, or an enum member has the name of a declaration in the `rules` namespace. |
 | `E0105` | Two declarations in one namespace have the same name. |
@@ -1406,6 +1435,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0802` | An action's or ask's options depend on information the deciding player cannot see. |
 | `E0803` | A view calls a rules function that reads non-public state. |
 | `E0805` | A global variable is declared `owner_only`. |
+| `E0806` | A `shown to` set or a `lobby` condition reads something that the lobby does not fix or reads `owner` where it has no owner, or a `shown to` set is not a list of players. |
 | `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move or by `end turn`, whether a player is left out of a simultaneous node or an element is dropped from a sheet, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. |
 | `E0901` | A layout uses an unknown slot. |
 | `W0902` | An action has no gesture binding and no generated binding can reach it. |

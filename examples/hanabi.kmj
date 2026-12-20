@@ -22,7 +22,7 @@ rules:
   zone discards: set of Card, public
 
   per player:
-    zone hand: stack of Card, hidden
+    zone hand: stack of Card, shown to others(owner)
 
   var clues: 0..8 = 8
   var fuses: 0..3 = 0
@@ -67,24 +67,21 @@ rules:
       set clues += 1
       draw 1 from deck to current.hand
 
-  action hint_color(p in others(current), card in p.hand):
+  action hint_color(p in others(current), c in Color where any(p.hand, .color == c)):
     label en: "Give a color clue", ja: "色のヒントを出す"
     when clues > 0
     do:
       set clues -= 1
-      for each k in p.hand where .color == card.color:
-        set k.color_clue = card.color
+      for each k in p.hand where .color == c:
+        set k.color_clue = c
 
-  action hint_rank(p in others(current), card in p.hand):
+  action hint_rank(p in others(current), r in 1..5 where any(p.hand, .rank == r)):
     label en: "Give a number clue", ja: "数字のヒントを出す"
     when clues > 0
     do:
       set clues -= 1
-      for each k in p.hand where .rank == card.rank:
-        set k.rank_clue = card.rank
-
-  on enter(card, p.hand):
-    reveal card to others(p)
+      for each k in p.hand where .rank == r:
+        set k.rank_clue = r
 
   on leave(_, deck) when deck.empty:
     set last_turns = player_count + 1
@@ -124,5 +121,5 @@ view:
   on drag c in me.hand to discards -> discard(c)
   on button {en: "Color clue", ja: "色のヒント"} -> hint_color
   on button {en: "Number clue", ja: "数字のヒント"} -> hint_rank
-  prompt for hint_color: {en: "Point at a card whose color you name", ja: "色を伝えるカードを指す"}
-  prompt for hint_rank: {en: "Point at a card whose number you name", ja: "数字を伝えるカードを指す"}
+  prompt for hint_color: {en: "Pick a player and a color", ja: "相手と色を選ぶ"}
+  prompt for hint_rank: {en: "Pick a player and a number", ja: "相手と数字を選ぶ"}

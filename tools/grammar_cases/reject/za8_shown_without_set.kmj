@@ -1,0 +1,8 @@
+game shown_without_set:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  component Card
+  per player:
+    zone hand: stack of Card, shown

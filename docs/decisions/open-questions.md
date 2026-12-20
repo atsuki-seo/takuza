@@ -333,9 +333,10 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Per-player options
 
-- **Status.** Open.
-- **Choice.** Options declared inside `per player`, set by the lobby for each seat and read as fields of the player, such as a team or a role. Source: [gap summary S09](../research/gaps/summary.md#s09).
-- **Alternatives.** Derive teams and roles from seat numbers.
+- **Status.** Changed in 0.3.
+- **Choice.** An `option` inside `per player` has one value for each seat, which the lobby sets before the match starts. Rules and views read it as a member of the player, such as `p.team`, and no effect changes it. Its values are part of the match options, and they take one entry in `State.options`, a map from player to value, so a game without one encodes as before. A `lobby` condition, such as one spymaster for each team, must hold before the lobby starts the match, and it reads only what the lobby fixes (`E0806`). [SPEC.md section 5.8](../../specs/komaji/SPEC.md#58-options) and [ir-schema.md section 14.5](../../specs/komaji/ir-schema.md#145-match-options). Source: [gap summary S09](../research/gaps/summary.md#s09). Arena report: [seat-visibility](../research/arena/seat-visibility.md).
+- **Why.** `codenames.kmj` derived teams from seat parity and roles from seat numbers, so the lobby had to seat players to match. A seat set of [visibility for a set of seats](#visibility-for-a-set-of-seats) can read a per-player option, so the key follows the role. Without a lobby condition, the lobby could start a match that the rules cannot play.
+- **Alternatives.** Derive teams and roles from seat numbers. Or a built-in `team` member of every player, which puts the vocabulary of one game into the language.
 
 ### Cooperative results
 
@@ -466,9 +467,10 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Visibility for a set of seats
 
-- **Status.** Open.
-- **Choice.** A zone visibility that names a set of seats, such as everyone except the owner, that the option visibility rule reads as visible to those seats. Source: [gap summary S08](../research/gaps/summary.md#s08). Arena report: [seat-visibility](../research/arena/seat-visibility.md).
-- **Alternatives.** Keep `hidden` zones with reveals, which the checker ignores. Or let the option rule track reveals.
+- **Status.** Changed in 0.3.
+- **Choice.** A zone or a variable may be `shown to S`. The seat set `S` is a `list of Player` that reads only what the lobby fixes, with `owner` as the owner of the declaration (`E0806`). The engine evaluates it once when the match starts, and it never changes. A player in `S` sees every piece with every field, and every other player sees handles. `public`, `hidden`, and `owner_only` are seat sets too. A move between two `hidden`, `owner_only`, or `shown to` containers keeps the reveal set and adds the seats that saw the piece. A spectator sees only what every seat sees. The checker adds the label `Group(g)` between `Public` and `Secret`, and two different groups join to `Secret`. It proves that the deciding player is in a set from distinct facts, value facts of per-player options, and public guards in `when`. The enum cover keeps `W0804` off a clue that names a value of the hand. `hanabi.kmj` shows each hand `shown to others(owner)`, and a clue names a color or a number. `codenames.kmj` shows the key `shown to players where .role == spymaster`. [SPEC.md section 14.1](../../specs/komaji/SPEC.md#141-zone-visibility), [SPEC.md section 14.7](../../specs/komaji/SPEC.md#147-spectators), [CHECKER.md section 9.1](../../specs/komaji/CHECKER.md#91-labels), and [SEMANTICS.md section 11.2](../../specs/komaji/SEMANTICS.md#112-visibility-of-a-piece). Source: [gap summary S08](../research/gaps/summary.md#s08). Arena report: [seat-visibility](../research/arena/seat-visibility.md).
+- **Why.** Hanabi and Codenames both name a fixed group of seats. With reveals, the checker cannot prove what a seat sees, so a clue that read the hand was `E0802`, and a move or a shuffle dropped the key without a diagnostic. A set fixed at the start keeps the labels static and the handle rules of SPEC.md section 14.3 as they are. A spectator who saw a Hanabi hand could tell its owner what it holds, and the delayed full-information stream still shows the whole table.
+- **Alternatives.** Keep `hidden` zones with reveals, which the checker ignores. Or let the option rule track reveals. Or `others_only`, which fits Hanabi and not Codenames. Or a set that can change during the match, which needs new handles for every piece at each change. Or atom sets in the labels, which join more precisely than any source game needs. Or spectators who see what a player who owns nothing sees, which shows every Hanabi hand. The [arena report](../research/arena/seat-visibility.md) gives the reasons.
 
 ### Reveals across hidden moves
 

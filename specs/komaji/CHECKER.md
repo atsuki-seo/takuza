@@ -35,7 +35,7 @@ The checker runs these stages in order. Each stage reads the output of the stage
 | 3. Name resolution | AST | Scoped AST: every name bound to a declaration, a binder, or a built-in | `E0101`, `E0102`, `E0103`, `E0104`, `E0105`, `W0106`, `E0107`, `E0108`, `E0110`, `E0601` |
 | 4. Lowering | Scoped AST | Untyped IR | `E0202`, `E0206` |
 | 5. Elaboration | Untyped IR, or IR from a tool | Typed IR of `rules` | `E0003`, `E0004`, `E0201`, `E0203`, `E0204`, `E0207`, `E0208`, `E0209`, `E0302`, `E0303`, `E0801`, `E0805` |
-| 6. Call graph | Typed IR | Call graph, read sets | `E0501`, `E0109` |
+| 6. Call graph | Typed IR | Call graph, read sets | `E0501`, `E0109`, `E0806` |
 | 7. Event graph | Typed IR, call graph | Raise set per body, trigger graph | `W0602` |
 | 8. Context analysis | Typed IR, call graph, event graph | Context set per body | `E0301`, `E0305`, `E0306`, `E0402` |
 | 9. Intervals and sizes | Typed IR, context sets | Interval per integer expression, bound per collection and per decision | `W0205`, `W0304` |
@@ -80,7 +80,8 @@ struct Iv { lo: i64, hi: i64 }       // within i32, see section 8.1
 enum Bound { Finite(u64), Unbounded }
 
 // Stage 10. Who may know a value, and where a piece can be.
-enum Label { Public, Owner(Term), Secret }
+enum Label { Public, Owner(Term), Group(SeatSet), Secret }
+struct SeatSet { set: CanonExpr, owner: Option<Term> }      // the set S of a `shown to S` declaration, owner bound to a term
 enum Term { Current, Binder(BinderId), Seat(i32), LeftOf(Box<Term>),
             RightOf(Box<Term>), FieldOf(Box<Term>, FieldId), State(CanonExpr) }
 struct ZoneInst { zone: ZoneId, owner: Option<Term> }   // owner for per-player zones
@@ -113,7 +114,7 @@ Each name is declared in exactly one namespace. A lookup searches only the names
 | Namespace | Holds | Declared by | Duplicate |
 | --- | --- | --- | --- |
 | Rules | Enums, components, global zones, global variables, options, phases, actions, functions, procedures, named triggers | Items directly in `rules`, `phase` nodes, `as NAME` on a trigger | `E0105` |
-| Player | Per-player zones and variables, and the built-in player members `seat`, `color`, `name`, `submitted`, `connected` | Items in `per player:` | `E0105` |
+| Player | Per-player zones, variables, and options, and the built-in player members `seat`, `color`, `name`, `submitted`, `connected` | Items in `per player:` | `E0105` |
 | Enum `E` | The members of `E` and the data fields of `E` | The enum declaration | `E0105` |
 | Component `C` | The fields of `C` and the built-in members `location`, `position` | The component declaration | `E0105` |
 | Cell of zone `Z` | The cell fields of `Z` and the built-in cell members ([SPEC.md section 4.5](SPEC.md#45-cells)) | `cell` lines in the zone block | `E0105` |
@@ -143,7 +144,7 @@ A bare name in an expression resolves in this order. The first match wins.
 
 1. The local scopes, innermost first.
 2. The rules namespace. A phase, an action, or a named trigger is not a value, so such a match in an expression is `E0201`. The first argument of `can_act` is the exception: it names an action ([section 4.6](#46-built-in-functions)).
-3. The built-in names that the position allows. In `rules`, a view-only name (`me`, `timer`, `width`, `height`) is `E0101`.
+3. The built-in names that the position allows. In `rules`, a view-only name (`me`, `timer`, `width`, `height`) is `E0101`. `owner` is a built-in name only in a `shown to` set and in a `lobby` condition ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). Elsewhere a bare `owner` goes on to the next steps.
 4. The enum members. A name that exactly one enum declares becomes an `EnumRef`. A name that two or more enums declare is `E0104`.
 5. In `rules`, a name declared only in a view, such as a part or an instance name, is `E0101`.
 6. Anything else is `E0102`. The help names the closest declared name, by edit distance, when one is within distance 2.
@@ -168,7 +169,7 @@ These names are built in. A declaration with one of these names, in a namespace 
 
 | Kind | Names | Reserved in |
 | --- | --- | --- |
-| Values | `players`, `player_count`, `current`, `turn_number`, `round_number`, `flow_done`, `it`, `me`, `timer`, `width`, `height` | The rules namespace, enum members, locals, the view namespace, and custom part props |
+| Values | `players`, `player_count`, `current`, `turn_number`, `round_number`, `flow_done`, `it`, `me`, `timer`, `width`, `height`, `owner` | The rules namespace, enum members, locals, the view namespace, and custom part props |
 | Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `values`, `distinct`, `concat`, `reduce`, `subsets`, `bags`, `min`, `max`, `abs`, `can_act`, `others`, `left_of`, `right_of`, `adjacent`, `corners`, `sides`, `lines`, `groups`, `connected`, `group_of`, `neighbors`, `between`, `distance`, `longest_trail`, `bottom` | The same |
 | Types | `bool`, `int`, `Player`, `Cell`, `Corner`, `Side`, `text`, `color` | The same |
 | Parts and templates | Every name in [builtin-parts.md section 8](builtin-parts.md#8-summary), plus `Table`, `Column`, `Stack`, `Free`, `CardFace`, `CardBack`, `Tile` | The view namespace |
@@ -179,7 +180,7 @@ A member name has its own rule. These declarations are `E0103` when they take th
 
 | Declaration | Built-in members of the owner |
 | --- | --- |
-| A per-player variable or zone | The player members `seat`, `color`, `name`, `submitted`, and `connected` |
+| A per-player variable, zone, or option | The player members `seat`, `color`, `name`, `submitted`, and `connected` |
 | A component field | The piece members `location` and `position` |
 | A cell field, also of corners and sides | The cell members of [SPEC.md section 4.5](SPEC.md#45-cells): `pieces`, `count`, `empty`, `top`, `x`, `y`, `q`, `r`, `node`, and `location` |
 
@@ -325,7 +326,7 @@ Stage 5 makes these rewrites, because each one depends on a type.
 | `Elements` around a zone or cell in a collection position | Whether the expected type is a collection |
 | `ToSet` around a list where a set is expected | The expected type |
 | `MapFill` around a map initializer | The declared type |
-| `PlayerZone`, `PlayerVar`, `Field`, `Member` for `.m` | The type of the object |
+| `PlayerZone`, `PlayerVar`, `PlayerOption`, `Field`, `Member` for `.m` | The type of the object |
 | `Index.mode` | The type of the object |
 | Narrowed `t` on `Local` | The narrowing facts of [section 4.7](#47-narrowing) |
 | `Interp.mode` in views | The prop type |
@@ -435,6 +436,7 @@ The member rule comes before the collection rule ([SPEC.md section 4.8](SPEC.md#
 | `OptionRef(o)` | None | The declared type of the option |
 | `PlayerZone(p, Z)` | `p ⇐ Player` | `Zone(Some(Z))` |
 | `PlayerVar(p, v)` | `p ⇐ Player` | The declared type |
+| `PlayerOption(p, o)` | `p ⇐ Player` | The declared type of the per-player option |
 | `EnumRef(E.m)` | None | `Enum(E)` |
 | `EnumAll(E)` | None | `List(Enum(E))` |
 | `Field(x, f)` | [Section 4.5](#45-member-access) | The field type |
@@ -466,6 +468,7 @@ The equality types are `Bool`, `Int`, ranges, enums, pieces, `Player`, cells, zo
 | --- | --- | --- | --- |
 | `Player` | A per-player zone `Z` | `PlayerZone` | `Zone(Some(Z))` |
 | `Player` | A per-player variable `v` | `PlayerVar` | Declared type |
+| `Player` | A per-player option `o` | `PlayerOption` | Declared type |
 | `Player` | `seat` | `Member` | `Int` |
 | `Player` | `color`, `name`, `submitted`, `connected` | `Member` | `Color`, `Text`, `Bool`, `Bool`. In `rules` these are `E0101`. |
 | `Piece(A)` | A field of every component in `A` | `Field` | Field type |
@@ -634,9 +637,10 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 | `rules` | At most one `setup` and exactly one `flow`. Otherwise `E0004`. |
 | Enum | Each member passes exactly one value per data field (`E0201`). Each value is a constant expression (`E0207`) of the field type. A constant expression uses only literals, unary minus, `+ - * // %`, enum members, and list literals of constants. It never uses `none`, because a data field never has an optional type ([section 4.1](#41-well-formed-types)). |
 | Component | Field types are well formed. A field default is a constant expression (`E0207`) or `none`. |
-| Zone | The components of `of` exist (`E0102`). `refill from R` is allowed only on a stack (`E0201`). `R` is a container zone whose components are a subset of this zone's (`E0201`). When this zone is global, `R` is global. When both are per-player, `R` is the same player's zone (`E0201`). Cell fields only on a spatial zone, and `edge A, B` only on a graph, with `A` and `B` members of its enum (`E0201`). `corners of` and `sides of` only on a hex zone, each at most once, and their blocks hold only `cell` lines (`E0201`). Their components exist (`E0102`). A global `owner_only` zone requires every component in `of` to have a field `owner` of type `Player` (`E0801`, one diagnostic per component). |
-| Variable | The initializer checks against the type as a range entry. A map type takes a `MapFill`. `owner_only` on a global variable is `E0805`. |
-| Option | The type is well formed ([section 4.1](#41-well-formed-types)). The default is a constant expression (`E0207`) of the type. |
+| Zone | The components of `of` exist (`E0102`). `refill from R` is allowed only on a stack (`E0201`). `R` is a container zone whose components are a subset of this zone's (`E0201`). When this zone is global, `R` is global. When both are per-player, `R` is the same player's zone (`E0201`). Cell fields only on a spatial zone, and `edge A, B` only on a graph, with `A` and `B` members of its enum (`E0201`). `corners of` and `sides of` only on a hex zone, each at most once, and their blocks hold only `cell` lines (`E0201`). Their components exist (`E0102`). A global `owner_only` zone requires every component in `of` to have a field `owner` of type `Player` (`E0801`, one diagnostic per component). A `shown to` set follows [section 5.4](#54-seat-sets-and-lobby-conditions-e0806). |
+| Variable | The initializer checks against the type as a range entry. A map type takes a `MapFill`. `owner_only` on a global variable is `E0805`. A `shown to` set follows [section 5.4](#54-seat-sets-and-lobby-conditions-e0806). |
+| Option | The type is well formed ([section 4.1](#41-well-formed-types)). The default is a constant expression (`E0207`) of the type. A per-player option follows the same rules. |
+| Lobby condition | `cond ⇐ Bool`. Its reads follow [section 5.4](#54-seat-sets-and-lobby-conditions-e0806). |
 | Flow | `rounds N` and `repeat N`: `N ⇐ Int`. `repeat until C` and `until C`: `C ⇐ Bool`. `turns from E` and `turn E`: `E ⇐ Player`. `skip when P`: `P ⇐ Bool` over the player. `actions: N`: `N ⇐ Int`. `allow` and `free` name turn actions. A simultaneous action in `allow` or `free` is `E0303`. `simultaneous A, B for S` names simultaneous actions, and a turn action there is `E0303`. `S: Coll<Player>`. `per E`: `E: Coll<T>` over the participant. Each listed action has a first parameter whose element type accepts `T` ([section 4.2](#42-subtyping-and-join)). An action without parameters, or with a first parameter of another type, is `E0307` at its name in the node. |
 | Action | Each domain has a collection type: a zone, a cell, a list, a set, an enum type, a `Range`, `subsets`, or `bags` ([SPEC.md section 9.1](SPEC.md#91-finite-domains)). Any other type is `E0302`. The parameter gets the element type. `when ⇐ Bool`. `after ⇐ Bool`. |
 | Function | Each `let` line of the body is typed as the statement `Let` ([section 4.8](#48-statements)), in order. The result expression checks against the return type. It is not a range entry ([section 4.9](#49-range-entry)). |
@@ -670,6 +674,17 @@ Flow loops need no static check. `rounds N` and `repeat N` evaluate `N` once. `r
 The read set of a function is the set of variables that its body reads, joined with the read sets of the functions it calls. The checker computes read sets in topological order, callees first.
 
 For each variable initializer in source order, the read set of the initializer expression must contain only variables declared above it. A violation is `E0109`, which points at the read or at the call that leads to it. A read of a variable declared below is `E0109` even when it happens inside a function. Zones, options, and `players` are always readable in an initializer. Zones are empty before `setup`.
+
+### 5.4 Seat sets and lobby conditions (E0806)
+
+A seat set is the expression `S` of a `shown to S` declaration ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)). The engine evaluates seat sets and `lobby` conditions before the match starts, so they may read only what the lobby fixes. The checker checks each of them with the read sets of [section 5.3](#53-initializer-order-e0109), so a read inside a called function counts too.
+
+- A seat set has type `List(Player)`. Any other type is `E0806`.
+- A read of a variable, a zone, a cell, a piece, `current`, `turn_number`, `round_number`, or `flow_done`, and a call of `can_act`, is `E0806`. Literals, enum members, `players`, `player_count`, `.seat`, options, per-player options, `owner`, and the other built-in functions over these values are allowed.
+- `owner` in the set of a global variable or in a `lobby` condition is `E0806`, because neither has an owner.
+- When the set of a global zone reads `owner`, every component in `of` needs a field `owner` of type `Player` (`E0806`, one diagnostic per component).
+
+The diagnostic points at the read, or at the call that leads to it.
 
 ## 6. Event graph and trigger cycles
 
@@ -959,23 +974,44 @@ A label says who may know a value.
 | --- | --- |
 | `Public` | Every player |
 | `Owner(t)` | The player that the term `t` denotes |
+| `Group(g)` | The players of the seat set `g` |
 | `Secret` | No player that the checker can name |
 
-The order is `Public ⊑ Owner(t) ⊑ Secret`. The join `⊔` gives the more secret label.
+A seat set `g` is the set `S` of a `shown to S` declaration with `owner` bound to an owner term, written `S[owner := t]` ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)). `g ≡ h` holds when the two sets are alpha-equivalent ([section 9.9](#99-observable-facts-w0804)) and their owner terms are joined by `same_player`. `Owner(t)` is the same label as `Group([t])`.
 
-| `a ⊔ b` | `Public` | `Owner(u)` | `Secret` |
-| --- | --- | --- | --- |
-| `Public` | `Public` | `Owner(u)` | `Secret` |
-| `Owner(t)` | `Owner(t)` | `Owner(t)` when `t ≡ u`, otherwise `Secret` | `Secret` |
-| `Secret` | `Secret` | `Secret` | `Secret` |
+The order is `Public ⊑ Owner(t) ⊑ Secret` and `Public ⊑ Group(g) ⊑ Secret`. The join `⊔` gives the more secret label. Two labels between `Public` and `Secret` join to that label when they are equal, and to `Secret` otherwise.
+
+| `a ⊔ b` | `Public` | `Owner(u)` | `Group(h)` | `Secret` |
+| --- | --- | --- | --- | --- |
+| `Public` | `Public` | `Owner(u)` | `Group(h)` | `Secret` |
+| `Owner(t)` | `Owner(t)` | `Owner(t)` when `t ≡ u`, otherwise `Secret` | `Owner(t)` when `h ≡ [t]`, otherwise `Secret` | `Secret` |
+| `Group(g)` | `Group(g)` | `Owner(u)` when `g ≡ [u]`, otherwise `Secret` | `Group(g)` when `g ≡ h`, otherwise `Secret` | `Secret` |
+| `Secret` | `Secret` | `Secret` | `Secret` | `Secret` |
 
 ```rust
 fn visible_to(l: &Label, d: &Term) -> bool {
-    match l { Label::Public => true, Label::Owner(t) => same_player(t, d), Label::Secret => false }
+    match l {
+        Label::Public => true,
+        Label::Owner(t) => same_player(t, d),
+        Label::Group(g) => member(d, g) == Tri::True,
+        Label::Secret => false,
+    }
 }
 ```
 
 `d` is the deciding player of a decision. A label is visible to every other player only when it is `Public`.
+
+**Membership.** `member(d, g)` is `True`, `False`, or `Unknown`, and only `True` proves that `d` is in `g`. The checker inlines the calls in `g` and replaces `owner` with the owner term. Then it reads the form of `g`. `d ≡ e` below is `True` when `same_player(d, canon(e))` holds, `False` on a distinct fact `d ≠ canon(e)` ([section 9.2](#92-player-terms)), and `Unknown` otherwise.
+
+| Form of `g` | `member(d, g)` |
+| --- | --- |
+| `players` | `True` |
+| `others(e)` | `not (d ≡ e)` |
+| `[e1, ..., en]` | `d ≡ e1 or ... or d ≡ en` |
+| `S where P`, `S as x where P` | `member(d, S) and P`, with `d` as the subject or as `x` |
+| Anything else | `Unknown` |
+
+In `P`, `and`, `or`, and `not` follow three-valued logic. `.o == e` and `e == .o`, for a per-player option `o`, are `True` on a value fact `Opt(d, o) = e` and `False` on a value fact that gives `o` another constant. `.seat == k` and `.seat != k` compare when `d` is `Seat(i)`. `a != b` is `not (a == b)`. Every other condition is `Unknown`.
 
 ### 9.2 Player terms
 
@@ -1003,6 +1039,10 @@ A term is a player expression that the checker can compare. `canon(e)` turns an 
 
 An expression without a term never equals anything. So `Owner` of such an expression fails every visibility test.
 
+Two more kinds of fact hold in the same places. A distinct fact `t ≠ u` comes from a condition `a != b` where both sides have terms, and from a binder over `others(e)`, which gives `b ≠ canon(e)`. `Seat(i) ≠ Seat(j)` holds for `i ≠ j`. A value fact `Opt(t, o) = m` comes from a condition `t.o == m`, where `o` is a per-player option and `m` is a literal, an enum member, or another per-player option read. Terms that `same_player` joins share their facts.
+
+**Guards.** A top-level conjunct of `when` that reads no parameter and has the label `Public` is a guard. The checker inlines the calls in it. Its facts hold in every domain, `where` filter, and conjunct of the action, also the ones before it. This is sound. When a guard is false, the action has no move whatever the hidden state, so its domains show nothing. When it is true, its facts hold.
+
 ### 9.3 Origins of pieces
 
 The origin of a piece expression is the set of zone instances that the piece can be in when the expression is evaluated. A `ZoneInst` of a per-player zone carries the owner's term.
@@ -1028,12 +1068,14 @@ A read is a leaf of the IR that takes data from the state. Each read has a label
 
 | Read | Label |
 | --- | --- |
-| A literal, an enum member, `EnumAll`, `players`, `player_count`, `current`, `turn_number`, `round_number`, `flow_done`, an option | `Public` |
+| A literal, an enum member, `EnumAll`, `players`, `player_count`, `current`, `turn_number`, `round_number`, `flow_done`, an option, a per-player option | `Public` |
 | A `public` variable | `Public` |
 | `PlayerVar(p, v)` for an `owner_only` variable `v` | `Owner(canon(p))` |
+| `PlayerVar(p, v)` for a `shown to S` variable `v` | `Group(S[owner := canon(p)])`, or `Secret` when `S` reads `owner` and `p` has no term |
+| A global `shown to S` variable | `Group(S)` |
 | A `hidden` variable | `Secret` |
 | `.count` or `.empty` of a zone or a cell, and `count(S)` or `any(S)` without a predicate when `S` is `Elements` of a zone or cell | `Public` |
-| The elements of a `public`, `hidden`, or `owner_only` zone or cell: which pieces, in which order, as handles | `Public` |
+| The elements of a `public`, `hidden`, `owner_only`, or `shown to` zone or cell: which pieces, in which order, as handles | `Public` |
 | The elements of a `count_only` zone | `Secret` |
 | `.top` of a stack, `z[i]` of slots, `.top` of a cell | As the elements of its zone |
 | A public field or public variable field of `x` | `Public`, or `Secret` when the origin of `x` holds a `count_only` zone |
@@ -1051,6 +1093,9 @@ A read is a leaf of the IR that takes data from the state. Each read has a label
 | `owner_only`, per-player, with owner term `t` | `Owner(t)` |
 | `owner_only`, per-player, owner unknown | `Secret` |
 | `owner_only`, global | `Owner(FieldOf(canon(x), owner))` when `x` has a term, otherwise `Secret` |
+| `shown to S`, per-player, with owner term `t` | `Group(S[owner := t])` |
+| `shown to S`, global | `Group(S[owner := FieldOf(canon(x), owner)])` when `x` has a term |
+| `shown to S`, owner unknown or `x` without a term | `Group(S)` when `S` does not read `owner`, otherwise `Secret` |
 | `hidden`, `count_only` | `Secret` |
 
 The `x.owner == t` rule exists because a player sees their own pieces as ids and everyone else's as handles. So each player can tell whether a piece is theirs, even when `owner` is a face field.
@@ -1064,7 +1109,7 @@ The label of an expression is the join of the labels of its reads, with these ru
 - A `Local(b)` has the value label of `b`. A binder over a collection `S` has the value label of the elements of `S`. A `let` binder has the label of its value. An ask answer follows [section 9.6](#96-knowledge-in-effect-bodies).
 - A `Filter(S, Lambda(b, P))` has the label `elems(S) ⊔ label(P)`, where `b` has the value label `elems(S)` and the origin of `S`.
 - A `BCall` with a lambda has the label `elems(S) ⊔ label(body)`, with the same binder rule.
-- In `reduce(S, init as a, f)`, the accumulator `a` starts with the label of `init`. The label of the body of `f`, with `a` at the current label, is joined into it, and this repeats until the label of `a` does not change. The label chain is `Public`, `Owner(t)`, `Secret`, so this takes at most three rounds. The call has the final label of `a` joined with `elems(S)`.
+- In `reduce(S, init as a, f)`, the accumulator `a` starts with the label of `init`. The label of the body of `f`, with `a` at the current label, is joined into it, and this repeats until the label of `a` does not change. A label only grows, and every chain of labels holds at most three: `Public`, one `Owner` or `Group` label, and `Secret` ([section 9.1](#91-labels)). So this takes at most three rounds. The call has the final label of `a` joined with `elems(S)`.
 - `count(S)` and `any(S)` without a predicate on a filter have the label of the filter.
 - `can_act(A, p)` has the label of `p` joined with the labels of every read in the option set of `A` ([section 9.7](#97-the-option-rule-e0802)), with `Current` read as the term of `p`.
 - A `Call(f, args)` has the label of the body of `f` with each parameter bound to the abstract value of its argument, and each `let` binder of the body bound to the label of its value. The checker inlines the call. The call graph is acyclic, so inlining ends. It caches results by function and argument abstractions.
@@ -1094,11 +1139,11 @@ For each binder `b` in an effect body, the checker keeps two labels: `val(b)`, f
 | `ForEach` | The body starts from the incoming state. After the loop, each label is the join of the incoming state and the body's end state. |
 | `CallProc` | No change in the caller |
 
-Every viewer receives the record of an answer, with each chosen element projected for that viewer ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)). So the value of an answer is as visible as the chosen elements are to a player who is not the asked one. `ans(S)` is `Public` when the elements of `S` are enum members, integers, booleans, or players. For pieces, `ans(S)` is the join over the origin of `S` of the element label of each zone in [section 9.4](#94-read-labels): `Public` for a `public`, `hidden`, or `owner_only` zone, where the others see the chosen piece as an id or a handle, and `Secret` for a `count_only` zone. The face of a chosen piece stays as visible as its zone makes it, so `know(x)` does not change with the answer. An automatic answer goes to the asked player only ([SPEC.md section 7.1](SPEC.md#71-ask)), but it happens only when the options are public, so every player can compute it, and the same `val` holds.
+Every viewer receives the record of an answer, with each chosen element projected for that viewer ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)). So the value of an answer is as visible as the chosen elements are to a player who is not the asked one. `ans(S)` is `Public` when the elements of `S` are enum members, integers, booleans, or players. For pieces, `ans(S)` is the join over the origin of `S` of the element label of each zone in [section 9.4](#94-read-labels): `Public` for a `public`, `hidden`, `owner_only`, or `shown to` zone, where the others see the chosen piece as an id or a handle, and `Secret` for a `count_only` zone. The face of a chosen piece stays as visible as its zone makes it, so `know(x)` does not change with the answer. An automatic answer goes to the asked player only ([SPEC.md section 7.1](SPEC.md#71-ask)), but it happens only when the options are public, so every player can compute it, and the same `val` holds.
 
 Face fields never change, and what a player has seen stays known. So a move to a public zone makes the face public for the rest of the body, even if a trigger or a later statement moves the piece again. Variable fields can change, so a variable field read on a local in an effect body uses the face label over `Unknown`.
 
-A procedure parameter takes the join over the call sites. A label crosses the call by this map: `Public` stays `Public`. `Owner(t)` becomes `Owner(Binder(q))` when the argument for parameter `q` has the term `t`, and `Secret` otherwise. `Secret` stays `Secret`. The checker visits procedures in topological order, callers first.
+A procedure parameter takes the join over the call sites. A label crosses the call by this map: `Public` stays `Public`. `Owner(t)` becomes `Owner(Binder(q))` when the argument for parameter `q` has the term `t`, and `Secret` otherwise. `Group(g)` maps its owner term in the same way, and a group without an owner term stays as it is. `Secret` stays `Secret`. The checker visits procedures in topological order, callers first.
 
 ### 9.7 The option rule (E0802)
 
@@ -1124,10 +1169,14 @@ For each decision, the checker walks every read in the option set, including rea
 | An `owner_only` variable of another player | "`p.coins` is `owner_only` and `p` is not `current`" |
 | A `hidden` variable | "`v` is `hidden`" |
 | A local from `random` | "`x` comes from `random`, whose choice nobody sees" |
+| Face field from a `shown to` zone, `d` not proved in the set | "`p.hand` is shown to `others(owner)`, and `current` may be its owner" |
+| A `shown to` variable, `d` not proved in the set | "`code` is shown to `players where .team == red`, and `current` may not be in it" |
 
 The note says that the highlight of the action or ask would show the value to `d`. The help suggests a domain that does not test the hidden value, with the test moved into `do`.
 
 The trade reply of `catan.kmj` is `ask each p in others(current): pick 1 from Reply where it == decline or holds(p, get)`. Inside `holds`, the read `.kind` on the `owner_only` zone `p.hand` has the label `Owner(Binder(p))`, and `d` is `Binder(p)`, so the ask has no `E0802`.
+
+The clue of `hanabi.kmj` is `hint_color(p in others(current), c in Color where any(p.hand, .color == c))`. The hands are `shown to others(owner)`, so `.color` on an element of `p.hand` has the label `Group(others(Binder(p)))`. The binder over `others(current)` gives the distinct fact `Binder(p) ≠ Current`, so `member(Current, others(Binder(p)))` is `True`, and the action has no `E0802`.
 
 An ask's options are evaluated with the knowledge state of [section 9.6](#96-knowledge-in-effect-bodies) at the ask. So `let c = first(current.hand)` followed by `ask left_of(current): pick 1 from market where .color == c.color` is `E0802`, and the same ask after `move c to discard` with a public `discard` is valid.
 
@@ -1135,7 +1184,7 @@ An ask's options are evaluated with the knowledge state of [section 9.6](#96-kno
 
 When the option set of an ask has a label of `Public`, the checker sets `"public_options": true` on the `Ask` node. Without it, the field is absent. For an `Ask` with `each`, the label is taken for the deciding player `Binder(p)`, as in [section 9.7](#97-the-option-rule-e0802). The engine may answer an ask automatically only when the flag is set and exactly one answer exists ([SPEC.md section 7.1](SPEC.md#71-ask)). [ir-schema.md section 7.2](ir-schema.md#72-ask) defines the field. In check mode, the checker writes the field itself and ignores a value that a tool wrote.
 
-The elements of a `hidden` or `owner_only` zone are `Public`, because every player sees their count and their handles. So `pick 1 from current.hand` has public options, and an automatic answer for a one-card hand shows nothing new.
+The elements of a `hidden`, `owner_only`, or `shown to` zone are `Public`, because every player sees their count and their handles. So `pick 1 from current.hand` has public options, and an automatic answer for a one-card hand shows nothing new.
 
 ### 9.9 Observable facts (W0804)
 
@@ -1167,7 +1216,7 @@ fn no_move(a: &Action) -> Vec<Atom> {
         return a.when.iter().map(|w| Atom::Opaque(label(w))).collect(); // empty: always has a move
     }
     let mut atoms = empty_atoms(&a.params[0].domain);
-    let rest = a.params[1..].iter().map(|p| label(&p.domain))
+    let rest = a.params[1..].iter().map(|p| domain_label(a, p))   // label(&p.domain), or the enum cover below
         .chain(a.when.iter().map(label))
         .fold(Label::Public, join);
     if a.params.len() > 1 || a.when.is_some() {
@@ -1193,6 +1242,8 @@ fn empty_atoms(d: &Expr) -> Vec<Atom> {
     }
 }
 ```
+
+**The enum cover.** A later parameter `x in D where any(S, .f == x)`, where `S` does not read `x` and `D` lists every value of the type of `f`, is nonempty exactly when `S` is nonempty. `D` lists every value when it is `EnumAll` of the enum type of `f`, or a literal range equal to the range type of `f`. For such a parameter, `domain_label` is the join of `label(S.count)` and `elems` of each earlier domain. For any other parameter, it is `label(&p.domain)`. In `hanabi.kmj`, `hint_color` reads `.color` from `p.hand` in the domain of `c`, which is not `Public`. By the cover, the domain contributes `label(p.hand.count)`, which is `Public`, so the `turns` node has no `W0804`.
 
 An action with `after` adds one more atom, `Opaque(trial(A))` ([section 9.7](#97-the-option-rule-e0802)), because a move can fail its trial. In chess, every trial read is public, so a stalemate gets no `W0804`.
 
@@ -1231,7 +1282,7 @@ For example, a per-player `var gold: int = 5, owner_only` and `simultaneous acti
 
 ### 9.10 Functions called from views (E0803)
 
-A view may call a rules function only when every read in it is public ([SPEC.md section 15.2](SPEC.md#152-view-scope)). For each `Call` in a view expression, the checker evaluates the body of the function with each parameter bound to a `Public` value of `Unknown` origin. A read with a label other than `Public` is `E0803`. The diagnostic points at the call and names the read in a note. A function that reads `current` is `E0301` from stage 8 instead ([section 7.4](#74-checks)).
+A view may call a rules function only when every read in it is public ([SPEC.md section 15.2](SPEC.md#152-view-scope)). For each `Call` in a view expression, the checker evaluates the body of the function with each parameter bound to a `Public` value of `Unknown` origin. A read with a label other than `Public` is `E0803`. A face field of a `shown to` zone has a `Group` label, so a function that reads one is `E0803`, even for a `me` in the set. The diagnostic points at the call and names the read in a note. A function that reads `current` is `E0301` from stage 8 instead ([section 7.4](#74-checks)).
 
 In `honeycomb.kmj`, `territory(p)` reads the cells of `board` and `.top?.owner`, which are public. So `Counter(territory(p))` is valid.
 
@@ -1351,7 +1402,7 @@ The checker types view expressions with the rules of [section 4](#4-typing-rules
 | `market[0]?.color` with a public `market` | `Public` | `Color?`, from `?.` only |
 | `deck.top?.suit` with a hidden `deck` | `Secret` | `Suit?` |
 
-Variables follow the same rule ([SPEC.md section 15.2](SPEC.md#152-view-scope)). `PlayerVar(p, v)` for an `owner_only` variable `v` reads as `Opt(T)` unless the term of `p` is `me`. A `hidden` variable always reads as `Opt(T)`.
+Variables follow the same rule ([SPEC.md section 15.2](SPEC.md#152-view-scope)). `PlayerVar(p, v)` for an `owner_only` variable `v` reads as `Opt(T)` unless the term of `p` is `me`. A `shown to` variable reads as `Opt(T)` unless its `Group` label is visible to `me`. A `hidden` variable always reads as `Opt(T)`.
 
 ### 10.6 Gesture bindings and prompts (W0904)
 
@@ -1430,7 +1481,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0004` | 2, 5 | The header or the file structure is wrong: a missing or unknown header key, a bad value, no `flow` or two, or two `setup` blocks. | [4.10](#410-declarations) |
 | `E0101` | 3 | `rules` names something that only views can see. | [2.3](#23-lookup-of-a-bare-name) |
 | `E0102` | 3, 5, 11 | A name is unknown. | [2.3](#23-lookup-of-a-bare-name) |
-| `E0103` | 3 | A declaration shadows a built-in name. A per-player variable or zone, a component field, or a cell field has the name of a built-in member of its owner, such as `seat`, `location`, or `top`. A custom part prop has a built-in name. | [2.5](#25-built-in-names-e0103) |
+| `E0103` | 3 | A declaration shadows a built-in name. A per-player variable, zone, or option, a component field, or a cell field has the name of a built-in member of its owner, such as `seat`, `location`, or `top`. A custom part prop has a built-in name. | [2.5](#25-built-in-names-e0103) |
 | `W0106` | 3 | An identifier mixes scripts. | [2.11](#211-mixed-scripts-w0106) |
 | `E0104` | 3 | A bare enum member name is ambiguous, or an enum member has the name of a declaration in the `rules` namespace. | [2.7](#27-enum-members-e0104) |
 | `E0105` | 3, 5 | Two declarations in one namespace have the same name. | [2.1](#21-namespaces) |
@@ -1465,6 +1516,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0802` | 10 | An action's or ask's options depend on information the deciding player cannot see. | [9.7](#97-the-option-rule-e0802) |
 | `E0803` | 10 | A view calls a rules function that reads non-public state. | [9.10](#910-functions-called-from-views-e0803) |
 | `E0805` | 5 | A global variable is declared `owner_only`. | [4.10](#410-declarations) |
+| `E0806` | 6 | A `shown to` set or a `lobby` condition reads something that the lobby does not fix or reads `owner` where it has no owner, or a `shown to` set is not a list of players. | [5.4](#54-seat-sets-and-lobby-conditions-e0806) |
 | `W0804` | 10 | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move or by `end turn`, whether a player is left out of a simultaneous node or an element is dropped from a sheet, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. | [9.9](#99-observable-facts-w0804) |
 | `E0901` | 11 | A layout uses an unknown slot. | [10.2](#102-layout-structure-e0901-e0906-e0907-e0908) |
 | `W0902` | 12 | An action has no gesture binding and no generated binding can reach it. | [11.3](#113-unreachable-actions-w0902) |

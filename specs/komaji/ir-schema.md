@@ -58,7 +58,8 @@ Every array keeps source order. Source order is part of the meaning: enum order,
 | `components` | `ComponentDecl[]` | Components. |
 | `zones` | `ZoneDecl[]` | Global and per-player zones. |
 | `vars` | `VarDecl[]` | Global and per-player variables. |
-| `options` | `OptionDecl[]` | Options that the lobby chooses ([SPEC 5.8](SPEC.md#58-options)). Options are always global. |
+| `options` | `OptionDecl[]` | Global and per-player options that the lobby chooses ([SPEC 5.8](SPEC.md#58-options)). |
+| `lobby` | `LobbyDecl[]` | The `lobby` conditions ([SPEC 5.8](SPEC.md#58-options)). |
 | `setup` | `SetupDecl` | The setup block. Omitted when the source has none. |
 | `flow` | `FlowDecl` | The flow. |
 | `actions` | `ActionDecl[]` | Turn actions and simultaneous actions. |
@@ -67,11 +68,11 @@ Every array keeps source order. Source order is part of the meaning: enum order,
 | `triggers` | `TriggerDecl[]` | Triggers. |
 | `ends` | `EndDecl[]` | End clauses. |
 
-Per-player declarations have no array of their own. A zone or variable from a `per player:` block is a `ZoneDecl` or `VarDecl` with `"per_player": true`, kept in the same array as the global ones. One array per kind keeps the source order of initializers across global and per-player variables.
+Per-player declarations have no array of their own. A zone or variable from a `per player:` block is a `ZoneDecl` or `VarDecl` with `"per_player": true`, kept in the same array as the global ones. A per-player option is an `OptionDecl` with `"per_player": true`. One array per kind keeps the source order of initializers across global and per-player variables.
 
 ### 1.3 Skeleton
 
-This skeleton is the top level of `tic_tac_toe.kmj`. It leaves `options`, `actions`, `fns`, `ends`, and `views` empty. [Section 13.1](#131-tic-tac-toe-place-action) shows the `place` action.
+This skeleton is the top level of `tic_tac_toe.kmj`. It leaves `options`, `lobby`, `actions`, `fns`, `ends`, and `views` empty. [Section 13.1](#131-tic-tac-toe-place-action) shows the `place` action.
 
 ```json
 {
@@ -88,7 +89,7 @@ This skeleton is the top level of `tic_tac_toe.kmj`. It leaves `options`, `actio
       {"kind": "ZoneDecl", "id": "zone:board", "name": "board", "per_player": false,
        "shape": {"k": "grid", "w": {"kind": "IntLit", "id": "z1", "t": "int", "v": 3}, "h": {"kind": "IntLit", "id": "z2", "t": "int", "v": 3}},
        "of": ["comp:Mark"], "vis": "public", "cell_fields": []}],
-    "vars": [], "options": [],
+    "vars": [], "options": [], "lobby": [],
     "flow": {"kind": "FlowDecl", "id": "flow", "body": [
       {"kind": "Turns", "id": "f1",
        "from": {"kind": "Index", "id": "f2", "t": "player", "mode": "list",
@@ -219,7 +220,7 @@ The checker resolves every name before it writes IR. The IR has no implicit subj
 5. **`where` becomes a filter.** `S where P` is a `Filter` node with the source and a predicate lambda. In `S as x where P`, the lambda's binder has the name `x`.
 6. **Enum names resolve.** A bare member such as `cottage` becomes an `EnumRef` to `enum:Building.cottage`. An enum name used as an expression becomes an `EnumAll` node.
 7. **Options resolve.** A name that names an option becomes an `OptionRef` ([section 8.2](#82-references)).
-8. **Members resolve.** `p.hand` becomes `PlayerZone`, `p.coins` becomes `PlayerVar`, `g.color` becomes `Field`, and `market.count` becomes `Member`. The checker applies the rule that zone members come before the collection coercion ([SPEC 4.8](SPEC.md#48-zones-as-collections)).
+8. **Members resolve.** `p.hand` becomes `PlayerZone`, `p.coins` becomes `PlayerVar`, `p.role` for a per-player option becomes `PlayerOption`, `g.color` becomes `Field`, and `market.count` becomes `Member`. The checker applies the rule that zone members come before the collection coercion ([SPEC 4.8](SPEC.md#48-zones-as-collections)).
 9. **Constant defaults are explicit.** `turns` without a direction has `"dir": "clockwise"`. `simultaneous` without `for` has a `for` of `players`. `put` and `roll` without a count have a count of `1`. A default that depends on other declarations stays absent. A `Turns` or `Turn` node without `allow` allows every turn action ([SPEC 8.3](SPEC.md#83-turns)).
 10. **Narrowing is recorded on references.** Inside `if x != none:`, each `Local` that refers to `x` has type `T`, not `T?` ([SPEC 4.6](SPEC.md#46-optional-types)). Inside `if x is C:`, each `Local` that refers to `x` has the type of a piece of `C` ([SPEC 4.3](SPEC.md#43-components-and-pieces)). A `Filter` has the narrowed element type of its predicate.
 11. **Layout slots resolve.** A name with children inside a container that declares that slot becomes a `Slot` node. Otherwise it becomes a `PartNode` with children ([SPEC 15.3](SPEC.md#153-layout)).
@@ -235,9 +236,10 @@ IR written directly by a tool must pass the same static checks ([SPEC 17](SPEC.m
 | `MemberDecl` | `name`, `values: Expr[]` (one per enum field), `label`? | `cottage(2, 1, 0, 3) label ...` | 4.2 |
 | `ComponentDecl` | `name`, `fields: FieldDecl[]`, `label`? | `component Card: ...` | [4.3](SPEC.md#43-components-and-pieces) |
 | `FieldDecl` | `name`, `t`, `public: bool`, `var: bool`, `default: Expr`? | `public var tapped: bool = false` | 4.3, 5.3 |
-| `ZoneDecl` | `name`, `per_player: bool`, `shape`, `of: comp id[]`, `vis`, `refill: zone id`?, `cell_fields: FieldDecl[]`, `edges: [member id, member id][]`?, `corners: CellSet`?, `sides: CellSet`?, `label`? | `zone NAME: KIND of TYPE, VIS` | [5.3](SPEC.md#53-zones) |
-| `VarDecl` | `name`, `per_player: bool`, `t`, `init: Expr`, `vis` | `var NAME: T = E, VIS` | [5.4](SPEC.md#54-variables) |
-| `OptionDecl` | `name`, `t`, `init: Expr`, `label`? | `option NAME: T = E` | [5.8](SPEC.md#58-options) |
+| `ZoneDecl` | `name`, `per_player: bool`, `shape`, `of: comp id[]`, `vis`, `shown_to: Expr`?, `refill: zone id`?, `cell_fields: FieldDecl[]`, `edges: [member id, member id][]`?, `corners: CellSet`?, `sides: CellSet`?, `label`? | `zone NAME: KIND of TYPE, VIS` | [5.3](SPEC.md#53-zones) |
+| `VarDecl` | `name`, `per_player: bool`, `t`, `init: Expr`, `vis`, `shown_to: Expr`? | `var NAME: T = E, VIS` | [5.4](SPEC.md#54-variables) |
+| `OptionDecl` | `name`, `per_player`?, `t`, `init: Expr`, `label`? | `option NAME: T = E` | [5.8](SPEC.md#58-options) |
+| `LobbyDecl` | `cond: Expr`, `label`? | `lobby E` | 5.8 |
 | `SetupDecl` | `body: Block` | `setup:` | [5.5](SPEC.md#55-setup) |
 | `FlowDecl` | `body: FlowNode[]` | `flow:` | [8](SPEC.md#8-flow) |
 | `ActionDecl` | `name`, `simultaneous: bool`, `params: Binder[]`, `when: Expr`?, `after: Expr`?, `body: Block`, `label`? | `action NAME(x in D): ...`, with `after P` in `after` ([9.4](SPEC.md#94-legality-after-the-move)) | [9](SPEC.md#9-actions) |
@@ -260,9 +262,23 @@ A `FieldDecl` has one of four forms, from its two flags.
 
 A field named `owner` of type `"player"` decides visibility in a global `owner_only` zone ([SPEC 14.1](SPEC.md#141-zone-visibility)). The IR has no flag for it. The engine uses the field by name.
 
-`ZoneDecl.vis` is one of `public`, `hidden`, `owner_only`, and `count_only`. `VarDecl.vis` is one of `public`, `owner_only`, and `hidden`. Both are always present.
+`ZoneDecl.vis` is one of `public`, `hidden`, `owner_only`, `count_only`, and `shown_to`. `VarDecl.vis` is one of `public`, `owner_only`, `hidden`, and `shown_to`. Both are always present. `shown_to` holds the seat set `S` of `shown to S` ([SPEC 14.1](SPEC.md#141-zone-visibility)), of type `{"list": "player"}`, and is present only when `vis` is `shown_to`. Inside it, the `Name` `owner` is the owner of the declaration.
 
-`OptionDecl.t` is `"bool"`, an enum type, or a range type, so the lobby can offer every value. `init` is the default. An option has no `vis`, because every option is public. Nothing in rules or views assigns an option, so `Set.target` is never an `OptionRef`.
+```json
+{"kind": "ZoneDecl", "id": "zone:hand", "name": "hand", "per_player": true, "shape": {"k": "stack"},
+ "of": ["comp:Card"], "vis": "shown_to", "cell_fields": [],
+ "shown_to": {"kind": "BCall", "id": "h1", "t": {"list": "player"}, "fn": "others", "args": [
+  {"kind": "Name", "id": "h2", "t": "player", "name": "owner"}]}}
+```
+
+`OptionDecl.t` is `"bool"`, an enum type, or a range type, so the lobby can offer every value. `init` is the default. `per_player` is present and `true` only for an option inside `per player`, which has one value per seat. A read `p.role` of such an option is a `PlayerOption` ([section 8.2](#82-references)). An option has no `vis`, because every option is public.
+
+```json
+{"kind": "OptionDecl", "id": "opt:role", "name": "role", "per_player": true, "t": {"enum": "enum:Role"},
+ "init": {"kind": "EnumRef", "id": "h3", "t": {"enum": "enum:Role"}, "member": "enum:Role.operative"}}
+```
+
+A `LobbyDecl` holds a condition of type `"bool"` that the lobby checks before the match starts, and its label is the message the lobby shows while the condition is false. Nothing in rules or views assigns an option, so `Set.target` is never an `OptionRef`.
 
 `ZoneDecl.edges` is present only for a `graph` zone with at least one `edge` line. Each entry is a pair of member ids of the zone's enum, in source order, as `edge A, B` gives them. Edges are undirected, so the pair has no direction, and `["enum:City.kyoto", "enum:City.osaka"]` and its reverse are the same edge. An `edge A, B in E` line adds the edge set name as a third element: `["enum:Province.bay", "enum:Province.fjord", "by_sea"]`.
 
@@ -405,6 +421,7 @@ Every expression node has `t`.
 | `OptionRef` | `option: opt id` | `goal`, in rules and in views |
 | `PlayerZone` | `player: Expr`, `zone: zone id`, `opt`? | `p.hand` |
 | `PlayerVar` | `player: Expr`, `var: var id`, `opt`? | `p.coins` |
+| `PlayerOption` | `player: Expr`, `option: opt id`, `opt`? | `p.role`, for a per-player option |
 | `EnumRef` | `member: enum member id` | `ruby`, `Building.cottage` |
 | `EnumAll` | `enum: enum id` | `Building` as an expression |
 | `PhaseRef` | `name` | a phase name in an event pattern. Its `t` is `"phase"`. |
@@ -424,6 +441,7 @@ Every expression node has `t`.
 | `me` | `"player"` | view |
 | `timer` | `"timer"` | view |
 | `width`, `height` | `"int"` | view `when` |
+| `owner` | `"player"` | a `shown_to` set, a `LobbyDecl` condition |
 
 ### 8.3 Member access
 
@@ -1199,10 +1217,15 @@ The options of a match ([SPEC 12.3](SPEC.md#123-the-history)) are one record. Th
 | Field | Meaning |
 | --- | --- |
 | `player_count` | The number of seats. |
-| `values` | An object from option id to value, with one entry for each `OptionDecl` of the game. Values use the encoding in [section 14.1](#141-values). |
+| `values` | An object from option id to value, with one entry for each `OptionDecl` of the game. Values use the encoding in [section 14.1](#141-values). A per-player option has an array with one value per seat, in seat order. |
 
 ```json
 {"player_count": 3, "values": {"opt:goal": 15}}
+```
+
+```json
+{"player_count": 4, "values": {"opt:team": ["enum:Team.red", "enum:Team.blue", "enum:Team.red", "enum:Team.blue"],
+                               "opt:role": ["enum:Role.spymaster", "enum:Role.spymaster", "enum:Role.operative", "enum:Role.operative"]}}
 ```
 
 ## 15. Versioning

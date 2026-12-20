@@ -115,7 +115,7 @@ The state is one record. [Section 3](#3-canonical-bytes-and-the-state-hash) enco
 struct State {
     format: u32,                 // the state format version, 1 in this document
     player_count: u32,
-    options: Vec<Value>,         // one per option, in rules.options order
+    options: Vec<Value>,         // one per option, in rules.options order, a Map from Player for a per-player option
     status: Status,
     rng: Rng,
     last_seq: u32,               // the sequence number of the newest decision, 0 before the first
@@ -230,6 +230,7 @@ These values are functions of the state. They are not stored.
 - **`round_number`** is `i` of the innermost `Rounds` frame on the cursor. With no such frame it is 0 ([SPEC.md section 6.4](SPEC.md#64-built-in-names)).
 - **The decision** is `decision(state)` ([section 8.1](#81-the-current-decision)).
 - **The seed hash** is the SHA-256 of `rng.key`.
+- **The seat sets** are `seat_sets`: for each `shown to` declaration, the evaluated set `S` of each owner seat, or one set when the declaration has no owner and `S` does not read `owner`. They depend only on `player_count` and `options`, so they never change during the match. `init` evaluates them ([section 9.3](#93-init)), and an engine keeps them beside the state.
 
 ### 2.5 Data outside the state
 
@@ -352,11 +353,12 @@ Element charges of statements are in [section 5.3](#53-statements). Raising an e
 | `IntLit`, `BoolLit`, `NoneLit` | The literal. |
 | `ListLit` | Each item in order. The result is a `List`, or a `Set` built by adding each item in order when the node type is a set. |
 | `Local` | The bound value ([section 4.1](#41-the-evaluator)). |
-| `Name` | `players`: `List` of `Player(0)` to `Player(n - 1)`. `player_count`: `Int`. `current`: `current_of(state)`, and the fault `NoCurrent` when it is absent, which a checked document never reaches. `turn_number`, `round_number`, `flow_done`: the values of [section 2.4](#24-values-derived-from-the-state). |
+| `Name` | `players`: `List` of `Player(0)` to `Player(n - 1)`. `player_count`: `Int`. `owner`: the owner seat that `init` binds while it evaluates a seat set. `current`: `current_of(state)`, and the fault `NoCurrent` when it is absent, which a checked document never reaches. `turn_number`, `round_number`, `flow_done`: the values of [section 2.4](#24-values-derived-from-the-state). |
 | `ZoneRef` | `Zone` of the global instance. |
 | `VarRef` | The value of the global variable slot. |
 | `OptionRef` | The value of the option in `options`. |
 | `PlayerZone`, `PlayerVar` | Evaluate `player`. With `opt` and a `None` player, the result is `None`. Otherwise the zone instance or the variable slot of that seat. |
+| `PlayerOption` | Evaluate `player`. With `opt` and a `None` player, the result is `None`. Otherwise the entry of that seat in the `Map` of the option in `options`. |
 | `EnumRef` | `Enum` of the member. |
 | `EnumAll` | `List` of every member in order. |
 | `PhaseRef` | `Phase` of the name. |
@@ -698,8 +700,8 @@ fn relocate(s: &mut State, cx: &mut Cx, id: u32, dest: Dest) -> Result<(), Fault
         Dest::Bottom(z) => { stack(z).insert(0, id); Place::zone(z) }
     };
     if container(to) != container(from) {
-        if keeps_reveal(from.zone) && keeps_reveal(to.zone) {     // both Hidden or OwnerOnly
-            if let Some(o) = owner_seat(&leave_snap) { piece(id).reveal.insert(o) }   // ascending, no duplicates
+        if keeps_reveal(from.zone) && keeps_reveal(to.zone) {     // both Hidden, OwnerOnly, or ShownTo
+            for v in viewers(&leave_snap) { piece(id).reveal.insert(v) }   // ascending, no duplicates
         } else {
             piece(id).reveal.clear();
         }
@@ -716,7 +718,7 @@ fn relocate(s: &mut State, cx: &mut Cx, id: u32, dest: Dest) -> Result<(), Fault
 ```
 
 - The container of a piece in a container zone is the zone instance. The container of a piece in a spatial zone is its cell ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)).
-- `keeps_reveal(z)` holds when the visibility of `z` is `Hidden` or `OwnerOnly`. A move between two such containers keeps the reveal set. `owner_seat` is the owner of the piece in the container it left: the zone owner, or the `owner` field in a global zone, and only when that zone is `OwnerOnly`. So every seat that saw the face just before the move still sees it ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)). A shuffle and a move from or to any other zone clear the set.
+- `keeps_reveal(z)` holds when the visibility of `z` is `Hidden`, `OwnerOnly`, or `ShownTo`. A move between two such containers keeps the reveal set. `viewers` are the seats that saw the piece in the container it left by the rule of its zone: none for `Hidden`, the owner for `OwnerOnly`, and the seat set for `ShownTo` ([section 11.2](#112-visibility-of-a-piece)). The owner is the zone owner, or the `owner` field in a global zone. So every seat that saw the face just before the move still sees it ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)). A shuffle and a move from or to any other zone clear the set.
 - A move into the same container still takes the piece out and puts it back, and raises `leave` and `enter`. A stack receives it on top again, a set at the end, and `slots` in the lowest empty slot. The reveal set and the epoch stay ([SPEC.md section 7](SPEC.md#7-effects)).
 - The piece reaches its destination before either event is raised. Both `when` conditions see the piece in the destination ([SPEC.md section 10.2](SPEC.md#102-patterns)).
 - The `zone` parameter of `leave` and `enter` is the zone instance, also for a spatial zone.
@@ -1340,10 +1342,11 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
 
 ```rust
 fn init(ir: &Ir, options: &Options, seed: [u8; 32]) -> Result<(State, Vec<Record>, Diagnostics), Failure> {
-    check_options(ir, options)?;                // player count in the header range, each option in its type
+    check_options(ir, options)?;                // player count in the header range, each option in its type, every lobby condition true
     let mut cx = Cx::new(max_steps());
     let mut s = State { format: 1, player_count, options: option_values(ir, options),
                         status: Running, rng: Rng { key: seed, position: 0 }, ..empty };
+    let seat_sets = eval_seat_sets(ir, &s, &mut cx)?;    // each shown to set, once per owner seat, with `owner` bound
     create_zones(&mut s, &mut cx)?;             // canonical order, each cell field default evaluated once per instance, also for corners and sides
     for slot in variable_slots() {              // canonical variable slot order
         let v = eval(&slot.decl.init, no_current)?;
@@ -1360,7 +1363,8 @@ fn init(ir: &Ir, options: &Options, seed: [u8; 32]) -> Result<(State, Vec<Record
 }
 ```
 
-- Options that the lobby does not give take their default. A value outside its type, or a player count outside the header range, is an error of the call, not a rule fault.
+- Options that the lobby does not give take their default. A per-player option takes its default for each seat that the lobby gives no value. A value outside its type, a player count outside the header range, or a `lobby` condition that is false or faults is an error of the call, not a rule fault. `check_options` evaluates the conditions with a step counter of its own.
+- `eval_seat_sets` evaluates the sets in declaration order, after the options and before the variable initializers. Its steps count toward `init`, and a rule fault in it stops the match before it starts ([SPEC.md section 5.5](SPEC.md#55-setup)).
 - Enum data values are constants of the IR, not part of the state ([section 9.4](#94-enum-data)). `init` does not evaluate them.
 - A cell field default is evaluated once per zone instance and stored in every cell of it, through `coerce`.
 - `init` is one resolution with its own step counter. A rule fault in an initializer or in `setup` stops the match before it starts ([SPEC.md section 5.5](SPEC.md#55-setup)). So does a fault in the rest of `init`, the flow up to the first decision ([Q33](#142-settled-by-the-second-answers)).
@@ -1428,27 +1432,30 @@ For `uniform(1431655766)`, `limit` is 2863311532. The sixth call rejects word 5 
 
 ### 11.1 Viewers
 
-A viewer is a seat or a spectator. A spectator sees what a player who owns nothing would see ([SPEC.md section 14.7](SPEC.md#147-spectators)). A full-information stream for delayed spectators sees every piece as an id, and is outside this section.
+A viewer is a seat or a spectator. A spectator sees a piece or a variable slot only when every seat sees it ([SPEC.md section 14.7](SPEC.md#147-spectators)). A full-information stream for delayed spectators sees every piece as an id, and is outside this section.
 
 ### 11.2 Visibility of a piece
 
 ```rust
 fn sees(piece: &PieceSnap, viewer: Viewer) -> bool {
+    let v = match viewer {
+        Viewer::Seat(v) => v,
+        Viewer::Spectator => return (0..player_count).all(|v| sees(piece, Viewer::Seat(v))),
+    };
     let vis = zone_decl(piece.zone.zone).vis;
     if vis == CountOnly { return false }
-    if let Viewer::Seat(v) = viewer { if piece.reveal.contains(&v) { return true } }
+    if piece.reveal.contains(&v) { return true }
     match vis {
         Public => true,
         Hidden => false,
-        OwnerOnly => match (piece.zone.owner, viewer) {
-            (Some(o), Viewer::Seat(v)) => o == v,
-            (None, Viewer::Seat(v)) => piece.fields[owner_field(piece.comp)] == Value::Player(v),
-            (_, Viewer::Spectator) => false,
-        },
+        OwnerOnly => owner_seat(piece) == Some(v),
+        ShownTo(k) => seat_set(k, owner_seat(piece)).contains(&v),
         CountOnly => unreachable!(),
     }
 }
 ```
+
+`owner_seat` is the zone owner of a per-player zone, and the `owner` field of the piece in a global zone, or none when the component has no such field. `seat_set(k, o)` is the set of declaration `k` from `seat_sets` for owner `o` ([section 2.4](#24-values-derived-from-the-state)). A spectator sees a piece only when every seat sees it, so the spectator stream never shows a face that some seat cannot see. A piece revealed to every player reaches spectators too.
 
 A `count_only` zone shows only its count, reveals included ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)).
 
@@ -1467,7 +1474,7 @@ message = "komaji-handle-v1"            16 ASCII bytes
 
 `handle_key` is the per-match 32-byte key of the match host. It is not the seed.
 
-The epoch of a piece starts at 0 when `put` creates it. It grows by 1 each time the piece enters a different container ([section 5.4](#54-moving-a-piece)) and each time its zone is shuffled. [SPEC.md section 14.3](SPEC.md#143-piece-identity-in-projections) renews a handle in three cases: the piece enters a container the viewer cannot see, its zone is shuffled, or its reveal for that viewer ends. A reveal ends only through a shuffle or a move that clears the reveal set ([section 5.4](#54-moving-a-piece)). So each case comes with a new epoch. A move between two `Hidden` or `OwnerOnly` containers keeps the set and still raises the epoch. A viewer in the set sees the piece as its id before and after the move, so the new epoch renews the handle only for the viewers who cannot see the piece. While a piece stays in one container, its epoch stays, so its handle for each viewer stays. Handles for different viewers differ, because the viewer is part of the message.
+The epoch of a piece starts at 0 when `put` creates it. It grows by 1 each time the piece enters a different container ([section 5.4](#54-moving-a-piece)) and each time its zone is shuffled. [SPEC.md section 14.3](SPEC.md#143-piece-identity-in-projections) renews a handle in three cases: the piece enters a container the viewer cannot see, its zone is shuffled, or its reveal for that viewer ends. A reveal ends only through a shuffle or a move that clears the reveal set ([section 5.4](#54-moving-a-piece)). So each case comes with a new epoch. A move between two `Hidden`, `OwnerOnly`, or `ShownTo` containers keeps the set and still raises the epoch. A viewer in the set sees the piece as its id before and after the move, so the new epoch renews the handle only for the viewers who cannot see the piece. While a piece stays in one container, its epoch stays, so its handle for each viewer stays. Handles for different viewers differ, because the viewer is part of the message.
 
 Example: `handle_key` of 32 bytes `0x42`, piece 57, seat 1, epoch 3. The message is `6b6f6d616a692d68616e646c652d763100000039000000000100000003`, and the handle is `h:6055b7319373981028118b34822ef957`. This value comes from Python's `hmac` and `hashlib` modules.
 
@@ -1476,7 +1483,7 @@ Example: `handle_key` of 32 bytes `0x42`, piece 57, seat 1, epoch 3. The message
 `project(state, viewer)` returns:
 
 - `player_count`, the options, `turn_number`, `round_number`, `current_of(state)`, the status and outcome, and the seed hash,
-- each variable slot that the viewer may see ([SPEC.md section 14.2](SPEC.md#142-variable-visibility)): a `public` slot for everyone, an `owner_only` slot for its owner, and no `hidden` slot,
+- each variable slot that the viewer may see ([SPEC.md section 14.2](SPEC.md#142-variable-visibility)): a `public` slot for everyone, an `owner_only` slot for its owner, a `shown to` slot for each seat in its set and for spectators when the set holds every seat, and no `hidden` slot,
 - each zone instance in canonical order. A `count_only` zone gives its count. Any other container zone gives its entries in zone order, each a piece view, with `None` for an empty slot. A spatial zone gives each cell with its pieces as piece views and its cell field values, which every viewer sees ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)),
 - the decision: the seats it waits for, which are the turn player, the asked players without an answer, or the participants without a submission. In a simultaneous node, every viewer also gets the seats that have submitted, and in an `ask each`, the seats that have answered. The deciding player alone gets the sequence number, the kind, the ask id and its own count for an ask, its own answer to an `ask each` before the close, its own submission and its last accepted counter in a simultaneous node, and the first page of its move tree ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)).
 

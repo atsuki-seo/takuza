@@ -223,11 +223,11 @@ Draws a container zone as a fan of cards.
 | --- | --- | --- | --- |
 | positional | container zone | | The zone to draw. |
 
-- Generated for: a `set` zone declared `owner_only` and owned by `me`.
+- Generated for: a `set` zone declared `owner_only` and owned by `me`, and a per-player `stack` or `set` zone declared `shown to`.
 - Displays: every piece, in zone order, overlapping.
 - Gestures: tap a piece. Drag from a piece. Drop on the hand. Select pieces.
 - Default gesture: tap.
-- Hidden pieces: another player's `owner_only` hand arrives as handles, so `Hand(p.hand)` shows a fan of backs. A handle stays the same while the piece stays in the hand ([section 14.3](SPEC.md#143-piece-identity-in-projections)), so the fan keeps each back in its place.
+- Hidden pieces: another player's `owner_only` hand arrives as handles, so `Hand(p.hand)` shows a fan of backs. A handle stays the same while the piece stays in the hand ([section 14.3](SPEC.md#143-piece-identity-in-projections)), so the fan keeps each back in its place. A `shown to` hand arrives as handles to every player outside its set. So in Hanabi each player sees their own hand as backs with the public clue fields, and every other hand face up.
 - Highlighting: live pieces are raised. Selected pieces stay raised further.
 - Animation: a piece drawn from a hidden deck into `me`'s hand arrives as a handle leaving the deck and an id entering the hand, so it flips face up as it slides in.
 
@@ -502,7 +502,7 @@ view:
 | `Graph` | `graph` zone | `graph` zone | cells, pieces | yes | pieces | cells, pieces | yes |
 | `Deck` | `stack` zone | `hidden` stack | top piece | yes | top piece | the deck | top piece |
 | `Pile` | container zone | `public` stack, `count_only` zone | top piece | yes | top piece | the pile | top piece |
-| `Hand` | container zone | `owner_only` set of `me` | pieces | yes | pieces | the hand | yes |
+| `Hand` | container zone | `owner_only` set of `me`, per-player `shown to` zone | pieces | yes | pieces | the hand | yes |
 | `Row` | container zone | `set` or `slots` visible to `me` | pieces | yes | pieces | the row | yes |
 | `Card` | `T?` | | the piece | yes | the piece | the piece | yes |
 | `Counter` | `int` | `int` variable | | | | | |

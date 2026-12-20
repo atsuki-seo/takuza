@@ -8,6 +8,10 @@ rules:
     red label en: "Red", ja: "赤"
     blue label en: "Blue", ja: "青"
 
+  enum Role:
+    spymaster label en: "Spymaster", ja: "スパイマスター"
+    operative label en: "Operative", ja: "諜報員"
+
   enum Kind:
     red_agent label en: "Red agent", ja: "赤のエージェント"
     blue_agent label en: "Blue agent", ja: "青のエージェント"
@@ -69,8 +73,19 @@ rules:
     kind: Kind
     public var covered: bool = false
 
+  per player:
+    option team: Team = red
+      label en: "Team", ja: "チーム"
+    option role: Role = operative
+      label en: "Role", ja: "役割"
+
+  lobby all(Team as t, count(players, .team == t and .role == spymaster) == 1)
+    label en: "Each team needs one spymaster", ja: "各チームにスパイマスターが1人必要"
+  lobby all(Team as t, any(players, .team == t and .role == operative))
+    label en: "Each team needs an operative", ja: "各チームに諜報員が必要"
+
   zone deck: stack of Card, hidden
-  zone board: grid 5 by 5 of Card, hidden
+  zone board: grid 5 by 5 of Card, shown to players where .role == spymaster
 
   var starter: Team = red
   var active: Team = red
@@ -81,11 +96,9 @@ rules:
   var found: map Team to int = 0
   var hit_assassin: map Team to bool = false
 
-  fn team(p: Player) -> Team = red if p.seat % 2 == 0 else blue
   fn rival(t: Team) -> Team = blue if t == red else red
-  fn spymaster(t: Team) -> Player = players[0] if t == red else players[1]
-  fn spymasters() -> list of Player = players where .seat < 2
-  fn guesser(t: Team) -> Player = players[2] if t == red else players[3]
+  fn spymaster_of(t: Team) -> Player = first(players where .team == t and .role == spymaster)
+  fn guesser_of(t: Team) -> Player = first(players where .team == t and .role == operative)
   fn agent(t: Team) -> Kind = red_agent if t == red else blue_agent
   fn goal(t: Team) -> int = 9 if t == starter else 8
   fn key_kind(i: int, t: Team) -> Kind = agent(t) if i < 9 else agent(rival(t)) if i < 17 else bystander if i < 24 else assassin
@@ -102,16 +115,15 @@ rules:
     shuffle deck
     for each c in board:
       draw 1 from deck to c
-    reveal board.pieces to spymasters()
 
   flow:
     repeat until over():
       phase clue:
-        turn spymaster(active):
+        turn spymaster_of(active):
           allow: give_clue
           actions: 1
       phase guessing:
-        turn guesser(active):
+        turn guesser_of(active):
           allow: guess, end_guessing
       do:
         set active = rival(active)
@@ -150,7 +162,7 @@ rules:
     do:
       end turn
 
-  end when over(): winner players where won(team(it))
+  end when over(): winner players where won(.team)
 
 view:
   layout:
@@ -159,7 +171,7 @@ view:
         Row:
           for each p in players:
             PlayerArea(p):
-              Text({en: "Spymaster", ja: "スパイマスター"} if p == spymaster(team(p)) else {en: "Operative", ja: "諜報員"}, color: "danger" if team(p) == red else "accent")
+              Text(p.role, color: "danger" if p.team == red else "accent")
       center:
         Grid(board)
       bottom:

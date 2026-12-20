@@ -1,0 +1,8 @@
+game shown_ternary:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  component Card
+  option open: bool = false
+  zone board: grid 5 by 5 of Card, shown to players if open else []
