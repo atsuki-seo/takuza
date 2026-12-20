@@ -306,7 +306,7 @@ A block is a `Block` node. Every statement list in the IR is a `Block`, so every
 | `Shuffle` | `zone: Expr` | `shuffle Z` | 7 |
 | `Roll` | `bind: Binder`, `dice: Expr`, `sides: int` | `let x = roll N dK` | 7 |
 | `Random` | `bind: Binder`, `n: Expr`, `from: Expr` | `let x = random N from S` | 7 |
-| `Ask` | `bind: Binder`, `player: Expr`, `pick`, `label`? | `let x = ask P: pick C from S` | [7.1](SPEC.md#71-ask) |
+| `Ask` | `bind: Binder`, `player: Expr`, `pick`, `public_options: bool`?, `label`? | `let x = ask P: pick C from S` | [7.1](SPEC.md#71-ask) |
 | `Reveal` | `item: Expr`, `to: Expr` | `reveal X to P` | 7 |
 | `Remove` | `item: Expr` | `remove X` | 7 |
 | `EndTurn` | none | `end turn` | 7, 8.3 |
@@ -343,7 +343,7 @@ A store into a range-typed target clamps the result to the nearest bound ([SPEC 
 
 ### 7.2 Ask
 
-The `id` of an `Ask` is `ask:` followed by its full name `OWNER.NAME` ([SPEC 7.1](SPEC.md#71-ask)). `OWNER` is the enclosing action, procedure, or named trigger. A `PromptDecl` refers to the ask by this id.
+The `id` of an `Ask` is `ask:` followed by its full name `OWNER.NAME` ([SPEC 7.1](SPEC.md#71-ask)). `OWNER` is the enclosing action, procedure, or named trigger. For an ask written directly in a flow `do` block, `OWNER` is the enclosing phase. A `PromptDecl` refers to the ask by this id.
 
 `Ask.pick` is a record with `count` and `from`. `from` is the option collection. `count` is a record with a `mode` field.
 
@@ -353,6 +353,8 @@ The `id` of an `Ask` is `ask:` followed by its full name `OWNER.NAME` ([SPEC 7.1
 | `exact` | `n: Expr` | `pick N` | `list of T` |
 | `range` | `lo: Expr`, `hi: Expr` | `pick a..b` | `list of T` |
 | `up_to` | `n: Expr` | `pick up to N` | `list of T` |
+
+`public_options` is `true` when the checker proved that the option collection and the count read only public data ([SPEC 7.1](SPEC.md#71-ask)). Only then may the engine take the single possible answer without asking. The field is omitted otherwise. The checker writes it, also for IR that a tool wrote ([CHECKER.md section 9.8](CHECKER.md#98-public-options)).
 
 ## 8. Expressions
 
@@ -385,7 +387,8 @@ Every expression node has `t`.
 | `PlayerVar` | `player: Expr`, `var: var id`, `opt`? | `p.coins` |
 | `EnumRef` | `member: enum member id` | `ruby`, `Building.cottage` |
 | `EnumAll` | `enum: enum id` | `Building` as an expression |
-| `PhaseRef` | `name` | a phase name in an event pattern |
+| `PhaseRef` | `name` | a phase name in an event pattern. Its `t` is `"phase"`. |
+| `ActionRef` | `action: act id` | an action name in an event pattern. Its `t` is `"action"`. |
 | `PropRef` | `prop: prop id` | a prop inside a part's `fallback` |
 
 `Name.name` is one of these built-in names ([SPEC 6.4](SPEC.md#64-built-in-names)).
@@ -518,7 +521,9 @@ Pattern nodes ([SPEC 10.2](SPEC.md#102-patterns)):
 | `PBind` | `bind: Binder` | `g` | Anything, and binds it. |
 | `PZone` | `zone: zone id` | `market` | That global zone. |
 | `PPlayerZone` | `zone: zone id`, `bind: Binder` | `p.vault` | Any player's zone, and binds the player. |
-| `PValue` | `value: EnumRef or PhaseRef` | `cash`, `placement` | That value. |
+| `PValue` | `value: EnumRef, PhaseRef, ActionRef, or IntLit` | `cash`, `placement`, `play`, `3` | That value. |
+
+The type of `PValue.value` must equal the type of its event parameter. So a `PhaseRef` fits only the `name` of `phase_start` and `phase_end`, an `ActionRef` only the `name` of `action_done`, and an `IntLit` only `n` of `round_start` and `round_end` and `total` of `rolled`. No event in [SPEC 10.1](SPEC.md#101-events) has an enum parameter, so an `EnumRef` fits no event parameter. `on round_start(3)` matches the start of the third round.
 
 ## 10. End clauses
 
@@ -861,11 +866,11 @@ The action:
   {"kind": "Binder", "id": "act:bid.amount", "name": "amount", "t": "int",
    "domain": {"kind": "Range", "id": "s3", "t": {"list": "int"},
     "lo": {"kind": "IntLit", "id": "s4", "t": "int", "v": 0},
-    "hi": {"kind": "PlayerVar", "id": "s5", "t": {"range": [0, 20]}, "var": "var:coins",
+    "hi": {"kind": "PlayerVar", "id": "s5", "t": "int", "var": "var:coins",
      "player": {"kind": "Name", "id": "s6", "t": "player", "name": "current"}}}}],
  "body": {"kind": "Block", "id": "s7", "stmts": [
   {"kind": "Set", "id": "s8", "op": "assign",
-   "target": {"kind": "PlayerVar", "id": "s9", "t": {"range": [0, 20]}, "var": "var:bid",
+   "target": {"kind": "PlayerVar", "id": "s9", "t": "int", "var": "var:bid",
     "player": {"kind": "Name", "id": "s10", "t": "player", "name": "current"}},
    "value": {"kind": "Local", "id": "s11", "t": "int", "ref": "act:bid.amount"}}]}}
 ```
@@ -885,7 +890,7 @@ The part declaration, the layout instance `BidDial(coins: me.coins, sealed: me.s
    "args": [{"kind": "PropRef", "id": "v2", "t": "int", "prop": "prop:BidDial.coins"}], "props": []}},
  {"kind": "PartNode", "id": "v3", "part": "part:BidDial", "as": "dial", "args": [],
   "props": [
-   {"prop": "prop:BidDial.coins", "value": {"kind": "PlayerVar", "id": "v4", "t": {"range": [0, 20]}, "var": "var:coins",
+   {"prop": "prop:BidDial.coins", "value": {"kind": "PlayerVar", "id": "v4", "t": "int", "var": "var:coins",
     "player": {"kind": "Name", "id": "v5", "t": "player", "name": "me"}}},
    {"prop": "prop:BidDial.sealed", "value": {"kind": "Member", "id": "v6", "t": "bool", "name": "submitted",
     "obj": {"kind": "Name", "id": "v7", "t": "player", "name": "me"}}}]},
@@ -1091,21 +1096,25 @@ When the answer arrives, the engine binds it to the ask's binder `n13` in the to
 
 The server sends each viewer the events in projected form ([SPEC 14.4](SPEC.md#144-events-and-log-in-projections)). An event is an object with `event` and one field per parameter, named as in [SPEC 10.1](SPEC.md#101-events): `piece`, `zone`, `player`, `total`, `p`, `n`, and `name`. A projected `rolled` event also has `values`, the list of each die's value, for display. A projected `enter` from `put` has `created: true`, and a projected `leave` from `remove` has `removed: true`. Values use the encoding in [section 14.1](#141-values).
 
-A piece appears in one of two forms.
+A piece appears in one of two forms. Both carry the component, so the client can choose the look or the `back` look ([SPEC 14.3](SPEC.md#143-piece-identity-in-projections)).
 
 | Form | Fields | When |
 | --- | --- | --- |
-| Id | `piece`, `fields` with every field | The viewer can see the piece. |
-| Handle | `handle`, `fields` with the public fields only | The viewer cannot see the piece. |
+| Id | `piece`, `comp`, `fields` with every field | The viewer can see the piece. |
+| Handle | `handle`, `comp`, `fields` with the public fields only | The viewer cannot see the piece. |
 
-`fields` is keyed by field id. A handle stays the same while the piece stays in one hidden container. The server makes a new handle when the piece enters a container the viewer cannot see, when its zone is shuffled, and when its reveal for that viewer ends ([SPEC 14.3](SPEC.md#143-piece-identity-in-projections)).
+`comp` is the component id. `fields` is keyed by field id. A handle stays the same while the piece stays in one hidden container. The server makes a new handle when the piece enters a container the viewer cannot see, when its zone is shuffled, and when its reveal for that viewer ends ([SPEC 14.3](SPEC.md#143-piece-identity-in-projections)). In a spatial zone, each cell is a container ([SPEC 14.1](SPEC.md#141-zone-visibility)).
+
+A projected `shuffled` event also has `pieces`, the zone's entries after the shuffle in zone order, each in one of the forms above. Hidden pieces arrive with their new handles, which have no relation to the old ones. In a `slots` zone, the shuffle moves empty slots too ([SPEC 7](SPEC.md#7-effects)), so `pieces` has one entry per slot and `null` for an empty slot.
+
+A projected `revealed` event goes to every viewer, because every viewer learns that a reveal happened ([SPEC 14.1](SPEC.md#141-zone-visibility)). Its `piece` is an id for the players in the reveal set and follows the zone's visibility for everyone else, so another viewer of a hidden zone gets a handle.
 
 Player 0 draws an order from `order_deck`, a `hidden` stack, into their `owner_only` hand. Player 0 receives a handle leaving the deck and an id entering the hand:
 
 ```json
 [
- {"event": "leave", "piece": {"handle": "h:4kq9", "fields": {}}, "zone": {"zone": "zone:order_deck"}},
- {"event": "enter", "piece": {"piece": 57, "fields": {"comp:Order.effect": "enum:Effect.thief"}}, "zone": {"zone": "zone:hand", "player": 0}}
+ {"event": "leave", "piece": {"handle": "h:4kq9", "comp": "comp:Order", "fields": {}}, "zone": {"zone": "zone:order_deck"}},
+ {"event": "enter", "piece": {"piece": 57, "comp": "comp:Order", "fields": {"comp:Order.effect": "enum:Effect.thief"}}, "zone": {"zone": "zone:hand", "player": 0}}
 ]
 ```
 
@@ -1113,16 +1122,16 @@ Player 1 receives two unrelated handles, because the piece entered a container t
 
 ```json
 [
- {"event": "leave", "piece": {"handle": "h:p2x7", "fields": {}}, "zone": {"zone": "zone:order_deck"}},
- {"event": "enter", "piece": {"handle": "h:m81c", "fields": {}}, "zone": {"zone": "zone:hand", "player": 0}}
+ {"event": "leave", "piece": {"handle": "h:p2x7", "comp": "comp:Order", "fields": {}}, "zone": {"zone": "zone:order_deck"}},
+ {"event": "enter", "piece": {"handle": "h:m81c", "comp": "comp:Order", "fields": {}}, "zone": {"zone": "zone:hand", "player": 0}}
 ]
 ```
 
-A `count_only` zone takes part in events only as a count change. Such an event has `count`, the new piece count, in place of `piece`. A card that moves from a public `played` slot into a `count_only` `won` stack in `lead_and_follow.kmj`:
+A `count_only` zone takes part in events only as a count change. Such an event has `count`, the new piece count, in place of `piece`, also for `shuffled`. A reveal does not show a piece in a `count_only` zone, so a `revealed` event there has `player` and no `piece`. A card that moves from a public `played` slot into a `count_only` `won` stack in `lead_and_follow.kmj`:
 
 ```json
 [
- {"event": "leave", "piece": {"piece": 88, "fields": {"comp:Card.suit": "enum:Suit.moons", "comp:Card.value": 7}}, "zone": {"zone": "zone:played", "player": 1}},
+ {"event": "leave", "piece": {"piece": 88, "comp": "comp:Card", "fields": {"comp:Card.suit": "enum:Suit.moons", "comp:Card.rank": 7}}, "zone": {"zone": "zone:played", "player": 1}},
  {"event": "enter", "count": 5, "zone": {"zone": "zone:won", "player": 2}},
  {"event": "turn_start", "p": {"player": 2}},
  {"event": "phase_start", "name": "scoring"}
