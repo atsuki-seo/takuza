@@ -237,6 +237,9 @@ export interface Host<E extends EventsShape<E> = NoEvents> {
    * Emits `event`. The client finds the `on inst.event(...)` binding, builds
    * the move, and sends it to the engine. Resolves to `"rejected"` when the
    * move is not legal, or when no binding names this instance, as for a look.
+   * In a simultaneous node with `per`, the move is one order. The client puts
+   * it in the draft sheet in place of the element's draft order and sends
+   * nothing until the player confirms the sheet (section 15.5).
    */
   emit<K extends EventName<E>>(event: K, args: ArgsOf<E[K]>): Promise<EmitResult>;
 

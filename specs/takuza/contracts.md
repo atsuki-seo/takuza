@@ -57,8 +57,8 @@ Client to server:
 | Message | Fields | Meaning |
 | --- | --- | --- |
 | `hello` | `match`, `token`, `last_event` | Join or rejoin. `last_event` is the last event number the client has in its own stream. |
-| `move` | `seq`, `move` | Submit a move for decision `seq`. `move` is a move record of [ir-schema.md section 14.2](../komaji/ir-schema.md#142-move-records). A `submit` carries `counter`. |
-| `expand` | `seq`, `path` | Ask for a deeper page of the move tree. |
+| `move` | `seq`, `move` | Submit a move for decision `seq`. `move` is a move record of [ir-schema.md section 14.2](../komaji/ir-schema.md#142-move-records). A `submit` carries `counter`, and in a `per` node `orders` with the whole sheet. |
+| `expand` | `seq`, `path` | Ask for a deeper page of the move tree. For a `per` decision, the first step of `path` is the index of an element ([SPEC 13.1](../komaji/SPEC.md#131-the-move-tree)). |
 | `ping` | | Keep the connection alive and measure latency. |
 
 Server to client:
@@ -67,7 +67,7 @@ Server to client:
 | --- | --- | --- |
 | `snapshot` | `event`, `projection`, `decision` | The full projection for a fresh or late client. |
 | `events` | `from`, `events`, `decision` | Projected events of the client's stream since event number `from`, and the new decision. |
-| `tree` | `seq`, `path`, `children`, `more` | A page of the move tree, sent only to the deciding player. |
+| `tree` | `seq`, `path`, `children`, `more` | A page of the move tree, sent only to the deciding player. For a `per` decision, the children of the root are the elements, projected for the player. |
 | `move_result` | `seq`, `counter`, `accepted`, `reason` | The answer to a `move`. `counter` is present for a `submit`. |
 | `clock` | `player`, `remaining_ms` | The clock of the current decision. |
 | `finished` | `result`, `seed` | The end of the match. |

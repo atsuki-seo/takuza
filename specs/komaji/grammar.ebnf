@@ -163,7 +163,7 @@ turn_item       ::= "allow" ":" name_list NEWLINE
                   | "actions" ":" expr NEWLINE
                   | "free" ":" name_list NEWLINE
 do_node         ::= "do" ":" block
-simultaneous_node ::= "simultaneous" name_list [ "for" expr ] NEWLINE
+simultaneous_node ::= "simultaneous" name_list [ "per" expr ] [ "for" expr ] NEWLINE
 
 /* ---------------------------------------------------------------- Actions, functions, triggers, end */
 

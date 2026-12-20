@@ -487,7 +487,7 @@ The subject scope rules:
 1. The collection argument of a built-in is evaluated in the enclosing scope.
 2. Every later argument is evaluated once per element, with the subject set to that element. The start value of `reduce` is evaluated once, in the enclosing scope.
 3. `S where P` evaluates `P` with each element of `S` as the subject.
-4. `look` bodies have the piece or cell as the subject. `rank by` and `skip when` have the player as the subject.
+4. `look` bodies have the piece or cell as the subject. `rank by`, `skip when`, and the `per` set of a `simultaneous` node have the player as the subject.
 5. `S as x` names the element `x` and leaves the subject unchanged. `sum(Resource as r, .stock[r])` inside `rank by` sums over resources while `.stock` still reads the player. `S as x where P` names the element of a filter in the same way, so `P` can name it inside a nested built-in: `Resource as r where any(bank, .kind == r)` keeps the resources that the bank holds. `init as a` names the accumulator of `reduce`. The name is required, and it is a local name inside the last argument only. `as` is allowed only on the collection argument of a built-in that takes per-element arguments, on the source of a `where`, and on the start value of `reduce` (`E0206`). An action parameter already names the element of its domain, so `as` on the filter of a domain is also `E0206`.
 6. A named argument, such as `default:`, is evaluated once, in the enclosing scope.
 
@@ -501,7 +501,7 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | --- | --- | --- | --- |
 | `players` | `list of Player` | rules, view | All players, in seat order. |
 | `player_count` | `int` | rules, view | The number of players. |
-| `current` | `Player` | rules, view | The player whose turn it is, or the actor of a simultaneous action ([section 9.3](#93-simultaneous-actions)). The checker reports `E0301` where no current player exists: in `setup`, in a flow `do` block, in a variable initializer, in every flow expression (`skip when`, `until`, `rounds N`, `turns from E`, `turn E`, `for S`), in functions that a view calls, and in procedures called from those. An end clause may read it ([section 11](#11-end-conditions)). In a view, `current` has type `Player?`. |
+| `current` | `Player` | rules, view | The player whose turn it is, or the actor of a simultaneous action ([section 9.3](#93-simultaneous-actions)). The checker reports `E0301` where no current player exists: in `setup`, in a flow `do` block, in a variable initializer, in every flow expression (`skip when`, `until`, `rounds N`, `turns from E`, `turn E`, `for S`, `per E`), in functions that a view calls, and in procedures called from those. An end clause may read it ([section 11](#11-end-conditions)). In a view, `current` has type `Player?`. |
 | `turn_number` | `int` | rules, view | The number of turns started since the game began. It is 1 during the first turn. |
 | `round_number` | `int` | rules, view | The iteration count of the innermost running `rounds` node, starting at 1. It is 0 outside every `rounds` node. |
 | `flow_done` | `bool` | rules | `true` after the flow has finished. |
@@ -647,7 +647,7 @@ flow:
 | `turns ...:` | Gives turns to players ([section 8.3](#83-turns)). |
 | `turn E:` | Gives one turn to the player that `E` names ([section 8.2](#82-turn-order)). |
 | `do:` | Runs effects. No player is current. The effects may `ask` named players. |
-| `simultaneous A, B [for S]` | Collects one secret move from each player of `S` and then resolves them in the order of `S` ([section 12.6](#126-simultaneous-resolution)). `S` defaults to `players`. |
+| `simultaneous A, B [per E] [for S]` | Collects one secret move from each player of `S` and then resolves them in the order of `S` ([section 12.6](#126-simultaneous-resolution)). `S` defaults to `players`. With `per E`, the move is a sheet of one order for each element of `E` ([section 9.3](#93-simultaneous-actions)). |
 
 The flow finishes when its last node finishes. `flow_done` then becomes `true` and the engine checks the end conditions ([section 11](#11-end-conditions)).
 
@@ -722,6 +722,16 @@ A turn action belongs to the current player. An out-of-turn decision uses `ask` 
 ### 9.3 Simultaneous actions
 
 `simultaneous action` declares an action that players choose in secret during a `simultaneous` flow node. A simultaneous action cannot appear in `allow` or `free` (`E0303`). Inside it, `current` is the player who submitted the move.
+
+A `simultaneous` node with `per E` collects one order for each element of `E` from each participant, in one submission called a sheet.
+
+```
+simultaneous hold_unit, move_unit, support_unit per units(it)
+```
+
+`E` is a collection. It is a flow expression, so it cannot read `current` (`E0301`). It has the participant as the subject ([section 6.3](#63-implicit-subject)), so `per units(it)` and `per .hand` name the participant. `per` comes before `for`. In a `per` node, every listed action takes the element as its first argument, and its first parameter must accept the elements of `E` (`E0307`). The first parameter's domain still decides which elements may take that action, so `move_unit(u in units(current) where .kind == army, ...)` gives move orders to armies only.
+
+Each order is checked on its own against the state of the node, so a sheet cannot express a rule between two orders, such as two units that may not enter one province. A game that forbids such a combination decides it at resolution, in the bodies, or in a `do` block after the node, where every order is readable. This keeps the move tree a sum over the elements instead of a product ([section 13.1](#131-the-move-tree)).
 
 ### 9.4 Legality after the move
 
@@ -837,9 +847,9 @@ The engine advances on its own until it needs a player. That place is a decision
 | --- | --- | --- |
 | Turn decision | `current` | Every legal invocation of an allowed action. |
 | Ask decision | The asked player. For an `ask each`, every asked player who has not answered. | Every valid answer of that player to the ask. |
-| Simultaneous decision | Every participant, until the node reveals | Every legal invocation of the listed simultaneous actions. |
+| Simultaneous decision | Every participant, until the node reveals | Every legal invocation of the listed simultaneous actions. In a `per` node, every sheet of legal orders. |
 
-A move is one of: `act(action, args)` for a turn decision, `answer(ask, choice)` for an ask, and `submit(action, args)` for a simultaneous decision. Each move carries the sequence number of the decision it answers. The asked players of an `ask each` answer one sequence number, each once. The engine rejects a move whose number is stale, and a second answer of one player, so a repeated or delayed message has no effect. A `submit` also carries the submitter's own counter, which starts at 1 in each simultaneous node and grows with each submission. The engine ignores a `submit` whose counter is not above the last accepted one, so a delayed copy of an old submission cannot replace a newer one.
+A move is one of: `act(action, args)` for a turn decision, `answer(ask, choice)` for an ask, and `submit(action, args)` for a simultaneous decision. In a `per` node, a submission is `submit(orders)`, with one `(action, args)` order for each element of the sheet. Each move carries the sequence number of the decision it answers. The asked players of an `ask each` answer one sequence number, each once. The engine rejects a move whose number is stale, and a second answer of one player, so a repeated or delayed message has no effect. A `submit` also carries the submitter's own counter, which starts at 1 in each simultaneous node and grows with each submission. The engine ignores a `submit` whose counter is not above the last accepted one, so a delayed copy of an old submission cannot replace a newer one.
 
 ### 12.3 The history
 
@@ -853,7 +863,7 @@ The engine resolves a move in these steps.
 2. Run the effects. For an `act` move these are the action's `do` block. For an `answer` move, the engine resumes the suspended effect. An answer to an `ask each` that other players have not yet answered only stores the answer, and the resolution stays suspended. For an `act` move or a resolved submission of an action with `after`, the check of step 1 has already run the body and its triggers in the trial, so the engine keeps the trial state and goes on at step 4 ([section 9.4](#94-legality-after-the-move)).
 3. After each effect statement in the action body, run the trigger queue (below).
 4. When the body finishes and the queue is empty, raise `action_done` and run the queue again.
-5. Check the end conditions.
+5. Check the end conditions, unless the move resolves inside a simultaneous node ([section 12.6](#126-simultaneous-resolution)).
 6. Advance the flow to the next decision point. Along the way, `do` blocks run, events are raised, the trigger queue runs, and the end conditions are checked after each `do` block and each `turn_end`.
 
 **The trigger queue.** The engine keeps one first-in, first-out queue of matched triggers.
@@ -869,7 +879,7 @@ The queue runs after every simple statement at any depth, including statements i
 
 When an answer resumes an ask inside a trigger that a flow event started, the engine checks the end conditions when the resumed work finishes.
 
-**End checks.** End conditions are checked only at these points: after a move resolves completely, after each flow `do` block, after each `turn_end`, after each phase that an `end after` clause names, and when the flow finishes. An end check never happens while a resolution is suspended at an ask. So a game never ends in the middle of an effect.
+**End checks.** End conditions are checked only at these points: after a move resolves completely outside a simultaneous node, after the last submission of a simultaneous node resolves, after each flow `do` block, after each `turn_end`, after each phase that an `end after` clause names, and when the flow finishes. An end check never happens while a resolution is suspended at an ask. So a game never ends in the middle of an effect.
 
 ### 12.5 Ask suspension and resumption
 
@@ -889,11 +899,13 @@ When the answer arrives, the engine binds the answer to the ask's name and conti
 
 A `simultaneous` node runs in these steps.
 
-1. The engine evaluates `S` and drops repeated players, keeping the first of each. It computes the legal moves of each participant against the same state. A participant with no legal move is left out. The participants keep the order of `S`.
-2. Each participant submits one move. The server keeps the move secret. Other players see only that the participant has submitted (`p.submitted` in a view). Until the node reveals, a participant may submit again, and the new move replaces the old one. A replacement shows nothing new to other players. A participant's clock stops at their first submission and does not run again for a replacement. A participant who timed out holds the timeout move as a submission and may still replace it until the node reveals. Every submission, replacements included, is a move in the history and changes the state.
+1. The engine evaluates `S` and drops repeated players, keeping the first of each. It computes the legal moves of each participant against the same state. A participant with no legal move is left out. The participants keep the order of `S`. In a `per` node, the engine evaluates `E` for each participant, with the participant as the subject, and drops repeated elements, keeping the first of each. It then drops each element that has no legal order. The rest is the participant's element list, in the order of `E`. A participant whose list is empty is left out.
+2. Each participant submits one move. In a `per` node, the move is a sheet with one order for each element of the list, in list order. Each order is a legal move of a listed action whose first argument is that element. The orders are checked one at a time against the same state, so no order constrains another, and one order that is not legal makes the whole sheet not legal. A replacement replaces the whole sheet. The server keeps the move secret. Other players see only that the participant has submitted (`p.submitted` in a view). Until the node reveals, a participant may submit again, and the new move replaces the old one. A replacement shows nothing new to other players. A participant's clock stops at their first submission and does not run again for a replacement. A participant who timed out holds the timeout move as a submission and may still replace it until the node reveals. Every submission, replacements included, is a move in the history and changes the state.
 3. When every participant has a submission, or the clock of every participant without one has run out, the engine reveals all submissions at once, raising one log entry per submission. A participant whose clock ran out gets the timeout move of [section 12.9](#129-timeouts), unless they already had a submission.
-4. The engine resolves the submissions one at a time in the order of the participants. Each resolution is a normal resolution ([section 12.4](#124-resolving-a-move)) with `current` set to the submitter.
-5. Before each resolution, the engine checks the submission against the state at that moment. If it is no longer legal, because an earlier submission changed the state, it is void: the engine skips it and logs that it was void.
+4. The engine resolves the submissions one at a time in the order of the participants, and the orders of a sheet in list order. Each resolution is a normal resolution ([section 12.4](#124-resolving-a-move)) with `current` set to the submitter, without its end check.
+5. Before each resolution, the engine checks the submission against the state at that moment. If it is no longer legal, because an earlier submission changed the state, it is void: the engine skips it and logs that it was void. In a `per` node, each order is checked and resolved, or voided, on its own.
+
+The engine checks the end conditions once, after the last submission resolves, and not after each one. So an end clause never sees the results of only some submissions. Only the move limit ([section 18](#18-limits)) can end the game in the middle of a node.
 
 Asks inside a simultaneous action run in turn, during step 4.
 
@@ -921,9 +933,9 @@ A resolution is the work from one accepted move to the next decision point. The 
 
 ### 12.9 Timeouts
 
-When the header sets `timeout`, each decision has that many seconds. When a player runs out of time, the engine takes the first legal move in canonical order ([section 13.3](#133-canonical-order)) and records it in the history like any other move, with a mark that a timeout chose it. In a simultaneous node and in an `ask each`, each participant has their own clock.
+When the header sets `timeout`, each decision has that many seconds. When a player runs out of time, the engine takes the first legal move in canonical order ([section 13.3](#133-canonical-order)) and records it in the history like any other move, with a mark that a timeout chose it. In a simultaneous node and in an `ask each`, each participant has their own clock. In a `per` node, the timeout move is a sheet with the first legal order of each element, in canonical order. A sheet already submitted stays.
 
-Choose the first domain value with care. For example, `bid(amount in 0..current.coins)` makes a timed-out player bid 0. Put the passive option of an ask first, so that a timeout passes. With `pick up to N`, the timeout answer is `[]`. The enum `Reply` of `catan.kmj` lists `decline` before `accept`.
+Choose the first domain value with care. For example, `bid(amount in 0..current.coins)` makes a timed-out player bid 0. In a `per` node, declare the default order first, such as `hold_unit` in `diplomacy_orders.kmj`. Put the passive option of an ask first, so that a timeout passes. With `pick up to N`, the timeout answer is `[]`. The enum `Reply` of `catan.kmj` lists `decline` before `accept`.
 
 ### 12.10 Rule faults
 
@@ -944,6 +956,7 @@ Faults should not reach players. The creator tools run random legal playouts bef
 The engine represents the legal moves of a decision as a tree.
 
 - For a turn or simultaneous decision, the root has one child per allowed action that has at least one legal move. Each action node has one child per legal value of its first parameter. Each of those has one child per legal value of the second parameter, given the first, and so on. A leaf is one complete legal move.
+- For a `per` decision, the root has one child per element of the list, in list order. Each element node has one child per listed action with a legal order for that element, and below it the values of the second and later parameters. A legal submission is one leaf under every element node. So the tree grows with the sum over the elements, not their product.
 - For an ask, the root has one child per valid answer. For an ask of several elements, each child is one valid selection. For `pick order`, the tree has one level per position: the root has one child per element, each of those one child per remaining element, and so on, so a leaf is a complete order.
 
 The engine removes every branch that has no leaf. So a highlighted element always leads to at least one complete legal move.
@@ -1037,8 +1050,8 @@ The server projects each event for each viewer.
 - During an `ask each`, every viewer sees who has answered. Only the answering player sees an answer before the ask closes. At the close, every viewer receives the record of each answer, in the order of `S`.
 - Every viewer receives the record of an answer. Each chosen element is projected for that viewer: an enum member, a number, or a player as itself, and a piece by the rule above. So other players learn which handle was chosen, never a hidden face.
 - Only the deciding player sees the ask name, its prompt, its options, and its legal move tree. Other players see "waiting for Alice". So the choice of which ask to show does not leak which branch of an effect is running.
-- Every player can see when a turn ends because the player had no legal move or an effect ran `end turn`, and when a player is left out of a simultaneous node, as at a real table. The checker warns (`W0804`) when any of these facts depends on hidden information.
-- In a simultaneous node, every viewer sees who has submitted. Only the submitter sees their own submission before the reveal, including each replacement.
+- Every player can see when a turn ends because the player had no legal move or an effect ran `end turn`, and when a player is left out of a simultaneous node or an element is dropped from a sheet, as at a real table. The checker warns (`W0804`) when any of these facts depends on hidden information.
+- In a simultaneous node, every viewer sees who has submitted. Only the submitter sees their own submission before the reveal, including each replacement. In a `per` node, every viewer sees the orders of each sheet at the reveal, and so which elements had an order.
 - The seed and the random stream position are never in a projection. The seed hash is public.
 
 ### 14.6 The option visibility rule
@@ -1181,6 +1194,8 @@ These cases need a rule:
 
 The arguments on the right side are expressions over the gesture names, `me`, literals, and projected state. Arguments may be left out at the end. When a gesture fills only the first arguments, the client completes the move with a prompt for the rest ([section 15.7](#157-prompts)). When the move tree holds exactly one completion, the client sends that move without a prompt, so a chess move that is not a promotion needs no choice of piece.
 
+In a `per` node, a binding produces one order, not a submission. The client keeps a draft sheet that starts at the timeout sheet ([section 12.9](#129-timeouts)). A gesture replaces the draft order of its element, which is the order's first argument, so the client never prompts for that argument. A binding that leaves out the first argument applies to the element selected in the draft sheet of the `Prompt`. The `Prompt` shows the draft sheet and a confirm button that submits it. The draft stays on the client and enters no record.
+
 ### 15.6 Highlighting and blocking
 
 The client computes highlights from the move tree of the deciding player. The view author writes no highlight code.
@@ -1189,6 +1204,7 @@ The client computes highlights from the move tree of the deciding player. The vi
 - For `drag`, picking up a live piece marks the live targets for that piece. Dropping on any other place returns the piece.
 - For `select`, an element is live when some legal selection contains it, given the elements already selected. The confirm button is enabled only when the selection is a legal move.
 - A gesture on an element that is not live does nothing and shows a short "not allowed" cue.
+- In a `per` node, the client computes highlights from the subtree of each element ([section 13.1](#131-the-move-tree)). So an element is live for a binding where it has a legal order that the binding produces.
 
 When `me` has a pending ask, the options of the ask become live wherever a part displays them, without any binding. A tap answers a `pick 1`. A larger pick enters selection mode with a confirm button. For `pick order`, the player taps the options in the order they choose, and the confirm button is enabled once every option has its place. A shown `PlayerArea` displays its player, so the options of an ask over players are live on those areas ([builtin-parts.md](builtin-parts.md#playerarea)). Options that no part displays, such as enum members, numbers, and players without a shown `PlayerArea`, appear as buttons in the prompt. Integer options that form a range appear as a slider instead ([section 15.7](#157-prompts)).
 
@@ -1378,6 +1394,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0303` | A simultaneous action is in `allow` or `free`, or a turn action is in a `simultaneous` node. |
 | `E0305` | `end turn` can run where no turn is running. |
 | `E0306` | The trial of an action with `after` can ask, roll, take `random`, shuffle, draw from a stack with `refill`, or call `can_act`. |
+| `E0307` | An action of a `simultaneous` node with `per` has no first parameter that accepts the elements of the `per` set. |
 | `W0304` | A decision can have more move tree nodes than the move budget. |
 | `E0402` | `setup` contains an `ask`, or can start a trigger that contains one. |
 | `E0501` | A function or procedure calls itself, directly or indirectly, or the domains and `when` of an action reach `can_act` of that action. |
@@ -1389,7 +1406,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0802` | An action's or ask's options depend on information the deciding player cannot see. |
 | `E0803` | A view calls a rules function that reads non-public state. |
 | `E0805` | A global variable is declared `owner_only`. |
-| `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move or by `end turn`, whether a player is left out of a simultaneous node, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. |
+| `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move or by `end turn`, whether a player is left out of a simultaneous node or an element is dropped from a sheet, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. |
 | `E0901` | A layout uses an unknown slot. |
 | `W0902` | An action has no gesture binding and no generated binding can reach it. |
 | `E0903` | A view with `extends` declares something other than `layout`. |

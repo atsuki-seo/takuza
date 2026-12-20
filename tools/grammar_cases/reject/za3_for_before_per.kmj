@@ -1,0 +1,7 @@
+game for_before_per:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  flow:
+    simultaneous hold for players per units(it)

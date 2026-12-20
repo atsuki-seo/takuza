@@ -213,7 +213,7 @@ Notes:
 The checker resolves every name before it writes IR. The IR has no implicit subject and no unresolved names.
 
 1. **References name their targets by id.** A reference to a declaration holds the declaration id. A reference to a local name is a `Local` node whose `ref` holds the id of a `Binder`. Two names keep their surface form. A `PhaseRef` names a phase by its name. A gesture binding names a part instance by its `as` name, because a child view resolves inherited bindings against its own layout ([SPEC 15.10](SPEC.md#1510-views-for-screen-sizes)).
-2. **The implicit subject becomes a lambda.** Every expression evaluated once per element ([SPEC 6.3](SPEC.md#63-implicit-subject)) is a `Lambda` node with one `Binder` parameter. `.name` becomes an access node on a `Local` that refers to that binder. `it` becomes the `Local` itself. `rank by` keys and `skip when` are lambdas over the player. A look has a `subject` binder.
+2. **The implicit subject becomes a lambda.** Every expression evaluated once per element ([SPEC 6.3](SPEC.md#63-implicit-subject)) is a `Lambda` node with one `Binder` parameter. `.name` becomes an access node on a `Local` that refers to that binder. `it` becomes the `Local` itself. `rank by` keys, `skip when`, and the `per` set of `simultaneous` are lambdas over the player. A look has a `subject` binder.
 3. **`as` names the lambda parameter.** `S as x` gives the binder of the next lambda the name `x`. The subject does not change, so a `.name` inside that lambda refers to the binder of an outer lambda ([section 13.7](#137-as-inside-rank-by)).
 4. **Coercions become nodes.** A zone or cell used as a collection ([SPEC 4.8](SPEC.md#48-zones-as-collections)) is wrapped in an `Elements` node. A list used as a set ([SPEC 4.9](SPEC.md#49-subtyping-and-conversions)) is wrapped in a `ToSet` node. The single value that initializes a map variable ([SPEC 4.7](SPEC.md#47-collections)) is wrapped in a `MapFill` node.
 5. **`where` becomes a filter.** `S where P` is a `Filter` node with the source and a predicate lambda. In `S as x where P`, the lambda's binder has the name `x`.
@@ -292,9 +292,19 @@ A field named `owner` of type `"player"` decides visibility in a global `owner_o
 | `Turns` | `from: Expr`, `dir`, `once: bool`, `until: Expr`?, `skip: Lambda`?, `allow: act id[]`?, `actions: Expr`?, `free: act id[]`? | `turns from E ...:` | [8.2](SPEC.md#82-turn-order), [8.3](SPEC.md#83-turns) |
 | `Turn` | `player: Expr`, `allow: act id[]`?, `actions: Expr`?, `free: act id[]`? | `turn E:` | [8.2](SPEC.md#82-turn-order), 8.3 |
 | `Do` | `body: Block` | `do:` | 8.1 |
-| `Simultaneous` | `actions: act id[]`, `for: Expr` | `simultaneous A, B for S` | 8.1, [12.6](SPEC.md#126-simultaneous-resolution) |
+| `Simultaneous` | `actions: act id[]`, `per: Lambda`?, `for: Expr` | `simultaneous A, B per E for S` | 8.1, [9.3](SPEC.md#93-simultaneous-actions), [12.6](SPEC.md#126-simultaneous-resolution) |
 
-`Turns.dir` is `clockwise` or `counterclockwise`. `Turns.skip` is a lambda over the player. `Turns.allow` and `Turn.allow` are absent when the source has no `allow` line, and `free` when it has no `free` line.
+`Turns.dir` is `clockwise` or `counterclockwise`. `Turns.skip` is a lambda over the player. `Simultaneous.per` is a lambda over the participant, and is absent without `per`. `Turns.allow` and `Turn.allow` are absent when the source has no `allow` line, and `free` when it has no `free` line.
+
+`simultaneous hold_unit, move_unit, support_unit per units(it)`, with the default `for` made explicit:
+
+```json
+{"kind": "Simultaneous", "id": "f40", "actions": ["act:hold_unit", "act:move_unit", "act:support_unit"],
+ "per": {"kind": "Lambda", "id": "f41", "param": {"kind": "Binder", "id": "f42", "t": "player"},
+  "body": {"kind": "Call", "id": "f43", "t": {"list": {"comp": ["comp:Unit"]}}, "fn": "fn:units", "args": [
+   {"kind": "Local", "id": "f44", "t": "player", "ref": "f42"}]}},
+ "for": {"kind": "Name", "id": "f45", "t": {"list": "player"}, "name": "players"}}
+```
 
 ## 7. Statements
 
@@ -475,7 +485,7 @@ Every expression node has `t`.
 | --- | --- | --- |
 | `Call` | `fn: fn id`, `args: Expr[]` | `score(p)` |
 | `BCall` | `fn`, `args: (Expr or Lambda)[]`, `default: Expr`?, `edge_set: string`? | a built-in function. `edge_set` is the `E` of `adjacent(c, E)`. |
-| `Lambda` | `param: Binder`, `acc: Binder`?, `body: Expr` | a per-element argument, a predicate, a rank key, or `skip when`. `acc` is present only on the third argument of `reduce`, and binds the `as` name of its start value. |
+| `Lambda` | `param: Binder`, `acc: Binder`?, `body: Expr` | a per-element argument, a predicate, a rank key, `skip when`, or the `per` set of `simultaneous`. `acc` is present only on the third argument of `reduce`, and binds the `as` name of its start value. |
 
 A `Lambda` is not an expression and has no `t`. It appears only where this document names it.
 
@@ -1064,6 +1074,7 @@ A move answers one decision ([SPEC 12.2](SPEC.md#122-decision-points)). `seq` is
 | `move` | `act`, `answer`, or `submit`. |
 | `action` | For `act` and `submit`, the action id. |
 | `args` | For `act` and `submit`, one value per parameter, in parameter order. |
+| `orders` | For `submit` in a node with `per`, in place of `action` and `args`: one `{action, args}` object for each element of the sheet, in list order ([SPEC 12.6](SPEC.md#126-simultaneous-resolution)). The first argument of each order is its element. |
 | `ask` | For `answer`, the ask id. |
 | `choice` | For `answer`, one value for `pick 1`, or an array in the order of the option collection. |
 | `counter` | For `submit`, the submitter's own counter ([SPEC 12.2](SPEC.md#122-decision-points)). It starts at 1 in each simultaneous node and grows with each submission. |
@@ -1083,6 +1094,14 @@ A participant of a simultaneous decision can submit again before the reveal ([SP
  {"seq": 55, "player": 2, "move": "submit", "action": "act:bid", "args": [7], "counter": 2},
  {"seq": 55, "player": 0, "move": "submit", "action": "act:bid", "args": [0], "counter": 1, "timeout": true}
 ]
+```
+
+In a `per` node, a `submit` carries the whole sheet. Here player 1 holds the unit with id 4 and moves the unit with id 5 to the moor:
+
+```json
+{"seq": 80, "player": 1, "move": "submit", "counter": 1, "orders": [
+ {"action": "act:hold_unit", "args": [{"piece": 4}]},
+ {"action": "act:move_unit", "args": [{"piece": 5}, "enum:Province.moor"]}]}
 ```
 
 ### 14.3 Continuation frames

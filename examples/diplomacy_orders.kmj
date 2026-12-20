@@ -93,19 +93,19 @@ rules:
   flow:
     repeat until any(players, centers(it) >= 5):
       phase spring:
-        simultaneous orders for players where units(it).count > 0
+        simultaneous hold_unit, move_unit, support_unit per units(it)
         do:
           adjudicate()
       phase spring_retreats:
-        simultaneous retreat for players where exiles(it).count > 0
+        simultaneous disband, retreat per exiles(it)
         do:
           settle_retreats()
       phase fall:
-        simultaneous orders for players where units(it).count > 0
+        simultaneous hold_unit, move_unit, support_unit per units(it)
         do:
           adjudicate()
       phase fall_retreats:
-        simultaneous retreat for players where exiles(it).count > 0
+        simultaneous disband, retreat per exiles(it)
         do:
           settle_retreats()
           take_centers()
@@ -118,33 +118,29 @@ rules:
           set year += 1
 
   fn units(p: Player) -> list of Unit = board.pieces where .owner == p
-  fn has(p: Player, i: int) -> bool = i < units(p).count
-  fn spot(p: Player, i: int) -> Province? = units(p)[i].position?.node if has(p, i) else first(Province)
   fn links(k: Kind, a: Province?, b: Province) -> bool = a != none and (board[b] in adjacent(board[a], by_sea) if k == fleet else board[b] in adjacent(board[a], by_land))
   fn reach(u: Unit) -> list of Province = Province where links(u.kind, u.position?.node, it)
   fn can_back(q: Province, t: Province) -> bool = any(board[q], q == t or links(.kind, q, t))
-  fn kinds(p: Player, i: int) -> list of Order = Order if has(p, i) else [hold]
-  fn targets(p: Player, i: int, k: Order) -> list of Province = Province where it == spot(p, i) if k == hold else reach(units(p)[i])
-  fn vias(p: Player, i: int, k: Order, t: Province) -> list of Province = Province where can_back(it, t) and it != spot(p, i) if k == support else [t]
 
-  simultaneous action orders(
-      k0 in kinds(current, 0), t0 in targets(current, 0, k0), v0 in vias(current, 0, k0, t0),
-      k1 in kinds(current, 1), t1 in targets(current, 1, k1), v1 in vias(current, 1, k1, t1),
-      k2 in kinds(current, 2), t2 in targets(current, 2, k2), v2 in vias(current, 2, k2, t2),
-      k3 in kinds(current, 3), t3 in targets(current, 3, k3), v3 in vias(current, 3, k3, t3)):
-    label en: "Write orders", ja: "命令を書く"
+  simultaneous action hold_unit(u in units(current)):
+    label en: "Hold", ja: "維持"
     do:
-      give(current, 0, k0, t0, v0)
-      give(current, 1, k1, t1, v1)
-      give(current, 2, k2, t2, v2)
-      give(current, 3, k3, t3, v3)
+      set u.order = hold
 
-  def give(p: Player, i: int, k: Order, t: Province, v: Province):
-    if has(p, i):
-      let u = units(p)[i]
-      set u.order = k
-      set u.dst = t
-      set u.via = v
+  simultaneous action move_unit(u in units(current), t in reach(u)):
+    label en: "Move", ja: "移動"
+    do:
+      give(u, attack, t, t)
+
+  simultaneous action support_unit(u in units(current), t in reach(u), v in Province where can_back(it, t) and it != u.position?.node):
+    label en: "Support", ja: "支援"
+    do:
+      give(u, support, t, v)
+
+  def give(u: Unit, k: Order, t: Province, v: Province):
+    set u.order = k
+    set u.dst = t
+    set u.via = v
 
   fn backs(s: Unit, u: Unit) -> bool = s.order == support and s.via == u.position?.node and (s.dst == u.dst and s.via != s.dst if u.order == attack else s.dst == s.via)
   fn cut(s: Unit) -> bool = any(board.pieces, .order == attack and .dst == s.position?.node and .owner != s.owner and .position?.node != s.dst)
@@ -190,26 +186,22 @@ rules:
       set c.bounced = c.empty and any(board.pieces, .order == attack and .dst == c.node and not (.dislodged and .beaten_from == c.node))
 
   fn exiles(p: Player) -> list of Unit = units(p) where .dislodged
-  fn havens(u: Unit) -> list of Province = sort_by(Province where it == u.position?.node or (links(u.kind, u.position?.node, it) and board[it].empty and not board[it].bounced and it != u.beaten_from), 0 if it == u.position?.node else 1)
-  fn flight(p: Player, i: int) -> list of Province = havens(exiles(p)[i]) if i < exiles(p).count else [first(Province)]
+  fn havens(u: Unit) -> list of Province = Province where links(u.kind, u.position?.node, it) and board[it].empty and not board[it].bounced and it != u.beaten_from
   fn clash(u: Unit) -> bool = count(board.pieces, .dislodged and .dst == u.dst) > 1
 
-  simultaneous action retreat(r0 in flight(current, 0), r1 in flight(current, 1), r2 in flight(current, 2), r3 in flight(current, 3)):
-    label en: "Retreat or disband", ja: "退却か解散"
+  simultaneous action disband(u in exiles(current)):
+    label en: "Disband", ja: "解散"
     do:
-      flee(current, 0, r0)
-      flee(current, 1, r1)
-      flee(current, 2, r2)
-      flee(current, 3, r3)
+      remove u
 
-  def flee(p: Player, i: int, r: Province):
-    if i < exiles(p).count:
-      let u = exiles(p)[i]
+  simultaneous action retreat(u in exiles(current), r in havens(u)):
+    label en: "Retreat", ja: "退却"
+    do:
       set u.dst = r
 
   def settle_retreats():
-    let doomed = board.pieces where .dislodged and (.dst == .position?.node or clash(it))
-    let safe = board.pieces where .dislodged and not (.dst == .position?.node or clash(it))
+    let doomed = board.pieces where .dislodged and clash(it)
+    let safe = board.pieces where .dislodged and not clash(it)
     remove doomed
     for each u in safe:
       move u to board[u.dst]
@@ -265,9 +257,12 @@ view:
         Log()
   look Unit as Token(shape: "square" if .kind == fleet else "circle", color: .owner.color, title: .kind)
   look Cell of board as Tile(image: "art/province_{.node}.png")
-  on button {en: "Write orders", ja: "命令を書く"} -> orders()
-  on button {en: "Retreat", ja: "退却"} -> retreat()
+  on drag u in board.pieces to c in board -> move_unit(u, c.node)
+  on drag u in board.pieces to c in board -> retreat(u, c.node)
+  on tap u in board.pieces -> support_unit(u)
+  on button {en: "Hold", ja: "維持"} -> hold_unit()
+  on button {en: "Disband", ja: "解散"} -> disband()
   on button {en: "Adjust", ja: "調整"} -> adjust()
   on button {en: "Propose a draw", ja: "引き分けを提案"} -> vote(true)
   on button {en: "Play on", ja: "続行"} -> vote(false)
-  prompt for orders: {en: "Give one order to each unit, in board order", ja: "盤の順に各部隊へ命令を出す"}
+  prompt for support_unit: {en: "Support which move?", ja: "どの移動を支援するか"}

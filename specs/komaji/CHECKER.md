@@ -283,6 +283,7 @@ These positions evaluate an expression once per element ([SPEC.md section 6.3](S
 | `S where P`, `S as x where P` | `S` | `P` |
 | `rank by K1, K2` | `players` | Each key |
 | `skip when P` | The player | `P` |
+| `simultaneous ... per E` | The participant | `E` |
 | A look | The piece or cell | All props, as the look's `subject` binder |
 
 The rule for a built-in call with a lambda position:
@@ -636,7 +637,7 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 | Zone | The components of `of` exist (`E0102`). `refill from R` is allowed only on a stack (`E0201`). `R` is a container zone whose components are a subset of this zone's (`E0201`). When this zone is global, `R` is global. When both are per-player, `R` is the same player's zone (`E0201`). Cell fields only on a spatial zone, and `edge A, B` only on a graph, with `A` and `B` members of its enum (`E0201`). `corners of` and `sides of` only on a hex zone, each at most once, and their blocks hold only `cell` lines (`E0201`). Their components exist (`E0102`). A global `owner_only` zone requires every component in `of` to have a field `owner` of type `Player` (`E0801`, one diagnostic per component). |
 | Variable | The initializer checks against the type as a range entry. A map type takes a `MapFill`. `owner_only` on a global variable is `E0805`. |
 | Option | The type is well formed ([section 4.1](#41-well-formed-types)). The default is a constant expression (`E0207`) of the type. |
-| Flow | `rounds N` and `repeat N`: `N ⇐ Int`. `repeat until C` and `until C`: `C ⇐ Bool`. `turns from E` and `turn E`: `E ⇐ Player`. `skip when P`: `P ⇐ Bool` over the player. `actions: N`: `N ⇐ Int`. `allow` and `free` name turn actions. A simultaneous action in `allow` or `free` is `E0303`. `simultaneous A, B for S` names simultaneous actions, and a turn action there is `E0303`. `S: Coll<Player>`. |
+| Flow | `rounds N` and `repeat N`: `N ⇐ Int`. `repeat until C` and `until C`: `C ⇐ Bool`. `turns from E` and `turn E`: `E ⇐ Player`. `skip when P`: `P ⇐ Bool` over the player. `actions: N`: `N ⇐ Int`. `allow` and `free` name turn actions. A simultaneous action in `allow` or `free` is `E0303`. `simultaneous A, B for S` names simultaneous actions, and a turn action there is `E0303`. `S: Coll<Player>`. `per E`: `E: Coll<T>` over the participant. Each listed action has a first parameter whose element type accepts `T` ([section 4.2](#42-subtyping-and-join)). An action without parameters, or with a first parameter of another type, is `E0307` at its name in the node. |
 | Action | Each domain has a collection type: a zone, a cell, a list, a set, an enum type, a `Range`, `subsets`, or `bags` ([SPEC.md section 9.1](SPEC.md#91-finite-domains)). Any other type is `E0302`. The parameter gets the element type. `when ⇐ Bool`. `after ⇐ Bool`. |
 | Function | Each `let` line of the body is typed as the statement `Let` ([section 4.8](#48-statements)), in order. The result expression checks against the return type. It is not a range entry ([section 4.9](#49-range-entry)). |
 | Trigger | Patterns as in [section 2.10](#210-event-patterns). `when ⇐ Bool`. |
@@ -739,7 +740,7 @@ A body's context set `Ctx` is the set of kinds that it can run in.
 | `setup` | `{Setup}` |
 | Variable initializers, field defaults, option defaults, enum data | `{Init}` |
 | Flow `do` | `{FlowDo}` |
-| `rounds N`, `repeat N`, `repeat until C`, `turns from E`, `turn E`, `until C`, `skip when P`, `simultaneous ... for S` | `{FlowExpr}` |
+| `rounds N`, `repeat N`, `repeat until C`, `turns from E`, `turn E`, `until C`, `skip when P`, `simultaneous ... for S`, `simultaneous ... per E` | `{FlowExpr}` |
 | `actions: N` | `{Turn}` |
 | Turn action: domains, `when`, `do` | `{Turn}` |
 | Simultaneous action: domains, `when`, `do` | `{Simul}` |
@@ -775,7 +776,7 @@ For each `(body, kind)` pair, the checker records the edge that first added `kin
 
 ### 7.4 Checks
 
-- **`E0301`.** A `Name(current)` in a rules body whose `Ctx` holds `Setup`, `Init`, `FlowDo`, `FlowExpr`, or `View` is `E0301` ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). By the seeds of [section 7.2](#72-seeds), that covers every place that SPEC.md lists: `setup`, a flow `do` block, a variable initializer, every flow expression (`skip when`, `until`, `rounds N`, `repeat N`, `turns from E`, `turn E`, `for S`), a function that a view calls, and the procedures and functions called from those. It also covers a trigger whose event can be raised in one of them. The notes give the path, such as "`f` is called from the `skip when` condition at line 112". A view expression itself is not checked, because `current` has type `Player?` in a view. A rules function called from a view is checked, because its body types `current` as `Player`.
+- **`E0301`.** A `Name(current)` in a rules body whose `Ctx` holds `Setup`, `Init`, `FlowDo`, `FlowExpr`, or `View` is `E0301` ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). By the seeds of [section 7.2](#72-seeds), that covers every place that SPEC.md lists: `setup`, a flow `do` block, a variable initializer, every flow expression (`skip when`, `until`, `rounds N`, `repeat N`, `turns from E`, `turn E`, `for S`, `per E`), a function that a view calls, and the procedures and functions called from those. It also covers a trigger whose event can be raised in one of them. The notes give the path, such as "`f` is called from the `skip when` condition at line 112". A view expression itself is not checked, because `current` has type `Player?` in a view. A rules function called from a view is checked, because its body types `current` as `Player`.
 - **End clauses.** An end clause may read `current` ([SPEC.md section 11](SPEC.md#11-end-conditions)). The checker sets `reads_current` on an `EndDecl` whose condition or outcome reads `current`, directly or through a called function ([ir-schema.md section 10](ir-schema.md#10-end-clauses)). In check mode, it writes the field itself.
 - **`E0402`.** An `Ask` in a body whose `Ctx` holds `Setup` is `E0402` ([SPEC.md section 5.5](SPEC.md#55-setup)). That covers an ask in a procedure called from `setup` and an ask in a trigger that a `setup` effect can start.
 - **`E0305`.** An `EndTurn` in a body whose `Ctx` holds any kind other than `Turn` and `Trial` is `E0305` ([SPEC.md section 7](SPEC.md#7-effects)). That covers `setup`, a flow `do` block, a simultaneous action, and a trigger that such a body can fire. In a `turn_start` trigger, `end turn` is valid and ends the turn before its first decision.
@@ -923,8 +924,11 @@ Each `ni` is `bound(Di)`, with the earlier parameters bound to their intervals a
 | Decision | Actions | `nodes` |
 | --- | --- | --- |
 | Each `Turns` or `Turn` node | Its `allow` and `free` lists, or every turn action without `allow` | `1 + Σ nodes(A)` |
-| Each `Simultaneous` node, per participant | Its action list | `1 + Σ nodes(A)` |
+| Each `Simultaneous` node without `per`, per participant | Its action list | `1 + Σ nodes(A)` |
+| Each `Simultaneous` node with `per E`, per participant | Its action list | `1 + bound(E) * (1 + Σ rest(A))` |
 | Each `Ask` with `n = bound(from)`, and for an `Ask` with `each`, per asked player | None | `1 + Σ C(n, k)` over the allowed counts `k`: `{1}` for `one`, `[iv(N).lo, iv(N).hi]` for `exact`, `[lo.lo, hi.hi]` for `range`, `[0, N.hi]` for `up_to`, each clipped to `[0, n]`. For `order`: `1 + Σ n! / (n - k)!` for `k` from 1 to `n`, one node per partial order |
+
+A `per` node has one element node per element and, below it, one subtree per action with the first argument fixed ([SPEC.md section 13.1](SPEC.md#131-the-move-tree)). So `rest(A) = 1 + n2 + n2*n3 + ... + n2*...*nk`, the action node and the partial tuples after the element, and `rest(A) = 1` for an action with one parameter. The tree grows with the sum over the elements. For example, `simultaneous hold_unit, move_unit, support_unit per units(it)` in `diplomacy_orders.kmj` has `1 + 1 + 15 + 211 = 228` nodes per element, with 14 provinces.
 
 When `nodes` exceeds the move budget of 50,000 ([SPEC.md section 18](SPEC.md#18-limits)), the checker warns `W0304` at the decision. An `Unbounded` factor makes `nodes` `Unbounded`, which exceeds the budget, so the checker warns too. The message then names the unbounded domain or `from` instead of a count. A component with a `Put` outside `setup` has `pieces(C) = 10,000` ([section 8.3](#83-piece-counts)), so a domain over a zone of it can pass the budget even when the game never makes that many pieces. The message gives `nodes` and `Σ leaves`, and names the action or the ask with the largest share. The budget counts move tree nodes, not legal moves ([SPEC.md section 18](SPEC.md#18-limits)). An `Ask` with `each` has one decision per asked player, with the binder of `each` bound to `S`. Its bound is the bound of one asked player, which is the largest over `S`, because each player receives only their own tree.
 
@@ -1104,6 +1108,7 @@ Each decision has a deciding player `d` and an option set.
 | --- | --- | --- |
 | A turn action | `Current` | The domain of each parameter, with its `where`, `when`, and the trial reads of `after` |
 | A simultaneous action | `Current` | The same |
+| A simultaneous action in a `per` node | `Current` | The same, and the reads of `E`, with the subject as `Current` |
 | An ask | `canon(P)` of `ask P` | `from` and the count expressions |
 | An `ask each p in S` | `Binder(p)`, the canon of its `player` | The same, once for every player of `S` |
 
@@ -1152,7 +1157,7 @@ W(ask) = base(body) ⊔ path(ask) ⊔ label(P)
 
 When `W(ask)` is not `Public`, the checker warns at the ask, with the witness read in a note.
 
-**Fact 2: a turn ends for lack of a legal move.** For each `Turns` or `Turn` node, the checker builds a formula `NoMove` for its allowed actions and warns at the node when the label of `NoMove` is not `Public`. **Fact 3: a player is left out of a simultaneous node.** For each `Simultaneous` node, the checker builds `NoMove` for its action list with `current` as the participant, and warns at the node in the same way.
+**Fact 2: a turn ends for lack of a legal move.** For each `Turns` or `Turn` node, the checker builds a formula `NoMove` for its allowed actions and warns at the node when the label of `NoMove` is not `Public`. **Fact 3: a player is left out of a simultaneous node.** For each `Simultaneous` node, the checker builds `NoMove` for its action list with `current` as the participant, and warns at the node in the same way. In a `per` node, a participant is left out, or an element is dropped from a sheet, when `E` is empty or when `NoMove(A, e)` holds for every listed `A`. `NoMove(A, e)`, with the first argument fixed to the element, is `no_move` of `A` without its first parameter, plus the atom `Opaque(label(D1))` for the first domain `D1`, which the element can fail. The checker warns at the node unless the labels of `E.count`, `elems(E)`, and the conjunction of `NoMove(A, e)` are all `Public`.
 
 `NoMove(A)` is a disjunction of atoms. An atom is `Empty(S)`, with `S` a canonical collection expression, or `Opaque(l)`, with a label `l`.
 
@@ -1409,7 +1414,7 @@ For each effective view and each allowed action `A`, the checker decides whether
 2. **Generated.** When the view has no binding to `A`, the generated binding reaches `A` when every parameter can be prompted.
 3. **Inactive.** When every binding to `A` is inactive, as after `W0904`, step 2 applies.
 
-A parameter can be prompted when its element type is an enum, `Player`, `Int`, or `Bool`, because the prompt shows such options as buttons, or an integer range as a slider ([SPEC.md section 15.6](SPEC.md#156-highlighting-and-blocking)). A parameter of pieces, cells, or lists of them can be prompted when the display table displays its source zone. The source zone is the zone under `Filter`, `sort_by`, `subsets`, `bags`, and `Elements`, with `current` read as `Me`, since the deciding player of a turn or simultaneous action is the viewer. When the domain has no source zone, the checker treats the parameter as promptable, because it cannot tell.
+A parameter can be prompted when its element type is an enum, `Player`, `Int`, or `Bool`, because the prompt shows such options as buttons, or an integer range as a slider ([SPEC.md section 15.6](SPEC.md#156-highlighting-and-blocking)). A parameter of pieces, cells, or lists of them can be prompted when the display table displays its source zone. The source zone is the zone under `Filter`, `sort_by`, `subsets`, `bags`, and `Elements`, with `current` read as `Me`, since the deciding player of a turn or simultaneous action is the viewer. When the domain has no source zone, the checker treats the parameter as promptable, because it cannot tell. In a `per` node, the first parameter of a listed action needs no prompt, because the element fixes it ([SPEC.md section 15.5](SPEC.md#155-gesture-bindings)).
 
 When `A` is not reached, the checker warns `W0902` at the action, and names the view and the zone that no part displays.
 
@@ -1448,6 +1453,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0303` | 5 | A simultaneous action is in `allow` or `free`, or a turn action is in a `simultaneous` node. | [4.10](#410-declarations) |
 | `E0305` | 8 | `end turn` can run where no turn is running. | [7.4](#74-checks) |
 | `E0306` | 8 | The trial of an action with `after` can ask, roll, take `random`, shuffle, draw from a stack with `refill`, or call `can_act`. | [7.4](#74-checks) |
+| `E0307` | 5 | An action of a `simultaneous` node with `per` has no first parameter that accepts the elements of the `per` set. | [4.10](#410-declarations) |
 | `W0304` | 9 | A decision can have more move tree nodes than the move budget. | [8.5](#85-decision-bounds-w0304) |
 | `E0402` | 8 | `setup` contains an `ask`, or can start a trigger that contains one. | [7.4](#74-checks) |
 | `E0501` | 6 | A function or procedure calls itself, directly or indirectly, or the domains and `when` of an action reach `can_act` of that action. | [5.1](#51-call-graph-e0501) |
@@ -1459,7 +1465,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0802` | 10 | An action's or ask's options depend on information the deciding player cannot see. | [9.7](#97-the-option-rule-e0802) |
 | `E0803` | 10 | A view calls a rules function that reads non-public state. | [9.10](#910-functions-called-from-views-e0803) |
 | `E0805` | 5 | A global variable is declared `owner_only`. | [4.10](#410-declarations) |
-| `W0804` | 10 | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move or by `end turn`, whether a player is left out of a simultaneous node, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. | [9.9](#99-observable-facts-w0804) |
+| `W0804` | 10 | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move or by `end turn`, whether a player is left out of a simultaneous node or an element is dropped from a sheet, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. | [9.9](#99-observable-facts-w0804) |
 | `E0901` | 11 | A layout uses an unknown slot. | [10.2](#102-layout-structure-e0901-e0906-e0907-e0908) |
 | `W0902` | 12 | An action has no gesture binding and no generated binding can reach it. | [11.3](#113-unreachable-actions-w0902) |
 | `E0903` | 11 | A view with `extends` declares something other than `layout`. | [10.1](#101-views-and-extends-e0903-e0909) |

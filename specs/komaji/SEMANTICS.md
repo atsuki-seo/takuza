@@ -169,8 +169,8 @@ enum FlowFrame {
     RepeatUntil { node: String, stage: UntilStage, next: u32 },
     Turns { node: String, stage: TurnsStage, seat: u32, idle: u32, positions: u32, turn: Option<Turn> },
     Do { node: String, stage: DoStage },
-    Simultaneous { node: String, stage: SimStage, participants: Vec<u32>,
-                   subs: Vec<Option<Submission>>, replacements: Vec<u32>, counters: Vec<u32>, i: u32 },
+    Simultaneous { node: String, stage: SimStage, participants: Vec<u32>, elems: Vec<Vec<Value>>,
+                   subs: Vec<Option<Submission>>, replacements: Vec<u32>, counters: Vec<u32>, i: u32, j: u32 },
     Single { node: String, stage: TurnsStage, seat: u32, turn: Option<Turn> },   // turn E:
 }
 enum PhaseStage { Start, Body, End }
@@ -180,12 +180,13 @@ enum DoStage { Start, After }
 enum TurnsStage { Start, Position, Started, Choose, Await { seq: u32 }, Body { action: u32 }, Done, End, Ended }
 struct Turn { limit: Option<i32>, done: i32, end_turn: bool, moved: bool }
 enum SimStage { Start, Collect { seq: u32 }, Resolve, Body, Done }
-struct Submission { action: u32, args: Vec<Value> }
+struct Submission { orders: Vec<Order> }
+struct Order { action: u32, args: Vec<Value> }
 ```
 
 A new flow frame starts with stage `Start` (or `Check` for `RepeatUntil`), every number at 0, every list empty, and `turn` absent.
 
-In a `Simultaneous` frame, `counters` holds the last accepted submit counter of each participant, 0 before the first ([SPEC.md section 12.2](SPEC.md#122-decision-points)).
+In a `Simultaneous` frame, `counters` holds the last accepted submit counter of each participant, 0 before the first ([SPEC.md section 12.2](SPEC.md#122-decision-points)). In a `per` node, `elems` holds the element list of each participant ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Without `per`, it is empty, and each submission holds exactly one order. `i` is the index of the sheet that resolves, and `j` the index of the order within it.
 
 The statement machine holds the running blocks, the trigger queue, and the waiting ask. Together they are the continuation of [SPEC.md section 12.5](SPEC.md#125-ask-suspension-and-resumption).
 
@@ -921,7 +922,7 @@ fn advance(s: &mut State, cx: &mut Cx) -> Result<(), Fault> {
 
 `step_frame` runs one stage of the top frame, as sections 7.3 to 7.6 define. It returns `Stop::Decision` when it creates a decision, and `Stop::Continue` otherwise.
 
-**End check after an answer.** [SPEC.md section 12.4](SPEC.md#124-resolving-a-move) checks the end clauses after every move resolves, and after an answer to an ask in a trigger that a flow event started, when the resumed work finishes. For an answer, the resumed work is done when it empties `exec`. If the next stage of the flow is itself an end check, or is an action body that will raise `action_done` and then check, the extra check is skipped. `next_step_checks(s)` is true when the top cursor frame is `Turns` or `Single` at stage `Body`, `Done`, or `Ended`, `Simultaneous` at stage `Body` or `Done`, or `Do` at stage `After`. In the other cases, such as an ask in a `turn_start` or `phase_start` trigger, the engine checks the end clauses at once. So every answer leads to exactly one end check before the next decision.
+**End check after an answer.** [SPEC.md section 12.4](SPEC.md#124-resolving-a-move) checks the end clauses after every move resolves, and after an answer to an ask in a trigger that a flow event started, when the resumed work finishes. For an answer, the resumed work is done when it empties `exec`. If the next stage of the flow is itself an end check, or is an action body that will raise `action_done` and then check, the extra check is skipped. `next_step_checks(s)` is true when the top cursor frame is `Turns` or `Single` at stage `Body`, `Done`, or `Ended`, `Simultaneous` at stage `Resolve`, `Body`, or `Done`, or `Do` at stage `After`. In the other cases, such as an ask in a `turn_start` or `phase_start` trigger, the engine checks the end clauses at once. So every answer leads to exactly one end check before the next decision.
 
 ### 7.3 Container nodes
 
@@ -1001,13 +1002,13 @@ The `Turns` frame keeps the seat of the next position (`seat`), the number of po
 
 | Stage | Step |
 | --- | --- |
-| `Start` | Evaluate `for` with no current player. Drop repeated players, keeping the first of each, in the order of `for`. For each player in that order, search for a first legal move among the actions of the node in declaration order, with that player current. A player with none is left out: `emit(LeftOut { p })`. If nobody is left, pop. Otherwise set `participants`, set `subs` to one `None` and `replacements` and `counters` to one 0 per participant, set stage `Collect { seq: new_seq(s) }`, and return `Stop::Decision`. |
+| `Start` | Evaluate `for` with no current player. Drop repeated players, keeping the first of each, in the order of `for`. Without `per`, for each player in that order, search for a first legal move among the actions of the node in declaration order, with that player current. A player with none is left out: `emit(LeftOut { p })`. With `per`, for each player in that order, evaluate the `per` lambda with the player as its argument and no current player, and drop repeated elements, keeping the first of each. Keep each element `e` for which some action, in declaration order, passes the membership test of `e` against its first parameter, as `check_args` tests one argument ([section 8.4](#84-validating-a-move)), and then `search` with `args = [e]` finds a leaf, with that player current ([section 8.2](#82-domains-and-the-canonical-search)). A player with no element left is left out: `emit(LeftOut { p })`. The steps are the sum over the players and the elements. If nobody is left, pop. Otherwise set `participants`, set `elems` to the element list of each participant when the node has `per`, set `subs` to one `None` and `replacements` and `counters` to one 0 per participant, set stage `Collect { seq: new_seq(s) }`, and return `Stop::Decision`. |
 | `Collect` | Only `apply` leaves this stage. |
-| `Resolve` | If `i == participants.len()`, pop. Otherwise validate `subs[i]` against the state now, with `participants[i]` current ([section 8.4](#84-validating-a-move)). If it is not legal, also because its check faults ([section 8.2](#82-domains-and-the-canonical-search)), `emit(Void { .. })` and `i += 1`. If it is legal and the action has `after`, the state becomes the trial state that validation found, and the engine emits the trial's records in the order they were raised ([section 9.2](#92-the-procedure)). If it is legal without `after`, push a frame for the action body with the parameters bound and current `participants[i]`. Either way, set stage `Body`. |
-| `Body` | Set stage `Done`. `raise(action_done(action, p), Some(p))` for the submission at `i`. |
-| `Done` | `end_check`. `i += 1`. Set stage `Resolve`. |
+| `Resolve` | If `i == participants.len()`, `end_check`, then pop. If `j` is the number of orders of `subs[i]`, set `i += 1` and `j = 0`. Otherwise validate order `j` of `subs[i]` against the state now, with `participants[i]` current ([section 8.4](#84-validating-a-move)). If it is not legal, also because its check faults ([section 8.2](#82-domains-and-the-canonical-search)), `emit(Void { .. })` for that order and `j += 1`. If it is legal and the action has `after`, the state becomes the trial state that validation found, and the engine emits the trial's records in the order they were raised ([section 9.2](#92-the-procedure)). If it is legal without `after`, push a frame for the action body with the parameters bound and current `participants[i]`. In both legal cases, set stage `Body`. |
+| `Body` | Set stage `Done`. `raise(action_done(action, p), Some(p))` for order `j` of the submission at `i`. |
+| `Done` | `j += 1`. Set stage `Resolve`. |
 
-`apply` stores each submission at stage `Collect`. Every participant may submit again until the reveal, and the new submission replaces the old one ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Each `submit` carries the submitter's counter. `apply` ignores a `submit` whose counter is not above the participant's entry in `counters`, and stores the counter of each accepted one ([SPEC.md section 12.2](SPEC.md#122-decision-points)). `replacements` counts the replacements of each participant. `apply` rejects a replacement after the 20th, and no replacement counts toward the move limit. When every participant has one, `apply` emits one `SubmissionShown` record per participant in the order of `participants`, sets `i = 0`, and sets stage `Resolve` ([section 9.2](#92-the-procedure)). Resolution therefore runs in the order of `for S` ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). A void submission raises no `action_done` and gets no end check.
+`apply` stores each submission at stage `Collect`. Every participant may submit again until the reveal, and the new submission replaces the old one ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Each `submit` carries the submitter's counter. `apply` ignores a `submit` whose counter is not above the participant's entry in `counters`, and stores the counter of each accepted one ([SPEC.md section 12.2](SPEC.md#122-decision-points)). `replacements` counts the replacements of each participant. `apply` rejects a replacement after the 20th, and no replacement counts toward the move limit. When every participant has one, `apply` emits one `SubmissionShown` record per participant in the order of `participants`, sets `i = 0` and `j = 0`, and sets stage `Resolve` ([section 9.2](#92-the-procedure)). Resolution therefore runs in the order of `for S`, and the orders of a sheet in list order ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). A void order raises no `action_done`. The node has one end check, at stage `Resolve` after the last order, so an end clause never sees the results of only some submissions.
 
 ### 7.7 End checks
 
@@ -1042,7 +1043,7 @@ fn check_clauses(s: &mut State, cx: &mut Cx, phase: Option<&str>) -> Result<(), 
 
 `finish` sets `status = Finished(outcome)` and emits `Finished`. The cursor and `exec` keep whatever they hold. `exec` is always empty at an end check.
 
-End checks happen at exactly these points: `Turns` and `Single` stages `Done` and `Ended`, `Simultaneous` stage `Done`, `Do` stage `After`, the finished flow, and the end check after an answer ([section 7.2](#72-advance)). `Phase` stage `End` runs `end_check_after`.
+End checks happen at exactly these points: `Turns` and `Single` stages `Done` and `Ended`, `Simultaneous` stage `Resolve` after the last order, `Do` stage `After`, the finished flow, and the end check after an answer ([section 7.2](#72-advance)). `Phase` stage `End` runs `end_check_after`.
 
 ## 8. Decisions and moves
 
@@ -1162,6 +1163,7 @@ For example, a hand holds cards of rank 3 and rank 5, and an action has the doma
 `legal(state, player, path, start, limit)` returns one page of the move tree of [SPEC.md section 13.1](SPEC.md#131-the-move-tree). It changes nothing and charges nothing to any resolution.
 
 - For a turn or a simultaneous decision, the children of the root are the actions with a legal move, in declaration order. The children of an action, or of a parameter value, are the legal values of the next parameter in domain order. A child is listed only when the canonical search below it finds a leaf.
+- For a `per` decision, the children of the root are the elements of the seat's list in `elems`, in list order. The children of an element are the actions with a legal order for it, in declaration order, and below an action come the legal values of the second and later parameters. The first step of a path is the index of the element.
 - For an ask, the tree of a seat comes from its own `Pending`. The children of the root are the valid answers: each option for `pick 1`, and each selection by ascending size and then by positions in lexicographic order otherwise. For `Count::Order`, the children of the root are the options, and the children of a node are the options not yet on its path, in option order. A leaf is a complete order.
 - `start` and `limit` select a run of children. The page reports whether more children follow. The host picks `limit` to stay within the move budget of [SPEC.md section 18](SPEC.md#18-limits).
 - Values in the page are projected for the player. A piece is a piece view of its current container ([section 11.2](#112-visibility-of-a-piece)), an id or a zone handle, so the client can name it in a move ([section 11.6](#116-pieces-in-incoming-moves)). A removed piece is a token ([section 11.4](#114-project)), which no move can name.
@@ -1226,8 +1228,10 @@ A move is the record of [ir-schema.md section 14.2](ir-schema.md#142-move-record
 ```rust
 struct Move { seq: u32, player: u32, kind: MoveKind, timeout: bool }
 enum MoveKind { Act { action: u32, args: Vec<Value> }, Answer { ask: String, choice: Value },
-                Submit { action: u32, args: Vec<Value>, counter: u32 } }
+                Submit { orders: Vec<Order>, counter: u32 } }
 ```
+
+A submission in a node without `per` has one order. The JSON of [ir-schema.md section 14.2](ir-schema.md#142-move-records) writes that order as `action` and `args`, and a sheet as `orders`.
 
 `counter` is the submitter's own counter ([SPEC.md section 12.2](SPEC.md#122-decision-points)). It starts at 1 in each simultaneous node and grows with each submission. A timeout submission takes the participant's last accepted counter plus 1.
 
@@ -1289,24 +1293,27 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
             }
         }
         (Answer { .. }, Ask { .. }) if has_answered(&s, mv.player) => return Err(Reject(Stale)),
-        (Submit { action, args, counter }, Simultaneous { participants, submitted, .. }) if participants.contains(&mv.player) => {
+        (Submit { orders, counter }, Simultaneous { participants, submitted, .. }) if participants.contains(&mv.player) => {
             let k = index_of(&participants, mv.player);
             if *counter <= counters(&s)[k] { return Err(Ignored) }   // an old or repeated submission
             let replaced = submitted.contains(&mv.player);
             if mv.timeout && replaced { return Err(Reject(Illegal)) }
             if replaced && replacements(&s)[k] >= 20 { return Err(Reject(ReplaceLimit)) }
-            if !node_lists(&s, *action) { return Err(Reject(Illegal)) }
-            if !valid_args(&s, &mut cx, *action, mv.player, args).map_err(Fault)?.legal { return Err(Reject(Illegal)) }
+            if !sheet_fits(&s, k, orders) { return Err(Reject(Illegal)) }
+            for o in orders {                                     // each against the same state
+                if !node_lists(&s, o.action) { return Err(Reject(Illegal)) }
+                if !valid_args(&s, &mut cx, o.action, mv.player, &o.args).map_err(Fault)?.legal { return Err(Reject(Illegal)) }
+            }
             if replaced { replacements_mut(&mut s)[k] += 1 } else { s.move_count += 1 }
             counters_mut(&mut s)[k] = *counter;
-            subs_mut(&mut s)[k] = Some(Submission { action: *action, args: args.clone() });
-            cx.emit(Submitted { player: mv.player, replaced, counter: *counter, action: *action, args: snaps(args) });
+            subs_mut(&mut s)[k] = Some(Submission { orders: orders.clone() });
+            cx.emit(Submitted { player: mv.player, replaced, counter: *counter, orders: snap_orders(orders) });
             if subs(&s).iter().all(Option::is_some) {
                 for (k, p) in participants.iter().enumerate() {
                     let sub = subs(&s)[k].as_ref().unwrap();
-                    cx.emit(SubmissionShown { player: *p, action: sub.action, args: snaps(&sub.args) });
+                    cx.emit(SubmissionShown { player: *p, orders: snap_orders(&sub.orders) });
                 }
-                set_sim(&mut s, Resolve, 0);
+                set_sim(&mut s, Resolve, 0, 0);
             }
         }
         _ => return Err(Reject(WrongMove)),
@@ -1322,6 +1329,7 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
 - `push_body` pushes a frame for the action body with each parameter binder bound to its argument and the given current player.
 - For an action with `after`, validation has already run the body in the trial. `apply` keeps the trial state and its records, so the body runs once ([SPEC.md section 9.4](SPEC.md#94-legality-after-the-move)). A submission drops its trial when it is stored. Stage `Resolve` runs the trial again on the state of that moment and keeps it ([section 7.6](#76-simultaneous)).
 - The step counter covers validation, the effects, the triggers, and the flow up to the next decision. That is the resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit).
+- `sheet_fits` checks the shape of a submission. Without `per`, it holds one order. With `per`, it holds one order for each element of `elems[k]`, in list order, and order `n` has a first argument equal to element `n`. Each order is then validated on its own against the same state, so the steps are the sum over the orders, and one order that is not legal rejects the whole submission with `Illegal` ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)).
 - A submission that is not the last one only stores the move. `advance` then finds the `Collect` stage and returns at once.
 - An answer of an `ask each` that is not the last one only stores the answer. The resolution stays suspended, so `apply` does not call `advance`. The last answer emits one `Answer` record for each answer that was not automatic, in the order of `S`, binds the map, and resumes. A second answer from a seat is `Reject(Stale)`, because that seat no longer has an open decision. A plain `ask` closes at its only answer and emits one `Answer`, as before.
 - `Ignored` is not a rejection of the move as illegal. It means that the engine already accepted this submission or a newer one from that participant. The state does not change, and the move does not enter the history ([SPEC.md section 12.2](SPEC.md#122-decision-points)). The counter check comes before every other check of a submission, so it charges no step. A rejected submission does not move the counter.
@@ -1520,8 +1528,8 @@ enum Record {
     ActionDone { action: u32, p: u32 },
     Act { player: u32, action: u32, args: Vec<SnapValue> },
     Answer { player: u32, ask: String, choice: SnapValue, auto: bool },
-    Submitted { player: u32, replaced: bool, counter: u32, action: u32, args: Vec<SnapValue> },
-    SubmissionShown { player: u32, action: u32, args: Vec<SnapValue> },
+    Submitted { player: u32, replaced: bool, counter: u32, orders: Vec<OrderSnap> },
+    SubmissionShown { player: u32, orders: Vec<OrderSnap> },
     Void { player: u32, action: u32, args: Vec<SnapValue> },
     NoLegalMove { p: u32 },
     LeftOut { p: u32 },
@@ -1529,6 +1537,7 @@ enum Record {
     Answered { player: u32, ask: String, choice: SnapValue },
 }
 
+struct OrderSnap { action: u32, args: Vec<SnapValue> }
 struct PieceSnap { id: u32, comp: u32, removed: bool, fields: Vec<Value>, zone: ZoneInst, cell: Option<u32>, reveal: Vec<u32>, epoch: u32 }
 ```
 
@@ -1545,15 +1554,15 @@ A snapshot is the piece as it was at one moment: before it left, for `Leave`, an
 | `Act` | All | The action and the arguments as piece views. |
 | `Answer` with `auto: false` | All | The player and the choice, with each chosen element projected for the viewer: an enum member, a number, or a player as itself, and a piece as a piece view. The answering seat also gets the ask id. Other viewers do not, because only the deciding player sees the ask name ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)). |
 | `Answer` with `auto: true` | The asked seat | The automatic answer ([SPEC.md section 7.1](SPEC.md#71-ask)). |
-| `Submitted` with `replaced: false` | All | Every viewer sees that the seat submitted. The submitter also sees the counter, the action, and the arguments. |
+| `Submitted` with `replaced: false` | All | Every viewer sees that the seat submitted. The submitter also sees the counter and each order, with its action and arguments. |
 | `Submitted` with `replaced: true` | The submitter | The counter and the new submission. Other viewers get nothing ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). |
-| `SubmissionShown` | All | One log entry per submission at the reveal. |
-| `Void` | All | The submission was void. |
+| `SubmissionShown` | All | One log entry per submission at the reveal, with every order of the sheet. |
+| `Void` | All | One order of a submission was void. |
 | `NoLegalMove`, `LeftOut` | All | The turn ended without a legal move, or the seat was left out. |
 | `Finished` | All | The result. |
 | `Answered` | All | An answer to an `ask each` before it closes. The answering seat gets the ask id and the choice. Other viewers get only that the seat answered ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)). |
 
-A piece view in an event follows [section 11.2](#112-visibility-of-a-piece) on its snapshot. So a card drawn from a hidden deck into the viewer's own hand leaves as a handle and enters as an id, and another viewer sees two unrelated handles ([ir-schema.md section 14.4](ir-schema.md#144-projected-events)). The same holds for the arguments of `Act`, `Submitted`, `SubmissionShown`, and `Void`, and for the choice of `Answer`, so other players learn which handle was chosen and never a hidden face. A snapshot with `removed = true` projects as a token with the place `03` ([section 11.4](#114-project)).
+A piece view in an event follows [section 11.2](#112-visibility-of-a-piece) on its snapshot. So a card drawn from a hidden deck into the viewer's own hand leaves as a handle and enters as an id, and another viewer sees two unrelated handles ([ir-schema.md section 14.4](ir-schema.md#144-projected-events)). The same holds for the arguments of `Act`, of each order of `Submitted` and `SubmissionShown`, and of `Void`, and for the choice of `Answer`, so other players learn which handle was chosen and never a hidden face. A snapshot with `removed = true` projects as a token with the place `03` ([section 11.4](#114-project)).
 
 The engine builds the log from projected events, so each viewer's log holds only what that viewer saw.
 
@@ -1579,7 +1588,7 @@ The host makes these checks before `apply`, and before it looks at the sequence 
 | Ask, `Count::One` | `answer` with the first option of the seat's `Pending`. |
 | Ask, `Count::Sizes { lo, hi }` | `answer` with the first `lo` options, in option order. |
 | Ask, `Count::Order` | `answer` with every option, in option order. |
-| Simultaneous | `submit` with the result of `first_legal` for that participant, and the participant's last accepted counter plus 1 ([section 8.5](#85-moves)). None for a participant who already has a submission. |
+| Simultaneous | `submit` with the result of `first_legal` for that participant, and the participant's last accepted counter plus 1 ([section 8.5](#85-moves)). In a `per` node, a sheet with one order for each element `e` of the participant's list: the first action in declaration order that keeps `e` as at stage `Start` of [section 7.6](#76-simultaneous), with the arguments that its `search` with `args = [e]` finds ([section 8.2](#82-domains-and-the-canonical-search)). None for a participant who already has a submission. |
 
 The host applies the timeout move with `timeout: true`. `apply` handles it like any move, and rejects a timeout submission from a participant who already has one. In a simultaneous node, the reveal happens when the last participant without a submission gets one, whether by a choice or by a timeout. In an `ask each`, each asked seat has its own clock and its own timeout answer, and the ask closes when the last seat answers in either way.
 
