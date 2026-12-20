@@ -17,7 +17,7 @@ How the covered rows are written:
 
 - G4: `zone fireworks: graph Color of Card, public` has one cell per color and no edges. `play` reads `fireworks[card.color]` and compares `card.rank` with the cell's `.count` plus one. The score is `fireworks.count`, the number of pieces on all cells ([SPEC section 4.8](../../../specs/komaji/SPEC.md#48-zones-as-collections)).
 - G5: `var clues: 0..8` clamps the token that a 5 returns when all eight are in the box ([SPEC section 4.1](../../../specs/komaji/SPEC.md#41-primitive-types)), which is the rule of the game. `when clues < 8` blocks `discard`, and `when clues > 0` blocks both clue actions.
-- G6: `end when fuses == 3: winner []` and `end when points() == 25: winner players`.
+- G6: `end when fuses == 3: winner []` and `end when points() == 25: score points()`.
 - G7: `on leave(_, deck) when deck.empty` sets `last_turns` to one more than the player count, and `on turn_end(_) when deck.empty` counts it down.
 - G8: `fn hand_size()` feeds `draw` in `setup`, and `play` and `discard` end with `draw 1 from deck to current.hand`, which draws nothing once the deck is empty ([SPEC section 7](../../../specs/komaji/SPEC.md#7-effects)).
 
@@ -51,7 +51,7 @@ One card is left in the deck, and Alice discards with 7 clue tokens. `draw 1` mo
 
 The outcome is `score points()`. Every player gets rank 1, and the match result records the shared score, the number of cards on the fireworks ([SPEC section 11](../../../specs/komaji/SPEC.md#11-end-conditions), [SEMANTICS section 7.7](../../../specs/komaji/SEMANTICS.md#77-end-checks)). The clause has the top-level disjunct `flow_done`, so the checker does not warn `W0701` for the `turns` node without `until` ([CHECKER section 11.1](../../../specs/komaji/CHECKER.md#111-unfinished-flows-w0701)).
 
-Disagreement: a perfect game ends at the second clause, `winner players`, before the third is checked. Its result says that every player won and holds no score, while every other complete game holds a score. A client that shows the score of a match shows nothing for 25. `end when points() == 25: score points()` would keep the score in every result.
+A perfect game ends at the second clause with `score points()`, so every complete game records its score, 25 included. The game first wrote `winner players` there, which dropped the score of a perfect game. The trace above found it.
 
 ## Notes on the specification
 

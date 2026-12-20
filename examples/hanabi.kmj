@@ -90,7 +90,7 @@ rules:
     set last_turns -= 1
 
   end when fuses == 3: winner []
-  end when points() == 25: winner players
+  end when points() == 25: score points()
   end when flow_done or (deck.empty and last_turns == 0): score points()
 
 view:
