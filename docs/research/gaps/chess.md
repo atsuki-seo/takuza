@@ -73,5 +73,5 @@ The trace agrees with the rule except for the claim with a written move that the
 
 - Fixed in draft 0.3: the second player sees the board from their own side through `Grid(board, flip: me == players[1])` (G7).
 - The draw claim, the draw offer, and dead positions follow the shortened rules above.
-- `Reply` lists `accept` before `decline`. The header sets no `timeout`, so no timeout answer can accept a draw. With a timeout, `decline` would need to come first ([SPEC 12.9](../../../specs/komaji/SPEC.md#129-timeouts)).
+- `Reply` lists `decline` before `accept`, so a timeout answer declines a draw offer if a header adds `timeout` ([SPEC 12.9](../../../specs/komaji/SPEC.md#129-timeouts)). The trace found the opposite order, which would have accepted the draw.
 - `end when flow_done: draw` never holds, because `resign` is always legal and keeps the `turns` node from finishing ([SPEC 8.2](../../../specs/komaji/SPEC.md#82-turn-order)). It is there so that the flow has a clause at its end.

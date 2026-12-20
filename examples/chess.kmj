@@ -15,8 +15,8 @@ rules:
     king(false, false, 6) label en: "King", ja: "キング"
 
   enum Reply:
-    accept label en: "Accept", ja: "受ける"
     decline label en: "Decline", ja: "断る"
+    accept label en: "Accept", ja: "受ける"
 
   component Chessman:
     owner: Player
