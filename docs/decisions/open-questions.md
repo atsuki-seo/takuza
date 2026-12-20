@@ -541,8 +541,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Optional values in views
 
-- **Status.** Open.
-- **Choice.** `display` props and string interpolation accept `T?`, and `none` shows as nothing. Source: [gap summary S26](../research/gaps/summary.md#s26).
+- **Status.** Changed in 0.3.
+- **Choice.** A `display` prop and a string interpolation accept an optional value, and `none` draws nothing. A `display` prop that receives `none` does not fall back to its default. Interpolation is defined for `int`, in decimal, for `bool`, as `true` or `false`, and for enums, and any other type is `E0201`. [SPEC.md section 3.6](../../specs/komaji/SPEC.md#36-literals), [CHECKER.md section 10.5](../../specs/komaji/CHECKER.md#105-view-expressions), and [builtin-parts.md section 1.2](../../specs/komaji/builtin-parts.md#12-prop-types). Source: [gap summary S26](../research/gaps/summary.md#s26). This also fixes defect D06 of the summary.
+- **Why.** A field never narrows, so a view cannot test an optional field and then show it. `hanabi.kmj` now keeps its clues as `Color?` and `(1..5)?` fields, with no integer stand-ins.
 - **Alternatives.** Keep integer stand-ins for optional values.
 
 ## Custom parts

@@ -1302,7 +1302,8 @@ The checker types view expressions with the rules of [section 4](#4-typing-rules
 - `me` has type `Player`. `current` has type `Opt(Player)`. `timer` has type `Timer`.
 - The view members of `Player` are available ([section 4.5](#45-member-access)).
 - A string literal has type `Str`. In a `text` or `display` position it checks as `Text`. A `{expr}` part makes an `Interp`, whose mode is `asset` when the prop type is `string` and `text` otherwise.
-- A `display` prop accepts `Text`, `Int`, or an enum. A `color` prop accepts `Color` or a string literal. The string is `#rrggbb` or one of the theme color names of [builtin-parts.md section 1.2](builtin-parts.md#12-prop-types). Any other string is `E0201`.
+- An expression inside `{}` has type `Int`, `Bool`, an enum, or `Opt` of one of them ([SPEC.md section 3.6](SPEC.md#36-literals)). Any other type is `E0201`.
+- A `display` prop accepts `Text`, `Int`, an enum, or `Opt` of one of them. A `color` prop accepts `Color` or a string literal. The string is `#rrggbb` or one of the theme color names of [builtin-parts.md section 1.2](builtin-parts.md#12-prop-types). Any other string is `E0201`.
 - A call to a rules function is checked by [section 9.10](#910-functions-called-from-views-e0803).
 
 **Fields that may be hidden from `me`.** For a field read `x.f` in a view, where `f` is a face field or a variable field that is not public, the checker computes `face(x)` with the origins of [section 9.3](#93-origins-of-pieces) and the facts of [section 9.2](#92-player-terms). When `face(x)` is not visible to `me`, the field reads as `Opt(T)`. A face look is the exception, as [section 10.4](#104-looks-e0910) says.

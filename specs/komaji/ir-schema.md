@@ -380,7 +380,7 @@ Every expression node has `t`.
 | `TextLit` | `entries: [lang, string or Interp][]` | `{en: "Pass", ja: "パス"}` (views only) |
 | `Interp` | `mode`, `parts: (string or Expr)[]` | `"art/gem_{.color}.png"` (views only) |
 
-`Interp.mode` is `asset` or `text`. In `asset` mode an enum value becomes its member name. In `text` mode it becomes its label in the viewer's language ([SPEC 3.6](SPEC.md#36-literals)). The checker sets the mode from the prop that receives the string. The escapes `\{` and `\}` are resolved, so `parts` holds plain characters.
+`Interp.mode` is `asset` or `text`. In `asset` mode an enum value becomes its member name. In `text` mode it becomes its label in the viewer's language ([SPEC 3.6](SPEC.md#36-literals)). In both modes an integer becomes its decimal digits, a boolean becomes `true` or `false`, and `none` becomes the empty string. The checker sets the mode from the prop that receives the string. The escapes `\{` and `\}` are resolved, so `parts` holds plain characters.
 
 ### 8.2 References
 

@@ -163,7 +163,7 @@ Built-in names such as `players`, `current`, `me`, `it`, `count`, `Player`, and 
 
 Strings appear only in the header, in labels, in text, and in views. Rules state never holds a string.
 
-Inside a string in a view, `{expr}` interpolates an expression. In an asset path, an enum value interpolates as its member name, so `"art/gem_{.color}.png"` becomes `"art/gem_ruby.png"`. In displayed text, an enum value interpolates as its label in the player's language. Write `\{` for a literal brace.
+Inside a string in a view, `{expr}` interpolates an expression of type `int`, `bool`, or an enum, or an optional of one of them. An integer interpolates in decimal, with a leading `-` when it is negative. A boolean interpolates as `true` or `false`. In an asset path, an enum value interpolates as its member name, so `"art/gem_{.color}.png"` becomes `"art/gem_ruby.png"`. In displayed text, an enum value interpolates as its label in the player's language. `none` interpolates as nothing, so `"art/back_{.clue}.png"` becomes `"art/back_.png"` when `clue` is `none`. Write `\{` for a literal brace.
 
 ### 3.7 Labels and localized text
 

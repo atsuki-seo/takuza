@@ -4,18 +4,18 @@ game hanabi:
   players: 2..5
 
 rules:
-  enum Color(index: 1..5):
-    red(1) label en: "Red", ja: "赤"
-    yellow(2) label en: "Yellow", ja: "黄"
-    green(3) label en: "Green", ja: "緑"
-    blue(4) label en: "Blue", ja: "青"
-    white(5) label en: "White", ja: "白"
+  enum Color:
+    red label en: "Red", ja: "赤"
+    yellow label en: "Yellow", ja: "黄"
+    green label en: "Green", ja: "緑"
+    blue label en: "Blue", ja: "青"
+    white label en: "White", ja: "白"
 
   component Card:
     color: Color
     rank: 1..5
-    public var color_clue: 0..5 = 0
-    public var rank_clue: 0..5 = 0
+    public var color_clue: Color? = none
+    public var rank_clue: (1..5)? = none
 
   zone deck: stack of Card, hidden
   zone fireworks: graph Color of Card, public
@@ -73,7 +73,7 @@ rules:
     do:
       set clues -= 1
       for each k in p.hand where .color == card.color:
-        set k.color_clue = card.color.index
+        set k.color_clue = card.color
 
   action hint_rank(p in others(current), card in p.hand):
     label en: "Give a number clue", ja: "数字のヒントを出す"

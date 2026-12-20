@@ -30,9 +30,9 @@ A prop name is never read as a bare name in an expression, so it may be any word
 | --- | --- |
 | `int` | Any `int` expression, including range types. |
 | `bool` | `true` or `false`. |
-| `string` | A string literal, with `{expr}` interpolation ([section 3.6](SPEC.md#36-literals)). Asset paths use it, such as `"art/gem_{.color}.png"`. An enum value interpolates as its member name. An asset path is relative to the root of the game package. |
+| `string` | A string literal, with `{expr}` interpolation ([section 3.6](SPEC.md#36-literals)). Asset paths use it, such as `"art/gem_{.color}.png"`. An enum value interpolates as its member name, an integer in decimal, and `none` as nothing. An asset path is relative to the root of the game package. |
 | `text` | Text that a player reads: a plain string or a localized text literal ([section 3.7](SPEC.md#37-labels-and-localized-text)). An enum value interpolates as its label in the player's language. |
-| `display` | A value shown as text: a `text`, an `int`, or an enum value. An enum value shows as its label in the player's language. |
+| `display` | A value shown as text: a `text`, an `int`, or an enum value, or an optional of one of them. An enum value shows as its label in the player's language. `none` shows nothing, and the prop's default does not apply. |
 | `color` | A seat color such as `p.color`, a theme color name, or a string `"#rrggbb"` ([section 15.2](SPEC.md#152-view-scope)). The theme color names are `"text"`, `"muted"`, `"surface"`, `"accent"`, `"success"`, `"warning"`, and `"danger"`. The client theme sets their values, so they follow light and dark modes. |
 | `Player` | A player. |
 | `T?` | A piece of component `T`, or `none`. |
