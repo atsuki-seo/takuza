@@ -1,0 +1,35 @@
+game track_through_shuffle:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  enum Color:
+    red
+    blue
+
+  component Card:
+    color: Color
+
+  zone deck: stack of Card, hidden
+
+  per player:
+    zone hand: set of Card, owner_only
+
+  setup:
+    put 2 Card(color: red) to deck
+    put 2 Card(color: blue) to deck
+    shuffle deck
+    for each p in players:
+      draw 1 from deck to p.hand
+
+  flow:
+    turns from players[0] clockwise until deck.count == 0:
+      allow: bury
+      actions: 1
+
+  action bury(c in current.hand):
+    do:
+      move c to deck
+      shuffle deck
+      let found = ask left_of(current): pick 1 from deck where it != c
+      move found to left_of(current).hand

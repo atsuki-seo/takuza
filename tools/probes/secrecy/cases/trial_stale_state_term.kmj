@@ -1,0 +1,43 @@
+game trial_stale_state_term:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  enum Color:
+    red
+    blue
+
+  component Card:
+    color: Color
+
+  zone deck: stack of Card, hidden
+
+  per player:
+    zone hand: set of Card, owner_only
+
+  var boss: Player = players[0]
+  var lucky: bool = false
+
+  setup:
+    put 3 Card(color: red) to deck
+    put 3 Card(color: blue) to deck
+    shuffle deck
+    for each p in players:
+      draw 2 from deck to p.hand
+
+  flow:
+    turns from players[0] clockwise until deck.count == 0:
+      allow: coup, wait
+      actions: 1
+
+  action wait():
+    do:
+      draw 1 from deck to current.hand
+
+  action coup():
+    after lucky
+    do:
+      if boss == current:
+        set boss = left_of(current)
+        if any(boss.hand, .color == red):
+          set lucky = true

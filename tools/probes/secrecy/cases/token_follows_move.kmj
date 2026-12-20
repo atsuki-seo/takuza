@@ -1,0 +1,34 @@
+game token_follows_move:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  enum Color:
+    red
+    blue
+
+  component Card:
+    color: Color
+
+  zone deck: stack of Card, hidden
+
+  per player:
+    zone hand: set of Card, owner_only
+
+  var marked: Card? = none
+
+  setup:
+    put 2 Card(color: red) to deck
+    put 2 Card(color: blue) to deck
+    shuffle deck
+    let m = random 1 from deck
+    set marked = m
+
+  flow:
+    turns from players[0] clockwise until deck.count == 0:
+      allow: take
+      actions: 1
+
+  action take():
+    do:
+      draw 1 from deck to current.hand
