@@ -390,8 +390,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Precision of `W0804`
 
-- **Status.** Open.
-- **Choice.** Fact 5 of `W0804` reads only the places that the listed actions can write, and zone counts get lower bounds. Source: [gap summary S24](../research/gaps/summary.md#s24).
+- **Status.** Changed in 0.3.
+- **Choice.** Fact 5 of `W0804` collects the places that the bodies of the node's actions, the procedures they call, and the triggers they can start can write. An action whose option set reads none of them cannot go void, so it does not warn. Collections get a lower bound `low(S)`, and an `Empty(S)` atom with `low(S)` at least 1 is false. A zone has a lower bound above 0 only when no statement takes a piece out of it. [CHECKER.md section 8.4](../../specs/komaji/CHECKER.md#84-collection-bounds) and [section 9.9](../../specs/komaji/CHECKER.md#99-observable-facts-w0804). Source: [gap summary S24](../research/gaps/summary.md#s24).
+- **Why.** A submission is legal when it is made, so only a write between the reveal and its resolution can void it. The claim node of `mahjong_calls.kmj` no longer warns. Its discard turn still warns. The deal empties every hand, so the hand has no lower bound, and the `when` of `discard` adds an atom that absorption cannot match. A lower bound that follows the flow would need invariants across loops, which the checker does not compute.
 - **Alternatives.** Keep the warnings, which an author cannot silence.
 
 ### A move another player refuses

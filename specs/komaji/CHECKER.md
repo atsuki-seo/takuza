@@ -781,7 +781,8 @@ Stage 9 gives every integer expression an interval `Iv`. Bounds are `i64` values
 | `player_count` | `[pmin, pmax]` |
 | `p.seat` | `[0, pmax - 1]` |
 | `turn_number`, `round_number` | `[0, TOP.hi]`. Both are 0 before the first turn or outside every `rounds` node ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). |
-| `.count`, `count(S)`, `count(S, P)` | `[0, bound(S)]` ([section 8.4](#84-collection-bounds)) |
+| `.count`, `count(S)` | `[low(S), bound(S)]` ([section 8.4](#84-collection-bounds)) |
+| `count(S, P)` | `[0, bound(S)]` |
 | `.x`, `.y` of a cell of a `W` by `H` grid | `[0, W - 1]`, `[0, H - 1]` |
 | `.q`, `.r` of a cell of a hex zone of radius `R` | `[-R, R]` |
 | `a + b` | `[a.lo + b.lo, a.hi + b.hi]` |
@@ -869,6 +870,23 @@ A per-player zone has the bound of its declaration for every player, since all p
 | A `let` binder, `C if c else D`, `Call(f, args)` | The bound of the value, the larger of both, the bound of the body |
 
 `Unbounded` absorbs in sums and products. `Finite` arithmetic saturates at `u64::MAX`.
+
+`low(S)` is a lower bound on the number of elements of a collection expression. The interval of `.count` and facts 2 and 3 of [section 9.9](#99-observable-facts-w0804) use it.
+
+| Collection | Lower bound |
+| --- | --- |
+| `Elements(Z)` of a container zone, `Z.pieces` | `fill(Z)` |
+| `Elements(Z)` of a spatial zone, `Z.cells` | The cell count |
+| `EnumAll(E)` | The member count of `E` |
+| `players`, `others(p)` | `pmin`, `pmin - 1` |
+| `Range(lo, hi)` | `max(0, hi.lo - lo.hi + 1)` |
+| `ListLit` with `n` items | `n` as a list, `min(n, 1)` as a set |
+| `Filter(S, P)` when `covers(S, P)` holds ([section 9.9](#99-observable-facts-w0804)) | `min(1, low(S))` |
+| `sort_by(S, _)` | `low(S)` |
+| A `let` binder, `C if c else D`, `Call(f, args)` | The lower bound of the value, the smaller of both, the lower bound of the body |
+| Anything else | 0 |
+
+`fill(Z)` is 0 when any statement can take a piece out of `Z`, which is when the raise set of any body, `setup` included, holds `leave Z` ([section 6.1](#61-raise-sets)). Otherwise the pieces that `setup` puts into `Z` stay there. `fill(Z)` is then the sum over the `Put` nodes with destination `Z` that sit in the `setup` block inside `for each` loops only, of `iv(n).lo` times the product of `low(S)` over the enclosing loops. For a per-player zone, only a destination `p.Z` inside `for each p in players` counts, and that loop adds no factor. Any other zone has `fill(Z) = 0`.
 
 ### 8.5 Decision bounds (W0304)
 
@@ -1126,6 +1144,7 @@ fn no_move(a: &Action) -> Vec<Atom> {
 
 fn empty_atoms(d: &Expr) -> Vec<Atom> {
     match d {
+        d if low(d) >= 1 => vec![],                                     // never empty (section 8.4)
         Filter(s, pred) if covers(s, pred) => vec![Atom::Empty(canon_coll(s))],
         Filter(s, pred) => { let mut v = empty_atoms(s); v.push(Atom::Opaque(label_over(s, pred))); v }
         Subsets(s, Range(IntLit(1), _)) => empty_atoms(s),
@@ -1141,7 +1160,7 @@ fn empty_atoms(d: &Expr) -> Vec<Atom> {
 }
 ```
 
-The label of `Empty(S)` is the label of `S.count`: `Public` for a zone or cell, `Public` for `others(p)`, and `elems(S)` otherwise. The label of a decision's `NoMove`, which is the conjunction of `NoMove(A)` over its actions, is computed in this order.
+An `Empty(S)` atom would be false whenever `low(S)` is at least 1 ([section 8.4](#84-collection-bounds)), so `empty_atoms` drops it, and an action whose first domain is never empty adds no atom for it. The label of `Empty(S)` is the label of `S.count`: `Public` for a zone or cell, `Public` for `others(p)`, and `elems(S)` otherwise. The label of a decision's `NoMove`, which is the conjunction of `NoMove(A)` over its actions, is computed in this order.
 
 1. If some `NoMove(A)` has no atoms, the decision always has a move. The label is `Public`.
 2. If every atom of every action is `Public`, the label is `Public`.
@@ -1159,9 +1178,18 @@ If some element satisfies `Q`, that element satisfies `P`. If none does, `not an
 
 **Fact 4: a flow condition.** The flow position is public: phase labels, turn order, round numbers, and the end of the game. The checker computes the label of each flow condition with the reads of [section 9.4](#94-read-labels) and warns at the condition when the label is not `Public`. The flow conditions are `repeat until C`, `turns ... until C`, `skip when P` for each player, and the condition of each `end when` clause. The flow expressions that are not conditions, `rounds N`, `repeat N`, `turns from E`, `turn E`, `actions: N`, and `simultaneous ... for S`, are checked the same way, because their values are as visible as a condition ([Q31](#132-settled-by-the-second-answers)). The outcome of an end clause, `winner E`, `rank by`, or `score E`, is not checked, because players see it only when the match is over.
 
-**Fact 5: a simultaneous submission becomes void.** At the reveal every player sees each submission, and the engine logs each one that is void ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Whether a submission is void depends on its arguments, which every player sees at the reveal, and on the reads of the action's option set in the state at its resolution. For each `Simultaneous` node and each action `A` that it lists, the checker computes `Void(A)`, the join of the labels of every read in the domains, the `where` filters, and `when` of `A`, with `current` as the submitter. The reads and labels are those of [section 9.7](#97-the-option-rule-e0802), including reads inside called functions. When `Void(A)` is not `Public`, the checker warns at the node, names `A`, and points at the witness read in a note.
+**Fact 5: a simultaneous submission becomes void.** At the reveal every player sees each submission, and the engine logs each one that is void ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Whether a submission is void depends on its arguments, which every player sees at the reveal, and on the reads of the action's option set in the state at its resolution. For each `Simultaneous` node `N` and each action `A` that it lists, the checker computes `Void(A)` from the reads in the domains, the `where` filters, and `when` of `A`, with `current` as the submitter. The reads and labels are those of [section 9.7](#97-the-option-rule-e0802), including reads inside called functions.
 
-For example, a per-player `var gold: int = 5, owner_only` and `simultaneous action buy(x in market where .cost <= current.gold)` give `Void(buy) = Owner(Current)`, because of `current.gold`. The other players would learn from a void `buy` that the buyer could not pay, so the checker warns. In `sealed_bids.kmj`, the domain `0..current.coins` of `bid` reads only the public `coins`, so `Void(bid) = Public` and the node has no `W0804`.
+The engine offers each participant only the moves that are legal in the state of the node, so every submission is legal when it is made ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). It becomes void only when a read of its option set changes before its resolution. Between the reveal and the last resolution, only the bodies of the resolved submissions run, with what they call and start. So the checker collects `Writes(N)`, the places that these bodies can change:
+
+- the variable or field that each `set` stores into, a field by its component or zone and its name,
+- each zone family for which a raise set holds `enter`, `leave`, or `shuffled` ([section 6.1](#61-raise-sets)).
+
+The bodies are those of the actions that `N` lists, the procedures they call, and each trigger that one of their raise sets, or `action_done`, can match ([section 6.2](#62-matching)). The checker adds triggers until no trigger is added. A read touches `Writes(N)` when it reads a variable or field in `Writes(N)`, the elements, count, or a cell of a zone in `Writes(N)`, or a field, `.location`, or `.position` of a piece whose origin holds such a zone ([section 9.3](#93-origins-of-pieces)).
+
+When no read of `A` touches `Writes(N)`, no submission of `A` can become void, and `Void(A)` is `Public`. Otherwise `Void(A)` is the join of the labels of every read of `A`. The join keeps the reads that do not touch `Writes(N)`, because a changed public read can combine with an unchanged hidden one. When `Void(A)` is not `Public`, the checker warns at the node, names `A`, and points at the witness read in a note.
+
+For example, a per-player `var gold: int = 5, owner_only` and `simultaneous action buy(x in market where .cost <= current.gold)`, whose body moves `x` out of `market`, give `Void(buy) = Owner(Current)`, because of `current.gold`. The other players would learn from a void `buy` that the buyer could not pay, so the checker warns. In `sealed_bids.kmj`, the domain `0..current.coins` of `bid` reads only the public `coins`, so `Void(bid) = Public` and the node has no `W0804`. In `mahjong_calls.kmj`, the four actions of the claim node store only into `claim` and `chosen`, raise no event, and start no trigger. `chi`, `pon`, and `ron` read `current.hand`, `offer`, `active`, and `can_win`, none of which is in `Writes(N)`. So every `Void(A)` is `Public`, and the node has no `W0804`.
 
 ### 9.10 Functions called from views (E0803)
 
