@@ -1025,7 +1025,7 @@ These formats belong to the engine and the client. They refer to IR ids. Each us
 
 A piece id is an integer that the engine assigns. A handle and a token are opaque strings ([SPEC 14.3](SPEC.md#143-piece-identity-in-projections)). A handle starts with `h:` and a token with `t:`, so the two never match. Handles and tokens appear only in messages between the server and one viewer. Engine state, the history, and continuations hold piece ids only.
 
-In a projection, a piece held in a variable, a variable field, or a cell field is `{"piece": id}` when the viewer can see it. Otherwise it is `{"token": string}`, made for that place and that viewer, and so is a piece in a `count_only` zone and a removed piece. A token carries no component and no field, and it never equals a zone handle ([SEMANTICS.md section 11.4](SEMANTICS.md#114-project)). A move names a piece by an id that the viewer sees or by a handle, never by a token ([SEMANTICS.md section 11.6](SEMANTICS.md#116-pieces-in-incoming-moves)).
+In a projection, a piece held in a variable, a field of a piece, or a cell field is `{"piece": id}` when the viewer can see it. Otherwise it is `{"token": string}`, made for that place and that viewer, and so is a piece in a `count_only` zone and a removed piece. A token carries no component and no field, and it never equals a zone handle ([SEMANTICS.md section 11.4](SEMANTICS.md#114-project)). A move names a piece by an id that the viewer sees or by a handle, never by a token ([SEMANTICS.md section 11.6](SEMANTICS.md#116-pieces-in-incoming-moves)).
 
 ### 14.2 Move records
 

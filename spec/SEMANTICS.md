@@ -1327,7 +1327,7 @@ Example: `handle_key` of 32 bytes `0x42`, piece 57, seat 1, epoch 3. The message
 
 The projection holds nothing from `rng`, `exec`, or the cursor beyond what this list names.
 
-**Pieces in values.** A piece held in a variable slot, a variable field, or a cell field is projected by its own rule, not as a piece view ([SPEC.md section 14.3](SPEC.md#143-piece-identity-in-projections)). This holds at any depth inside a list, a set, or a map. If `sees` holds for the piece in its current container, the value is its id alone. Otherwise the value is a token. A piece in a `count_only` zone and a removed piece are always tokens.
+**Pieces in values.** A piece held in a variable slot, a field of a piece, or a cell field is projected by its own rule, not as a piece view ([SPEC.md section 14.3](SPEC.md#143-piece-identity-in-projections)). This holds at any depth inside a list, a set, or a map. If `sees` holds for the piece in its current container, the value is its id alone. Otherwise the value is a token. A piece in a `count_only` zone and a removed piece are always tokens.
 
 ```
 token   = "t:" + lowercase_hex(HMAC-SHA256(handle_key, message)[0..16])
@@ -1341,7 +1341,7 @@ message = "komaji-token-v1"             15 ASCII bytes
 | Place of the value | `place` bytes |
 | --- | --- |
 | A variable slot | `00`, then the slot index in canonical variable slot order as `u32` |
-| A variable field of a piece | `01`, then the piece id and the field index as `u32` |
+| A field of a piece | `01`, then the piece id and the field index as `u32` |
 | A cell field | `02`, then the zone instance index in canonical order, the cell index, and the field index, each as `u32` |
 | A value in a record ([section 11.5](#115-records-and-projected-events)) | `03` |
 
