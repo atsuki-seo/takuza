@@ -339,7 +339,7 @@ rules:
       else:
         set out_of_cubes = true
 
-  on action_done(_, _) when not lost():
+  on action_done(_, _) when not lost() and not won():
     event_window()
 
   on enter(o, outbreaks):

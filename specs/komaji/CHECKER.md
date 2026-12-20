@@ -1389,7 +1389,7 @@ The checker types view expressions with the rules of [section 4](#4-typing-rules
 - The view members of `Player` are available ([section 4.5](#45-member-access)).
 - A string literal has type `Str`. In a `text` or `display` position it checks as `Text`. A `{expr}` part makes an `Interp`, whose mode is `asset` when the prop type is `string` and `text` otherwise.
 - An expression inside `{}` has type `Int`, `Bool`, an enum, or `Opt` of one of them ([SPEC.md section 3.6](SPEC.md#36-literals)). Any other type is `E0201`.
-- A `display` prop accepts `Text`, `Int`, an enum, or `Opt` of one of them. A `color` prop accepts `Color` or a string literal. The string is `#rrggbb` or one of the theme color names of [builtin-parts.md section 1.2](builtin-parts.md#12-prop-types). Any other string is `E0201`.
+- A `display` prop accepts `Text`, `Int`, an enum, or `Opt` of one of them. A `color` prop accepts `Color` or a string literal. The string is `#rrggbb` or one of the theme color names of [builtin-parts.md section 1.2](builtin-parts.md#12-prop-types). Any other string is `E0201`. A conditional `a if c else b` is accepted by a prop when the prop accepts both `a` and `b`.
 - The `group_by` prop of `Row` reads each piece of the row through the implicit subject, as a look does, and has type `Int`, `Bool`, or an enum. A field that is not public is `E0201`, as in a `back` look ([section 10.4](#104-looks-e0910)), because the row also groups handles.
 - A call to a rules function is checked by [section 9.10](#910-functions-called-from-views-e0803).
 

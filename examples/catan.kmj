@@ -246,7 +246,7 @@ rules:
     do:
       pay(current, road)
       move first(current.road_supply) to e
-      update_road(current)
+      update_road()
 
   action build_settlement(c in land.corners where open_spot(c) and any(sides(c), .top?.owner == current)):
     label en: "Build a settlement", ja: "開拓地を建設する"
@@ -254,6 +254,7 @@ rules:
     do:
       pay(current, settlement)
       move first(current.settlement_supply) to c
+      update_road()
 
   action build_city(c in land.corners where .top?.owner == current and any(it, it is Settlement)):
     label en: "Build a city", ja: "都市を建設する"
@@ -346,7 +347,7 @@ rules:
       let spot = ask current: pick 1 from open
         label en: "Place a free road", ja: "無料の街道を置く"
       move first(current.road_supply) to spot
-      update_road(current)
+      update_road()
 
   def take_any():
     let stocked = Resource as res where any(bank, .kind == res)
@@ -355,10 +356,14 @@ rules:
         label en: "Take which resource?", ja: "どの資源を受け取る?"
       grant(current, res, 1)
 
-  def update_road(p: Player):
+  def update_road():
+    let best = max_of(players, road_len(it))
     let holder = road_holder
-    if road_len(p) >= 5 and (holder == none or road_len(p) > road_len(holder)):
-      set road_holder = p
+    if best < 5:
+      set road_holder = none
+    elif holder == none or road_len(holder) < best:
+      let top = players where road_len(it) == best
+      set road_holder = first(top) if top.count == 1 else none
 
   def update_army(p: Player):
     let holder = army_holder
