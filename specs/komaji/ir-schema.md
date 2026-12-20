@@ -240,7 +240,7 @@ IR written directly by a tool must pass the same static checks ([SPEC 17](SPEC.m
 | `OptionDecl` | `name`, `t`, `init: Expr`, `label`? | `option NAME: T = E` | [5.8](SPEC.md#58-options) |
 | `SetupDecl` | `body: Block` | `setup:` | [5.5](SPEC.md#55-setup) |
 | `FlowDecl` | `body: FlowNode[]` | `flow:` | [8](SPEC.md#8-flow) |
-| `ActionDecl` | `name`, `simultaneous: bool`, `params: Binder[]`, `when: Expr`?, `body: Block`, `label`? | `action NAME(x in D): ...` | [9](SPEC.md#9-actions) |
+| `ActionDecl` | `name`, `simultaneous: bool`, `params: Binder[]`, `when: Expr`?, `after: Expr`?, `body: Block`, `label`? | `action NAME(x in D): ...`, with `after P` in `after` ([9.4](SPEC.md#94-legality-after-the-move)) | [9](SPEC.md#9-actions) |
 | `FnDecl` | `name`, `params: Binder[]`, `ret: type`, `lets: Let[]`?, `body: Expr` | `fn NAME(P) -> T = E`, or a block of `let` lines and the result `E`. `lets` is absent for a body after `=`. | [5.6](SPEC.md#56-functions) |
 | `DefDecl` | `name`, `params: Binder[]`, `body: Block` | `def NAME(P): ...` | [5.7](SPEC.md#57-procedures) |
 | `TriggerDecl` | see [section 9](#9-triggers-and-event-patterns) | `on EVENT(...)` | [10](SPEC.md#10-triggers) |

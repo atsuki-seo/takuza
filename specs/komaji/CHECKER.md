@@ -37,7 +37,7 @@ The checker runs these stages in order. Each stage reads the output of the stage
 | 5. Elaboration | Untyped IR, or IR from a tool | Typed IR of `rules` | `E0003`, `E0004`, `E0201`, `E0203`, `E0204`, `E0207`, `E0208`, `E0209`, `E0302`, `E0303`, `E0801`, `E0805` |
 | 6. Call graph | Typed IR | Call graph, read sets | `E0501`, `E0109` |
 | 7. Event graph | Typed IR, call graph | Raise set per body, trigger graph | `W0602` |
-| 8. Context analysis | Typed IR, call graph, event graph | Context set per body | `E0301`, `E0305`, `E0402` |
+| 8. Context analysis | Typed IR, call graph, event graph | Context set per body | `E0301`, `E0305`, `E0306`, `E0402` |
 | 9. Intervals and sizes | Typed IR, context sets | Interval per integer expression, bound per collection and per decision | `W0205`, `W0304` |
 | 10. Information flow | Typed IR, context sets | Label per read, `public_options` on each `Ask` | `E0802`, `E0803`, `W0804` |
 | 11. View checks | Typed IR of `rules`, untyped IR of views | Typed IR of views, display table per view | `E0201`, `E0901`, `E0903`, `E0905`, `E0906`, `E0907`, `E0908`, `E0909`, `E0910`, `E0911`, `E0912`, `W0904` |
@@ -210,7 +210,7 @@ Each of these opens a scope. A name is visible from its binder to the end of the
 
 | Construct | Binds | Scope |
 | --- | --- | --- |
-| Action | Each parameter | The later parameters, `when`, and `do`. Inside its own domain, the parameter names the candidate element ([section 3.2](#32-where-and-parameter-names)). |
+| Action | Each parameter | The later parameters, `when`, `after`, and `do`. Inside its own domain, the parameter names the candidate element ([section 3.2](#32-where-and-parameter-names)). |
 | `fn`, `def` | Each parameter | The body |
 | `let`, ask, roll, random | The name | The statements after it in the same block, and their nested blocks. In a `fn` body, the later `let` lines and the result expression. |
 | `for each x in S` | `x` | The loop body. `S` is outside the scope. |
@@ -634,7 +634,7 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 | Variable | The initializer checks against the type as a range entry. A map type takes a `MapFill`. `owner_only` on a global variable is `E0805`. |
 | Option | The type is well formed ([section 4.1](#41-well-formed-types)). The default is a constant expression (`E0207`) of the type. |
 | Flow | `rounds N` and `repeat N`: `N ⇐ Int`. `repeat until C` and `until C`: `C ⇐ Bool`. `turns from E` and `turn E`: `E ⇐ Player`. `skip when P`: `P ⇐ Bool` over the player. `actions: N`: `N ⇐ Int`. `allow` and `free` name turn actions. A simultaneous action in `allow` or `free` is `E0303`. `simultaneous A, B for S` names simultaneous actions, and a turn action there is `E0303`. `S: Coll<Player>`. |
-| Action | Each domain has a collection type: a zone, a cell, a list, a set, an enum type, a `Range`, `subsets`, or `bags` ([SPEC.md section 9.1](SPEC.md#91-finite-domains)). Any other type is `E0302`. The parameter gets the element type. `when ⇐ Bool`. |
+| Action | Each domain has a collection type: a zone, a cell, a list, a set, an enum type, a `Range`, `subsets`, or `bags` ([SPEC.md section 9.1](SPEC.md#91-finite-domains)). Any other type is `E0302`. The parameter gets the element type. `when ⇐ Bool`. `after ⇐ Bool`. |
 | Function | Each `let` line of the body is typed as the statement `Let` ([section 4.8](#48-statements)), in order. The result expression checks against the return type. It is not a range entry ([section 4.9](#49-range-entry)). |
 | Trigger | Patterns as in [section 2.10](#210-event-patterns). `when ⇐ Bool`. |
 | End clause | `after P` names a phase (`E0102`). `when ⇐ Bool`. `winner E`: `E` is `Player` or `Coll<Player>`, and a list literal checks as `List(Player)` ([section 4.3](#43-bidirectional-checking-and-coercions)). `rank by K`: each key `⇐ Int` over the player. `score E`: `E ⇐ Int`. |
@@ -643,7 +643,7 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 
 ### 5.1 Call graph (E0501)
 
-The call graph has one node per function and one per procedure. It has an edge `f -> g` when the body of `f` contains a `Call` or `CallProc` of `g`. The parameters of an action, a trigger's `when`, and the other bodies are roots, not nodes, because no declaration can call them. The one exception is `can_act(A, p)`. It runs the domains and `when` of `A`, so the option set of `A` is a node, and a body that contains `can_act(A, p)` has an edge to it. An action whose option set reaches `can_act` of the same action is then a cycle.
+The call graph has one node per function and one per procedure. It has an edge `f -> g` when the body of `f` contains a `Call` or `CallProc` of `g`. The parameters of an action, a trigger's `when`, and the other bodies are roots, not nodes, because no declaration can call them. The one exception is `can_act(A, p)`. It runs the domains and `when` of `A`, so the option set of `A` is a node, and a body that contains `can_act(A, p)` has an edge to it. An action whose option set reaches `can_act` of the same action is then a cycle. For an action with `after`, `can_act` also runs the trial, so the node has edges to the calls in `after` and in the body as well. A trial cannot call `can_act` (`E0306`), so these edges close no cycle.
 
 The checker finds the strongly connected components with Tarjan's algorithm. A component with two or more nodes, or one node with an edge to itself, is `E0501`. The diagnostic points at one call in the cycle and lists the cycle in `notes`, such as "`a` calls `b` at line 12, and `b` calls `a` at line 20".
 
@@ -724,6 +724,7 @@ A body runs in one or more contexts. The context decides whether `current` exist
 | `Turn` | A turn action, `actions: N`, or a `turn_start` or `turn_end` trigger | Yes | Yes |
 | `Simul` | A simultaneous action | Yes | No |
 | `End` | An `end when` clause | At a check point inside a turn ([SPEC.md section 11](SPEC.md#11-end-conditions)) | No |
+| `Trial` | The trial of an action with `after` ([SPEC.md section 9.4](SPEC.md#94-legality-after-the-move)) | Yes | Only together with `Turn` |
 | `View` | A view expression | No | No |
 
 A body's context set `Ctx` is the set of kinds that it can run in.
@@ -739,11 +740,12 @@ A body's context set `Ctx` is the set of kinds that it can run in.
 | `actions: N` | `{Turn}` |
 | Turn action: domains, `when`, `do` | `{Turn}` |
 | Simultaneous action: domains, `when`, `do` | `{Simul}` |
+| `after` and `do` of an action with `after` | `{Trial}` as well |
 | `end when` and its outcome | `{End}` |
 | A view expression that calls a rules function | `{View}` for that call |
 | Trigger on `turn_start` or `turn_end` | `{Turn}`. The turn's player is current ([SPEC.md section 8.3](SPEC.md#83-turns), [section 12.4](SPEC.md#124-resolving-a-move)). |
 | Trigger on `round_start`, `round_end`, `phase_start`, `phase_end` | `{FlowExpr}` |
-| Trigger on `action_done` | The seed of each matching action: `{Turn}` or `{Simul}`. A `PValue` pattern on the name limits it to that action. |
+| Trigger on `action_done` | The seed of each matching action: `{Turn}` or `{Simul}`, never `Trial`, because a trial ends before `action_done`. A `PValue` pattern on the name limits it to that action. |
 
 ### 7.3 Propagation
 
@@ -764,7 +766,7 @@ fn contexts(ir: &Ir, calls: &CallGraph, events: &EventGraph) -> Map<BodyId, Ctx>
 }
 ```
 
-A trigger runs with the current player of the moment its event was raised ([SPEC.md section 12.4](SPEC.md#124-resolving-a-move)), so it takes the contexts of every body that raises a matching event. Context sets only grow, and there are 8 kinds, so the loop ends after at most 8 visits per body.
+A trigger runs with the current player of the moment its event was raised ([SPEC.md section 12.4](SPEC.md#124-resolving-a-move)), so it takes the contexts of every body that raises a matching event. Context sets only grow, and there are 9 kinds, so the loop ends after at most 9 visits per body. A trial body raises no `action_done` ([section 6.2](#62-matching)), so `Trial` reaches the triggers that the trial runs and no other.
 
 For each `(body, kind)` pair, the checker records the edge that first added `kind`. The notes of a diagnostic follow these edges back to the seed.
 
@@ -773,7 +775,8 @@ For each `(body, kind)` pair, the checker records the edge that first added `kin
 - **`E0301`.** A `Name(current)` in a rules body whose `Ctx` holds `Setup`, `Init`, `FlowDo`, `FlowExpr`, or `View` is `E0301` ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). By the seeds of [section 7.2](#72-seeds), that covers every place that SPEC.md lists: `setup`, a flow `do` block, a variable initializer, every flow expression (`skip when`, `until`, `rounds N`, `repeat N`, `turns from E`, `turn E`, `for S`), a function that a view calls, and the procedures and functions called from those. It also covers a trigger whose event can be raised in one of them. The notes give the path, such as "`f` is called from the `skip when` condition at line 112". A view expression itself is not checked, because `current` has type `Player?` in a view. A rules function called from a view is checked, because its body types `current` as `Player`.
 - **End clauses.** An end clause may read `current` ([SPEC.md section 11](SPEC.md#11-end-conditions)). The checker sets `reads_current` on an `EndDecl` whose condition or outcome reads `current`, directly or through a called function ([ir-schema.md section 10](ir-schema.md#10-end-clauses)). In check mode, it writes the field itself.
 - **`E0402`.** An `Ask` in a body whose `Ctx` holds `Setup` is `E0402` ([SPEC.md section 5.5](SPEC.md#55-setup)). That covers an ask in a procedure called from `setup` and an ask in a trigger that a `setup` effect can start.
-- **`E0305`.** An `EndTurn` in a body whose `Ctx` holds any kind other than `Turn` is `E0305` ([SPEC.md section 7](SPEC.md#7-effects)). That covers `setup`, a flow `do` block, a simultaneous action, and a trigger that such a body can fire. In a `turn_start` trigger, `end turn` is valid and ends the turn before its first decision.
+- **`E0305`.** An `EndTurn` in a body whose `Ctx` holds any kind other than `Turn` and `Trial` is `E0305` ([SPEC.md section 7](SPEC.md#7-effects)). That covers `setup`, a flow `do` block, a simultaneous action, and a trigger that such a body can fire. In a `turn_start` trigger, `end turn` is valid and ends the turn before its first decision.
+- **`E0306`.** An `Ask`, `Roll`, `Random`, or `Shuffle`, a `Draw` from a stack with `refill`, or a `BCall` of `can_act` in a body whose `Ctx` holds `Trial` is `E0306` ([SPEC.md section 9.4](SPEC.md#94-legality-after-the-move)). That covers the body and `after` of the action, the procedures and functions they call, and the triggers the body can start. A trigger on `action_done` is not covered, so it may ask after a checked move. The ban on `can_act` also rules out a trial inside a trial. The notes give the path back to the action, as for `E0301`.
 
 An ask may appear only in an action, a procedure, a trigger, or a flow `do` block. A function body and every other expression position are expressions, and the IR has no ask expression, so the grammar already rules them out.
 
@@ -1095,9 +1098,11 @@ Each decision has a deciding player `d` and an option set.
 
 | Decision | `d` | Option set |
 | --- | --- | --- |
-| A turn action | `Current` | The domain of each parameter, with its `where`, and `when` |
+| A turn action | `Current` | The domain of each parameter, with its `where`, `when`, and the trial reads of `after` |
 | A simultaneous action | `Current` | The same |
 | An ask | `canon(P)` of `ask P` | `from` and the count expressions |
+
+The trial reads of an action with `after` are every read of `after`, of the body, of the procedures and functions they call, and of the `when` and the body of each trigger that the body can start ([section 6.2](#62-matching)). Nobody sees a trial, so these reads take the labels of [section 9.4](#94-read-labels) with no update of [section 9.6](#96-knowledge-in-effect-bodies). A move to a public zone in the body makes no face public. In `after`, the origin of a piece in a zone `Z` also holds every origin zone of the pieces that a `move` or `draw` in the trial can bring to `Z` ([section 9.3](#93-origins-of-pieces)). So a piece keeps the face label of its place before the trial, and `after` cannot read the top of a hidden deck by drawing it. `trial(A)` is the join of the labels of the trial reads.
 
 For each decision, the checker walks every read in the option set, including reads inside called functions. A read whose label `l` fails `visible_to(l, d)` is `E0802`. One diagnostic per decision points at the first such read in source order. The primary span is the expression that decides the label: the zone expression for a face field, such as `p.hand`, or the variable for a variable read. The label text says why.
 
@@ -1177,6 +1182,8 @@ fn empty_atoms(d: &Expr) -> Vec<Atom> {
 }
 ```
 
+An action with `after` adds one more atom, `Opaque(trial(A))` ([section 9.7](#97-the-option-rule-e0802)), because a move can fail its trial. In chess, every trial read is public, so a stalemate gets no `W0804`.
+
 An `Empty(S)` atom would be false whenever `low(S)` is at least 1 ([section 8.4](#84-collection-bounds)), so `empty_atoms` drops it, and an action whose first domain is never empty adds no atom for it. The label of `Empty(S)` is the label of `S.count`: `Public` for a zone or cell, `Public` for `others(p)`, and `elems(S)` otherwise. The label of a decision's `NoMove`, which is the conjunction of `NoMove(A)` over its actions, is computed in this order.
 
 1. If some `NoMove(A)` has no atoms, the decision always has a move. The label is `Public`.
@@ -1204,7 +1211,7 @@ The engine offers each participant only the moves that are legal in the state of
 
 The bodies are those of the actions that `N` lists, the procedures they call, and each trigger that one of their raise sets, or `action_done`, can match ([section 6.2](#62-matching)). The checker adds triggers until no trigger is added. A read touches `Writes(N)` when it reads a variable or field in `Writes(N)`, the elements, count, or a cell of a zone in `Writes(N)`, or a field, `.location`, or `.position` of a piece whose origin holds such a zone ([section 9.3](#93-origins-of-pieces)).
 
-When no read of `A` touches `Writes(N)`, no submission of `A` can become void, and `Void(A)` is `Public`. Otherwise `Void(A)` is the join of the labels of every read of `A`. The join keeps the reads that do not touch `Writes(N)`, because a changed public read can combine with an unchanged hidden one. When `Void(A)` is not `Public`, the checker warns at the node, names `A`, and points at the witness read in a note.
+When no read of `A` touches `Writes(N)`, no submission of `A` can become void, and `Void(A)` is `Public`. Otherwise `Void(A)` is the join of the labels of every read of `A`. For an action with `after`, the reads of `A` include its trial reads ([section 9.7](#97-the-option-rule-e0802)), because its trial runs again at the resolution. The join keeps the reads that do not touch `Writes(N)`, because a changed public read can combine with an unchanged hidden one. When `Void(A)` is not `Public`, the checker warns at the node, names `A`, and points at the witness read in a note.
 
 For example, a per-player `var gold: int = 5, owner_only` and `simultaneous action buy(x in market where .cost <= current.gold)`, whose body moves `x` out of `market`, give `Void(buy) = Owner(Current)`, because of `current.gold`. The other players would learn from a void `buy` that the buyer could not pay, so the checker warns. In `sealed_bids.kmj`, the domain `0..current.coins` of `bid` reads only the public `coins`, so `Void(bid) = Public` and the node has no `W0804`. In `mahjong_calls.kmj`, the four actions of the claim node store only into `claim` and `chosen`, raise no event, and start no trigger. `chi`, `pon`, and `ron` read `current.hand`, `offer`, `active`, and `can_win`, none of which is in `Writes(N)`. So every `Void(A)` is `Public`, and the node has no `W0804`.
 
@@ -1433,6 +1440,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0302` | 5 | An action parameter has no finite domain. | [4.10](#410-declarations) |
 | `E0303` | 5 | A simultaneous action is in `allow` or `free`, or a turn action is in a `simultaneous` node. | [4.10](#410-declarations) |
 | `E0305` | 8 | `end turn` can run where no turn is running. | [7.4](#74-checks) |
+| `E0306` | 8 | The trial of an action with `after` can ask, roll, take `random`, shuffle, draw from a stack with `refill`, or call `can_act`. | [7.4](#74-checks) |
 | `W0304` | 9 | A decision can have more move tree nodes than the move budget. | [8.5](#85-decision-bounds-w0304) |
 | `E0402` | 8 | `setup` contains an `ask`, or can start a trigger that contains one. | [7.4](#74-checks) |
 | `E0501` | 6 | A function or procedure calls itself, directly or indirectly, or the domains and `when` of an action reach `can_act` of that action. | [5.1](#51-call-graph-e0501) |

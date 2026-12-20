@@ -36,6 +36,7 @@ rules:
   var reps: int = 0
   var stuck: bool = false
   var checked: bool = false
+  var ep_probe: bool = false
   var drawn: bool = false
   var offered: int = 0
   var resigned: Player? = none
@@ -68,22 +69,11 @@ rules:
       or (k.straight and (dx == 0 or dy == 0))
       or (k.diagonal and abs(dx) == abs(dy))))
 
-  fn empty_after(x: int, y: int, fx: int, fy: int, tx: int, ty: int, ex: int, ey: int) -> bool = (
-    not (x == tx and y == ty)
-    and ((x == fx and y == fy) or (x == ex and y == ey) or board[x, y].empty))
+  fn attacked(c: Cell of board, by: Player) -> bool = (
+    any(board as s, any(s, .owner == by
+      and reach(.kind, by, c.x - s.x, c.y - s.y)
+      and (not slides(.kind) or all(between(s, c), .empty)))))
 
-  fn clear_after(ax: int, ay: int, sx: int, sy: int, fx: int, fy: int, tx: int, ty: int, ex: int, ey: int) -> bool = (
-    all(between(board[ax, ay], board[sx, sy]) as c, empty_after(c.x, c.y, fx, fy, tx, ty, ex, ey)))
-
-  fn attacked_after(sx: int, sy: int, by: Player, fx: int, fy: int, tx: int, ty: int, ex: int, ey: int) -> bool = (
-    any(board as c,
-      not (c.x == tx and c.y == ty)
-      and not (c.x == ex and c.y == ey)
-      and any(c, .owner == by
-        and reach(.kind, by, sx - c.x, sy - c.y)
-        and (not slides(.kind) or clear_after(c.x, c.y, sx, sy, fx, fy, tx, ty, ex, ey)))))
-
-  fn attacked(c: Cell of board, by: Player) -> bool = attacked_after(c.x, c.y, by, -1, -1, -1, -1, -1, -1)
   fn in_check(p: Player) -> bool = attacked(king_sq(p), left_of(p))
 
   fn ep_hit(src: Cell of board, dst: Cell of board) -> bool = kind_at(src, pawn) and dst.x != src.x and dst.x == ep_x and dst.y == ep_y
@@ -98,7 +88,7 @@ rules:
   fn piece_move(p: Player, src: Cell of board, dst: Cell of board) -> bool = (
     any(src, .kind != pawn
       and reach(.kind, p, dst.x - src.x, dst.y - src.y)
-      and (not slides(.kind) or clear_after(src.x, src.y, dst.x, dst.y, -1, -1, -1, -1, -1, -1))))
+      and (not slides(.kind) or all(between(src, dst), .empty))))
 
   fn rook_ready(c: Cell of board, p: Player) -> bool = any(c, .kind == rook and .owner == p and not .moved)
 
@@ -110,28 +100,15 @@ rules:
     and not attacked(src, left_of(p))
     and not attacked(board[(src.x + dst.x) // 2, src.y], left_of(p)))
 
-  fn safe_after(p: Player, src: Cell of board, dst: Cell of board, ex: int, ey: int) -> bool = (
-    not attacked_after(
-      (dst if kind_at(src, king) else king_sq(p)).x,
-      (dst if kind_at(src, king) else king_sq(p)).y,
-      left_of(p), src.x, src.y, dst.x, dst.y, ex, ey))
-
-  fn legal(p: Player, src: Cell of board?, dst: Cell of board) -> bool = (
+  fn pseudo(p: Player, src: Cell of board?, dst: Cell of board) -> bool = (
     src != none
     and not owned(dst, p)
     and ((kind_at(src, pawn) and pawn_move(p, src, dst))
       or piece_move(p, src, dst)
-      or castle(p, src, dst))
-    and safe_after(p, src, dst,
-      dst.x if ep_hit(src, dst) else -1,
-      src.y if ep_hit(src, dst) else -1))
+      or castle(p, src, dst)))
 
-  fn passant_key() -> int = (
-    ep_x if ep_x >= 0 and any([ep_x - 1, ep_x + 1] as ax,
-      ax >= 0 and ax <= 7
-      and owned(board[ax, ep_y - fwd(to_move)], to_move)
-      and kind_at(board[ax, ep_y - fwd(to_move)], pawn)
-      and legal(to_move, board[ax, ep_y - fwd(to_move)], board[ep_x, ep_y])) else -1)
+  fn promotions(man: Chessman, dst: Cell of board) -> list of Kind = (
+    [queen, rook, bishop, knight] if man.kind == pawn and dst.y == home(left_of(man.owner)) else [man.kind])
 
   fn castle_right(p: Player, rx: int) -> bool = any(board[4, home(p)], .kind == king and .owner == p and not .moved) and rook_ready(board[rx, home(p)], p)
 
@@ -149,18 +126,27 @@ rules:
       and count(board, any(it, .kind == bishop and .owner == players[1])) == 1
       and sum(board where any(it, .kind == bishop), (.x + .y) % 2) != 1))
 
-  fn position_key() -> list of int = concat(values(board, sum(it, .kind.code + 6 * .owner.seat)), [to_move.seat, passant_key(), rights()])
+  fn position_key(passant: bool) -> list of int = concat(values(board, sum(it, .kind.code + 6 * .owner.seat)), [to_move.seat, ep_x if passant else -1, rights()])
 
   def record():
-    let key = position_key()
+    set ep_probe = true
+    let passant = ep_x >= 0 and can_act(step, to_move)
+    set ep_probe = false
+    let key = position_key(passant)
     set history += key
     set reps = count(history, it == key)
 
   on action_done(step, p):
     record()
+    set stuck = not can_act(step, to_move)
+    set checked = in_check(to_move)
 
-  action step(man in board.pieces where .owner == current, dst in board where legal(current, man.position, it)):
+  action step(
+      man in board.pieces where .owner == current and (not ep_probe or .kind == pawn),
+      dst in board where (not ep_probe or (.x == ep_x and .y == ep_y)) and pseudo(current, man.position, it),
+      promo in promotions(man, dst)):
     label en: "Move a piece", ja: "駒を動かす"
+    after not in_check(current)
     do:
       let src = man.position
       if src != none:
@@ -174,16 +160,11 @@ rules:
           move board[7 if dst.x > src.x else 0, src.y].pieces to board[(src.x + dst.x) // 2, src.y]
         move man to dst
         set man.moved = true
-        if man.kind == pawn and dst.y == home(left_of(current)):
-          let promo = ask current: pick 1 from [queen, rook, bishop, knight]
-            label en: "Promote the pawn", ja: "ポーンを昇格させる"
-          set man.kind = promo
+        set man.kind = promo
         set ep_x = dst.x if double else -1
         set ep_y = (src.y + dst.y) // 2 if double else -1
         set halfmoves = 0 if irreversible else halfmoves + 1
         set to_move = left_of(current)
-        set stuck = not can_act(step, to_move)
-        set checked = in_check(to_move)
         if irreversible:
           set history = []
         end turn
@@ -234,4 +215,4 @@ view:
   on button {en: "Offer a draw", ja: "引き分けを提案"} -> offer_draw
   on button {en: "Claim a draw", ja: "引き分けを申請"} -> claim_draw
   on button {en: "Resign", ja: "投了"} -> resign
-  prompt for step.promo: {en: "Promote the pawn to", ja: "ポーンの昇格先"}
+  prompt for step: {en: "Move a piece, or choose its promotion", ja: "駒を動かす、または昇格先を選ぶ"}

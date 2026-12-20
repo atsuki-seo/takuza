@@ -28,15 +28,16 @@ rules:
     var agreed: bool = false
     var resigned: bool = false
 
-  var ko: Cell of board? = none
   var passes: int = 0
   var to_move: Player = players[1] if handicap >= 2 else players[0]
+  var seen: list of list of int = []
 
   setup:
     let stars = [board[6, 2], board[2, 6], board[6, 6], board[2, 2], board[4, 4]]
     if handicap >= 2:
       for each i in 0..handicap - 1:
         put Stone(owner: players[0]) to stars[i]
+    set seen += position()
 
   flow:
     repeat until all(players, .agreed):
@@ -59,30 +60,29 @@ rules:
 
   fn libs_at(n: Cell of board) -> int = count(neighbors(chain_at(n)), .empty)
 
-  fn legal(c: Cell of board) -> bool = (
-    c.empty and c != ko and (
-      any(adjacent(c), .empty)
-      or any(adjacent(c) as n, n.top?.owner == current and libs_at(n) > 1)
-      or any(adjacent(c) as n, n.top?.owner == left_of(current) and libs_at(n) == 1)))
+  fn position() -> list of int = values(board, sum(it, 1 + .owner.seat))
 
-  action place(c in board where legal(c)):
+  fn fresh() -> bool:
+    let key = position()
+    not any(seen, it == key)
+
+  action place(c in board where .empty):
     label en: "Place a stone", ja: "石を置く"
+    after libs_at(c) > 0 and fresh()
     do:
       put Stone(owner: current) to c
       let caught = chains(left_of(current)) where liberties(it) == 0
       for each g in caught:
         for each x in g:
           move x.pieces to current.prisoners
-      if sum(caught, .count) == 1 and chain_at(c).count == 1 and libs_at(c) == 1:
-        set ko = first(first(caught))
-      else:
-        set ko = none
       set passes = 0
+
+  on action_done(place, _):
+    set seen += position()
 
   action pass():
     label en: "Pass", ja: "パス"
     do:
-      set ko = none
       set passes += 1
 
   action resign():

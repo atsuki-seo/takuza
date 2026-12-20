@@ -172,6 +172,7 @@ param_binds     ::= param_bind ( "," param_bind )*
 param_bind      ::= name "in" expr
 action_item     ::= label_line
                   | "when" expr NEWLINE
+                  | "after" expr NEWLINE
                   | "do" ":" block
 
 fn_decl         ::= "fn" name "(" [ typed_params ] ")" "->" type fn_body

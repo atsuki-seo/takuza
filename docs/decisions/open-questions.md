@@ -318,9 +318,10 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Legality after the move
 
-- **Status.** Open.
-- **Choice.** An action clause that the engine checks on the state after the body, and that removes the move from the legal set when it fails. Source: [gap summary S05](../research/gaps/summary.md#s05). Arena report: [legality-after-move](../research/arena/legality-after-move.md).
-- **Alternatives.** Keep predicting the result in the domain. Or reject the move after the body as a rule fault, which stops the match.
+- **Status.** Changed in 0.3.
+- **Choice.** An action may have one clause `after P`, with `P` of type `bool`. The engine runs the body and its triggers on a copy of the state, stops before `action_done`, and evaluates `P` there. The move is legal only when `P` holds. The trial runs inside the candidate check of the complete tuple, so a fault or a step overrun in it makes the move not legal and the match goes on. An accepted move keeps the trial state, so the body runs once, and its records follow the record of the move. The trial may not ask, roll, take `random`, shuffle, draw from a stack with `refill`, or call `can_act` (`E0306`, a new context kind `Trial`). In `after`, a piece keeps the face label of its place before the trial. A promotion becomes a parameter, and superko compares the key of the trial state with keys that an `action_done` trigger recorded. [SPEC.md section 9.4](../../specs/komaji/SPEC.md#94-legality-after-the-move), [CHECKER.md sections 7 and 9.7](../../specs/komaji/CHECKER.md#7-context-analysis), and [SEMANTICS.md section 8.2](../../specs/komaji/SEMANTICS.md#82-domains-and-the-canonical-search). Source: [gap summary S05](../research/gaps/summary.md#s05). Arena report: [legality-after-move](../research/arena/legality-after-move.md).
+- **Why.** The rule itself becomes the legality test, so chess drops the move threaded through its attack functions as integers, and Go drops the three-way prediction of suicide. The legal set stays a function of the state and the arguments, because the trial reads no stream and no player.
+- **Alternatives.** Keep predicting the result in the domain. Or reject the move after the body as a rule fault, which stops the match. Or a negative clause `reject after P`, a statement that aborts the body, an expression `would(A(args), P)`, a trial that is dropped and run again, or a trial that includes the `action_done` triggers. The [arena report](../research/arena/legality-after-move.md) gives the reasons.
 
 ### Repeated positions
 

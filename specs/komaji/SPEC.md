@@ -676,6 +676,7 @@ Without `actions: N`, a turn lasts until `end turn` or until the player has no l
 action NAME(x in DOMAIN, y in DOMAIN, ...):
   label ...
   when CONDITION
+  after CONDITION
   do:
     EFFECTS
 ```
@@ -684,9 +685,10 @@ An action is a kind of move. Its parameters are its arguments. Each parameter ha
 
 - `where` inside a domain filters the elements. `.` refers to the candidate element.
 - `when` is a condition over the whole action and all its arguments. It is optional.
+- `after` is a condition on the state that the move would produce ([section 9.4](#94-legality-after-the-move)). It is optional.
 - `do` holds the effects. They run with `current` set to the acting player.
 
-A move `NAME(a, b)` is legal when every argument is in its domain, as evaluated in the current state, and `when` holds. [Section 13](#13-legal-move-enumeration) defines how the engine lists legal moves.
+A move `NAME(a, b)` is legal when every argument is in its domain, as evaluated in the current state, `when` holds, and `after` holds in the trial state of the move. [Section 13](#13-legal-move-enumeration) defines how the engine lists legal moves.
 
 ### 9.1 Finite domains
 
@@ -699,6 +701,28 @@ A turn action belongs to the current player. Out-of-turn decisions use `ask`.
 ### 9.3 Simultaneous actions
 
 `simultaneous action` declares an action that players choose in secret during a `simultaneous` flow node. A simultaneous action cannot appear in `allow` or `free` (`E0303`). Inside it, `current` is the player who submitted the move.
+
+### 9.4 Legality after the move
+
+```
+action step(man in board.pieces where .owner == current, dst in board where pseudo(current, man.position, it)):
+  after not in_check(current)
+  do:
+    ...
+```
+
+An action may have one `after P` clause. `P` has type `bool` (`E0201`). It reads the parameters, `current`, and the state, but no local of the body.
+
+The trial state of a move is the state that the move would produce. The engine finds it with a trial. It runs the body on a copy of the state, with `current` set to the actor and the parameters bound. After each statement it runs the trigger queue, as in steps 2 and 3 of [section 12.4](#124-resolving-a-move). The trial ends when the body has finished and the queue is empty, before `action_done` is raised. The engine then evaluates `P` on the copy. A trial that the engine does not keep changes nothing, so the ids of later pieces do not depend on how many trials ran.
+
+- The trial is part of the check of a complete argument tuple ([section 13.2](#132-how-each-construct-becomes-finite)). It runs only for tuples that pass `when`, and it shares the step budget of that check.
+- A rule fault or a step overrun in the trial makes the move not legal, and the match goes on. The engine records the fault in the match diagnostics so that the author can find it.
+- When the engine accepts an `act` move, the trial state becomes the state of the resolution, which goes on at step 4 of [section 12.4](#124-resolving-a-move). The body does not run a second time. The record of the move comes first, then the records of the trial, in the order they were raised.
+- The trial of an action with `after` may not `ask`, `roll`, take `random`, `shuffle`, `draw` from a stack with `refill`, or call `can_act` (`E0306`). That covers the body, `P`, the procedures and functions they call, and the triggers the body can start. A trial is then a function of the state and the arguments. A trigger on `action_done` runs after the trial and may do all of these.
+- A simultaneous action may have `after`. Its trial decides whether a participant has a legal move (step 1 of [section 12.6](#126-simultaneous-resolution)). At resolution, the engine runs the trial again on the state of that moment. A submission whose trial fails is void (step 5). Otherwise its trial state becomes the state of the resolution, as for an `act` move.
+- In `P`, a piece that the trial can move counts as hidden as it was in its place before the trial. Nobody sees a trial, so a move in the trial does not make a face known ([section 14.6](#146-the-option-visibility-rule)). `after` cannot read the top of a hidden deck by drawing it.
+
+A promotion that the mover chooses is a parameter, because the body may not ask. A repeated position is tested by comparing the key of the trial state with keys that an `action_done` trigger recorded ([section 6.1](#61-precedence)).
 
 ## 10. Triggers
 
@@ -805,7 +829,7 @@ The history of a match is the list of accepted moves in order. A timeout move ([
 The engine resolves a move in these steps.
 
 1. Check that the move is in the legal move set of the decision. If it is not, reject it. The state does not change.
-2. Run the effects. For an `act` move these are the action's `do` block. For an `answer` move, the engine resumes the suspended effect.
+2. Run the effects. For an `act` move these are the action's `do` block. For an `answer` move, the engine resumes the suspended effect. For an `act` move or a resolved submission of an action with `after`, the check of step 1 has already run the body and its triggers in the trial, so the engine keeps the trial state and goes on at step 4 ([section 9.4](#94-legality-after-the-move)).
 3. After each effect statement in the action body, run the trigger queue (below).
 4. When the body finishes and the queue is empty, raise `action_done` and run the queue again.
 5. Check the end conditions.
@@ -886,6 +910,8 @@ A rule fault is an error in the rules that the checker could not rule out, such 
 2. The match stops with the status `faulted` and no result.
 3. The platform reports the fault, with the history and a trace, to the creator.
 
+A fault inside a trial is not a fault of the match. It makes the move not legal ([section 9.4](#94-legality-after-the-move)).
+
 Faults should not reach players. The creator tools run random legal playouts before publishing ([architecture.md](../../docs/architecture.md)) to find them.
 
 ## 13. Legal move enumeration
@@ -912,13 +938,14 @@ The engine removes every branch that has no leaf. So a highlighted element alway
 | `xs in bags(S, a..b)` | Every multiset of size `a` to `b`, as a list in the order of `S`. |
 | `D where P` | The elements of `D` for which `P` holds. |
 | `when C` | Complete argument tuples for which `C` holds. |
+| `after P` | Complete argument tuples whose trial state satisfies `P` ([section 9.4](#94-legality-after-the-move)). |
 | `pick N from S` | Every `N`-element combination of `S`. |
 | `pick a..b from S`, `pick up to N from S` | Every combination with a size in the range. |
 | `pick order from S` | Every ordering of `S`, one position per level of the tree. |
 
 An implementation may evaluate a conjunct of `where` or `when` as soon as the parameters it reads are bound, but the result must equal the full product filtered by every condition. Inside a resolution, the step count follows the canonical evaluation of [SEMANTICS.md](SEMANTICS.md), so early evaluation must not change it.
 
-A rule fault while the engine evaluates one candidate, in its domain, its `where` filter, or `when`, makes that candidate not legal. Each candidate has its own step budget equal to the step limit, so a candidate that runs past it is not legal either. The engine records the fault in the match diagnostics and goes on. This holds the same way in the canonical search, in move tree pages, and in move validation. So a player cannot stop a match by sending a move whose check would fault.
+A rule fault while the engine evaluates one candidate, in its domain, its `where` filter, `when`, or the trial of `after`, makes that candidate not legal. Each candidate has its own step budget equal to the step limit, so a candidate that runs past it is not legal either. The engine records the fault in the match diagnostics and goes on. This holds the same way in the canonical search, in move tree pages, and in move validation. So a player cannot stop a match by sending a move whose check would fault.
 
 ### 13.3 Canonical order
 
@@ -996,7 +1023,7 @@ The legal move set itself can leak information. Suppose an action is legal only 
 
 > Every value that decides a player's options must be visible to that player.
 
-For each action and each ask, the checker collects every state read in the domains, the `where` filters, the `when` condition, the ask's option set and count, and the functions they call. It tags each read with the deciding player: `current` for a turn action or a simultaneous action, and the asked player for an ask. Then it checks the reads against [sections 14.1](#141-zone-visibility) and [14.2](#142-variable-visibility).
+For each action and each ask, the checker collects every state read in the domains, the `where` filters, the `when` condition, the `after` condition with the trial it runs ([section 9.4](#94-legality-after-the-move)), the ask's option set and count, and the functions they call. It tags each read with the deciding player: `current` for a turn action or a simultaneous action, and the asked player for an ask. Then it checks the reads against [sections 14.1](#141-zone-visibility) and [14.2](#142-variable-visibility).
 
 | Read | Allowed when |
 | --- | --- |
@@ -1006,7 +1033,7 @@ For each action and each ask, the checker collects every state read in the domai
 | An `owner_only` variable | Same as above. |
 | A face field in a `hidden` or `count_only` zone, or a `hidden` variable | Never. |
 
-The checker treats reveals as absent, because a reveal is a run-time fact. One exception holds inside an effect body: after `reveal X to players`, every player knows the face of `X` for the rest of that body ([CHECKER.md section 9.6](CHECKER.md#96-knowledge-in-effect-bodies)). A violation is `E0802`. The rule applies to the option set, not to the effects: an effect may read anything, because effects run on the server and their results reach players only through projections.
+The checker treats reveals as absent, because a reveal is a run-time fact. One exception holds inside an effect body: after `reveal X to players`, every player knows the face of `X` for the rest of that body ([CHECKER.md section 9.6](CHECKER.md#96-knowledge-in-effect-bodies)). Inside a trial, no move makes a face known, because nobody sees a trial. A violation is `E0802`. The rule applies to the option set, not to the effects: an effect may read anything, because effects run on the server and their results reach players only through projections.
 
 ### 14.7 Spectators
 
@@ -1128,7 +1155,7 @@ These cases need a rule:
 - In a `Stack`, a tap goes to the topmost child that has a live element under the pointer, and passes through the children above it ([builtin-parts.md](builtin-parts.md#stack)).
 - When a `tap` binding and a `select` binding share elements, a tap runs the `tap` binding, and a long press or a secondary click starts selection mode for the `select` binding. A drag starts only when the pointer moves past a small threshold, so a long press that does not move never starts a drag.
 
-The arguments on the right side are expressions over the gesture names, `me`, literals, and projected state. Arguments may be left out at the end. When a gesture fills only the first arguments, the client completes the move with a prompt for the rest ([section 15.7](#157-prompts)).
+The arguments on the right side are expressions over the gesture names, `me`, literals, and projected state. Arguments may be left out at the end. When a gesture fills only the first arguments, the client completes the move with a prompt for the rest ([section 15.7](#157-prompts)). When the move tree holds exactly one completion, the client sends that move without a prompt, so a chess move that is not a promotion needs no choice of piece.
 
 ### 15.6 Highlighting and blocking
 
@@ -1326,6 +1353,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0302` | An action parameter has no finite domain. |
 | `E0303` | A simultaneous action is in `allow` or `free`, or a turn action is in a `simultaneous` node. |
 | `E0305` | `end turn` can run where no turn is running. |
+| `E0306` | The trial of an action with `after` can ask, roll, take `random`, shuffle, draw from a stack with `refill`, or call `can_act`. |
 | `W0304` | A decision can have more move tree nodes than the move budget. |
 | `E0402` | `setup` contains an `ask`, or can start a trigger that contains one. |
 | `E0501` | A function or procedure calls itself, directly or indirectly, or the domains and `when` of an action reach `can_act` of that action. |

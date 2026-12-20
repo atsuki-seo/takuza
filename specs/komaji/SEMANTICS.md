@@ -661,7 +661,7 @@ fn shuffle_zone(s: &mut State, cx: &mut Cx, z: ZoneInst) -> Result<(), Fault> {
 
 **`Remove`.** Evaluate `item`. For each piece in order: take its snapshot, take it out of its container, clear its reveal set, set `removed = true`, then `emit(Leave { removed: true, .. })` and `raise(leave(piece, zone))`. Element charge: the number of pieces.
 
-**`EndTurn`.** Set `end_turn = true` on the turn of the `Turns` or `Single` frame at the top of the cursor. The checker allows `end turn` only where a turn is running (`E0305`), so that frame exists. In a `turn_start` trigger, the flag ends the turn before its first decision ([section 7.5](#75-turns), [SPEC.md section 7](SPEC.md#7-effects)).
+**`EndTurn`.** Set `end_turn = true` on the turn of the `Turns` or `Single` frame at the top of the cursor. The checker allows `end turn` only where a turn is running (`E0305`), so that frame exists. The one exception is a trial that `can_act` runs where no turn is running ([section 8.2](#82-domains-and-the-canonical-search)). There `EndTurn` does nothing, because the engine drops the copy. In a `turn_start` trigger, the flag ends the turn before its first decision ([section 7.5](#75-turns), [SPEC.md section 7](SPEC.md#7-effects)).
 
 **`If`.** Evaluate each branch condition in order until one is true, and push a frame for its body. If none is true and `else` exists, push a frame for it.
 
@@ -969,7 +969,7 @@ The `Turns` frame keeps the seat of the next position (`seat`), the number of po
 | --- | --- |
 | `Start` | Evaluate `for` with no current player. Drop duplicate players and sort by seat. For each player in seat order, search for a first legal move among the actions of the node in declaration order, with that player current. A player with none is left out: `emit(LeftOut { p })`. If nobody is left, pop. Otherwise set `participants`, set `subs` to one `None` and `replacements` and `counters` to one 0 per participant, set stage `Collect { seq: new_seq(s) }`, and return `Stop::Decision`. |
 | `Collect` | Only `apply` leaves this stage. |
-| `Resolve` | If `i == participants.len()`, pop. Otherwise validate `subs[i]` against the state now, with `participants[i]` current ([section 8.4](#84-validating-a-move)). If it is not legal, also because its check faults ([section 8.2](#82-domains-and-the-canonical-search)), `emit(Void { .. })` and `i += 1`. If it is legal, push a frame for the action body with the parameters bound and current `participants[i]`, and set stage `Body`. |
+| `Resolve` | If `i == participants.len()`, pop. Otherwise validate `subs[i]` against the state now, with `participants[i]` current ([section 8.4](#84-validating-a-move)). If it is not legal, also because its check faults ([section 8.2](#82-domains-and-the-canonical-search)), `emit(Void { .. })` and `i += 1`. If it is legal and the action has `after`, the state becomes the trial state that validation found, and the engine emits the trial's records in the order they were raised ([section 9.2](#92-the-procedure)). If it is legal without `after`, push a frame for the action body with the parameters bound and current `participants[i]`. Either way, set stage `Body`. |
 | `Body` | Set stage `Done`. `raise(action_done(action, p), Some(p))` for the submission at `i`. |
 | `Done` | `end_check`. `i += 1`. Set stage `Resolve`. |
 
@@ -1057,10 +1057,7 @@ fn first_legal(s: &State, cx: &mut Cx, actions: &[u32], p: u32) -> Result<Option
 fn search(s: &State, cx: &mut Cx, a: u32, p: u32, args: &mut Vec<Value>) -> Result<bool, Fault> {
     let params = &action(a).params;
     if args.len() == params.len() {
-        return Ok(match &action(a).when {
-            Some(w) => candidate(cx, a, |cx| eval(w, args, p, cx))?.map_or(false, |v| v.as_bool()),
-            None => true,
-        });
+        return Ok(candidate(cx, a, |cx| complete(s, cx, a, p, args))?.map_or(false, |l| l.legal));
     }
     let (src, pred) = split_domain(&params[args.len()]);
     if pred.is_some() { cx.charge(1)? }                   // the Filter node
@@ -1089,11 +1086,38 @@ fn candidate<T>(cx: &mut Cx, a: u32, check: impl FnOnce(&mut Cx) -> Result<T, Fa
         Err(kind) => { cx.diagnostics.push(CandidateFault { action: a, kind }); Ok(None) }
     }
 }
+
+struct Leaf { legal: bool, trial: Option<(State, Vec<Record>)> }
+
+// `when`, then the trial of `after`, for one complete tuple, inside one candidate check.
+fn complete(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<Leaf, Fault> {
+    if let Some(w) = &action(a).when {
+        if !eval(w, args, p, cx)?.as_bool() { return Ok(Leaf { legal: false, trial: None }) }
+    }
+    let Some(after) = &action(a).after else { return Ok(Leaf { legal: true, trial: None }) };
+    let (t, records) = trial(s, cx, a, p, args)?;
+    let legal = eval_on(&t, after, args, p, cx)?.as_bool();
+    Ok(Leaf { legal, trial: legal.then(|| (t, records)) })
+}
+
+fn trial(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<(State, Vec<Record>), Fault> {
+    let mut t = s.clone();                                // or an undo log (section 9.1)
+    t.exec.frames.clear();                                // can_act may run inside a running body
+    t.exec.queue.clear();
+    let outer = std::mem::take(&mut cx.records);          // the trial's records stay apart
+    push_body(&mut t, a, args, Some(p));
+    let r = run_exec(&mut t, cx);                         // cannot suspend: E0306
+    let records = std::mem::replace(&mut cx.records, outer);
+    r?;
+    Ok((t, records))
+}
 ```
 
 The search runs with `p` as the current player. During a resolution, every search this document calls for charges its steps to the resolution. Engines must follow this procedure during a resolution, including the order of `where` and `when`. SPEC.md lets an implementation evaluate conditions early when it builds the move tree, but inside a resolution the step count follows this canonical evaluation ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
 
-**Candidate faults.** A rule fault while the engine checks one candidate makes that candidate not legal, and the search goes on ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). A fault in the domain of a parameter, given the arguments before it, removes every value of that parameter. A fault in `where` removes that value. A fault in `when` removes that argument tuple. The engine records each such fault in the diagnostics of the call, as `CandidateFault { action, kind }`. The steps that the check charged before the fault stay charged. The canonical search, the move tree ([section 8.3](#83-the-move-tree)), and validation ([section 8.4](#84-validating-a-move)) all follow this rule. So a player whose move would make the check fault gets a rejection, and the match goes on.
+**Trials.** A complete tuple of an action with `after` passes `when` and then its trial, in one candidate check with one budget ([SPEC.md section 9.4](SPEC.md#94-legality-after-the-move)). `trial` runs the body on a copy of the state with an empty frame stack and an empty queue, and runs the queue after each statement as `run_exec` does. It stops when the frames and the queue are empty. That is before `action_done`, because only the flow raises it ([section 7.5](#75-turns)). `eval_on` evaluates `after` on the copy. A trial charges what the body, its triggers, and `after` charge, and nothing for the copy. The search drops the copy and its records. Only `apply` keeps them ([section 9.2](#92-the-procedure)). New pieces of a dropped copy take ids that the state never sees, so later ids do not depend on how many trials ran ([section 2.3](#23-piece-ids)). A trial reads no stream and no player, so every engine finds the same legal set and charges the same steps.
+
+**Candidate faults.** A rule fault while the engine checks one candidate makes that candidate not legal, and the search goes on ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). A fault in the domain of a parameter, given the arguments before it, removes every value of that parameter. A fault in `where` removes that value. A fault in `when` or in the trial of `after` removes that argument tuple. The engine records each such fault in the diagnostics of the call, as `CandidateFault { action, kind }`. The steps that the check charged before the fault stay charged. The canonical search, the move tree ([section 8.3](#83-the-move-tree)), and validation ([section 8.4](#84-validating-a-move)) all follow this rule. So a player whose move would make the check fault gets a rejection, and the match goes on.
 
 **Candidate budgets.** Each candidate check has a step budget of its own, equal to the step limit ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). `cx.charge` fails with `StepLimit` when the steps pass `cx.candidate_limit`, and also, inside a resolution, when they pass the resolution's limit. A check that runs past its own budget makes that candidate not legal, like any other fault. Only a resolution that runs past its own limit ends as a rule fault. Validation and move tree pages run outside every resolution, so for them a heavy candidate is only not legal. A player therefore cannot stop a match with a move whose check is expensive.
 
@@ -1115,12 +1139,14 @@ Building the tree outside a resolution may use any order of evaluation, as long 
 Validation decides whether a move is in the legal set of the current decision. It runs inside `apply` and charges its steps to the resolution.
 
 ```rust
-fn valid_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<bool, Fault> {
-    if args.len() != action(a).params.len() { return Ok(false) }
-    Ok(candidate(cx, a, |cx| check_args(s, cx, a, p, args))?.unwrap_or(false))   // section 8.2
+const NOT_LEGAL: Leaf = Leaf { legal: false, trial: None };
+
+fn valid_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<Leaf, Fault> {
+    if args.len() != action(a).params.len() { return Ok(NOT_LEGAL) }
+    Ok(candidate(cx, a, |cx| check_args(s, cx, a, p, args))?.unwrap_or(NOT_LEGAL))   // section 8.2
 }
 
-fn check_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<bool, Fault> {
+fn check_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<Leaf, Fault> {
     let params = &action(a).params;
     let mut bound = vec![];
     for (k, v) in args.iter().enumerate() {
@@ -1133,14 +1159,14 @@ fn check_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<
                                       cx.charge(c.len())?; is_multiset_in_order(v, &c) && size_in(v, l, h, i32::MAX) }
             other => { let c = eval(other, &bound, p)?; contains_charging(&c, v, cx)? }
         };
-        if !member { return Ok(false) }
+        if !member { return Ok(NOT_LEGAL) }
         if let Some(f) = pred {
             cx.charge(2)?;                                // the Filter node and its one tested element
-            if !eval_lambda(f, v, &bound, p)?.as_bool() { return Ok(false) }
+            if !eval_lambda(f, v, &bound, p)?.as_bool() { return Ok(NOT_LEGAL) }
         }
         bound.push(v.clone());
     }
-    Ok(match &action(a).when { Some(w) => eval(w, &bound, p)?.as_bool(), None => true })
+    complete(s, cx, a, p, &bound)                         // `when`, then the trial (section 8.2)
 }
 ```
 
@@ -1148,7 +1174,7 @@ Validation tests a lazy source directly. A `Range` source costs its node and its
 
 `contains_charging` compares `v` with each element in order, charges 1 per comparison, and stops at the first equal element. `is_sublist_in_order` is true when `v` is a list of distinct positions of `c` in increasing order, compared by equality. `is_multiset_in_order` is the same with positions that may repeat, in non-decreasing order.
 
-A fault anywhere in `check_args` makes the move not legal, as for any candidate. The move is rejected, the diagnostics hold the fault, and the state stays as it was ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
+A fault anywhere in `check_args`, the trial included, makes the move not legal, as for any candidate. The move is rejected, the diagnostics hold the fault, and the state stays as it was ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
 
 An answer is valid when it matches the waiting ask. Validation reads only the options that the waiting ask holds, so it cannot fault except by `StepLimit`.
 
@@ -1198,10 +1224,15 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
         (Act { action, args }, Turn { player, .. }) if mv.player == player => {
             if !turn_allows(&s, *action) { return Err(Reject(Illegal)) }
             // Validation runs outside the resolution, so every candidate fault, StepLimit included, makes the move illegal.
-            if !valid_args(&s, &mut cx, *action, player, args).map_err(Fault)? { return Err(Reject(Illegal)) }
+            let leaf = valid_args(&s, &mut cx, *action, player, args).map_err(Fault)?;
+            if !leaf.legal { return Err(Reject(Illegal)) }
+            let kept = leaf.trial.map(|(t, records)| { s = t; records });   // the trial state, after the body
             s.move_count += 1;
             cx.emit(Act { player, action: *action, args: snaps(args) });
-            push_body(&mut s, *action, args, Some(player));
+            match kept {
+                Some(records) => cx.records.extend(records),             // after the act record, in the order raised
+                None => push_body(&mut s, *action, args, Some(player)),
+            }
             set_turns_stage(&mut s, Body { action: *action });
         }
         (Answer { ask, choice }, Ask { player, .. }) if mv.player == player => {
@@ -1220,7 +1251,7 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
             if mv.timeout && replaced { return Err(Reject(Illegal)) }
             if replaced && replacements(&s)[k] >= 20 { return Err(Reject(ReplaceLimit)) }
             if !node_lists(&s, *action) { return Err(Reject(Illegal)) }
-            if !valid_args(&s, &mut cx, *action, mv.player, args).map_err(Fault)? { return Err(Reject(Illegal)) }
+            if !valid_args(&s, &mut cx, *action, mv.player, args).map_err(Fault)?.legal { return Err(Reject(Illegal)) }
             if replaced { replacements_mut(&mut s)[k] += 1 } else { s.move_count += 1 }
             counters_mut(&mut s)[k] = *counter;
             subs_mut(&mut s)[k] = Some(Submission { action: *action, args: args.clone() });
@@ -1244,6 +1275,7 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
 ```
 
 - `push_body` pushes a frame for the action body with each parameter binder bound to its argument and the given current player.
+- For an action with `after`, validation has already run the body in the trial. `apply` keeps the trial state and its records, so the body runs once ([SPEC.md section 9.4](SPEC.md#94-legality-after-the-move)). A submission drops its trial when it is stored. Stage `Resolve` runs the trial again on the state of that moment and keeps it ([section 7.6](#76-simultaneous)).
 - The step counter covers validation, the effects, the triggers, and the flow up to the next decision. That is the resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit).
 - A submission that is not the last one only stores the move. `advance` then finds the `Collect` stage and returns at once.
 - `Ignored` is not a rejection of the move as illegal. It means that the engine already accepted this submission or a newer one from that participant. The state does not change, and the move does not enter the history ([SPEC.md section 12.2](SPEC.md#122-decision-points)). The counter check comes before every other check of a submission, so it charges no step. A rejected submission does not move the counter.
@@ -1562,6 +1594,7 @@ The conformance corpus holds:
 - a rejected move of each kind: a stale sequence number, a wrong player, an illegal argument, an answer that is not an option, a timeout submission after a submission, and an id of a piece that the mover sees as a handle,
 - a submission with an old counter, which the engine ignores, after a newer one,
 - a candidate fault in a `where` filter, in the canonical search and in validation, with the match going on,
+- an action with `after`: a move whose `after` fails, a move whose trial faults, and an accepted move, whose trial records follow its act record,
 - a `draw` from an empty stack whose refill zone is empty too,
 - a history that ends in each fault kind of [section 4.7](#47-rule-faults) that a game can reach,
 - a simultaneous node with replacements, a rejected 21st replacement, a void submission, and a participant left out,
