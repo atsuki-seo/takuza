@@ -330,7 +330,7 @@ Each call of `init` and `apply` has one step counter that starts at 0. It is one
 2. **Element charge.** The nodes and statements in the tables below charge for each element they produce, test, or process. [SPEC.md section 12.8](SPEC.md#128-step-limit) counts each item of a list literal, each element that a built-in, a range, or a filter visits, and each element of a value that a store writes, nested ones included ([section 4.6](#46-stores-and-clamping)). This document counts every other operation over a collection that the engine provides in the same way.
 3. **Search charge.** The search for a legal move charges as [section 8.2](#82-domains-and-the-canonical-search) defines. The check of a move charges in the same way on a counter of its own ([section 8.4](#84-validating-a-move)).
 
-After every charge, if the counter exceeds the limit (the header's `max_steps`, or 100,000), the call raises the fault `StepLimit`. The engine adds an element charge before it builds the collection, so a huge range faults before it is built.
+After every charge, if the counter exceeds the limit (the header's `max_steps`, or 100,000), the call raises the fault `StepLimit`. The engine adds an element charge before it builds the collection, so a huge range faults before it is built. A statement adds its element charge one element at a time, before the work on each element ([section 5.3](#53-statements)).
 
 Element charges of expression nodes:
 
@@ -595,7 +595,7 @@ A compound statement (`If`, `ForEach`, `Match`, `CallProc`) completes when the f
 
 ### 5.3 Statements
 
-Each statement costs its node charge of 1 when it starts, plus the expression charges of what it evaluates, plus the element charge given here.
+Each statement costs its node charge of 1 when it starts, plus the expression charges of what it evaluates, plus the element charge given here. A statement adds its element charge one element at a time. It charges for an element just before it works on that element, so a fault in the middle of a statement leaves charged the elements before it and the element that faulted, and no later one. `Shuffle` and `Random` charge their count at once, before they start.
 
 **`Let`.** Evaluate `value`. Bind it.
 
@@ -614,9 +614,9 @@ Each statement costs its node charge of 1 when it starts, plus the expression ch
 
 The new value of `assign`, `add`, and `sub` goes through `coerce` ([section 4.6](#46-stores-and-clamping)), and the store count of the place grows by 1. For `insert`, `append`, and each element of `insert_all` and `append_all`, only the element goes through `coerce`, with the element type, and the elements already in the place are not walked again. `coerce` charges the elements that it walks, so `set grid = c` charges every element of `c`, nested ones included. Writing a field of a removed piece is the fault `Removed`.
 
-**`Move`.** Evaluate `item`, then `to`. If `item` is a piece, move it. If it is a collection, move each piece in collection order. Each piece is one `relocate` ([section 5.4](#54-moving-a-piece)). Element charge: the number of pieces.
+**`Move`.** Evaluate `item`, then `to`. If `item` is a piece, move it. If it is a collection, move each piece in collection order. Each piece is one `relocate` ([section 5.4](#54-moving-a-piece)). Element charge: 1 for each piece, before its `relocate`.
 
-**`Put`.** Evaluate `n`, then each given field value in `Put.fields` order, then the default of each other field in `ComponentDecl.fields` order, then `to`. Each value goes through `coerce` with the field type. Then create `max(n, 0)` pieces, one at a time, each with its own copy of the field values. Creating the piece with id 10,000 is the fault `PieceLimit`. Each new piece takes the next id, `removed = false`, the field values, a store count of 0 for each field, an empty reveal set, and epoch 0. It enters the destination as in [section 5.4](#54-moving-a-piece), without a leave. Then `emit(Enter { created: true, .. })` and `raise(enter(piece, zone))`. Element charge: the number of pieces, plus for each piece the number of elements in its field values, nested ones included.
+**`Put`.** Evaluate `n`, then each given field value in `Put.fields` order, then the default of each other field in `ComponentDecl.fields` order, then `to`. Each value goes through `coerce` with the field type. Then create `max(n, 0)` pieces, one at a time, each with its own copy of the field values. Creating the piece with id 10,000 is the fault `PieceLimit`. Each new piece takes the next id, `removed = false`, the field values, a store count of 0 for each field, an empty reveal set, and epoch 0. It enters the destination as in [section 5.4](#54-moving-a-piece), without a leave. Then `emit(Enter { created: true, .. })` and `raise(enter(piece, zone))`. Element charge: for each piece, before the engine creates it, 1 plus the number of elements in its field values, nested ones included.
 
 **`Draw`.** Evaluate `n`, then `from`, then `to`.
 
@@ -626,16 +626,16 @@ for _ in 0..max(n, 0) {
         if let Some(r) = refill_zone(z) {             // the same player's zone when both are per-player
             if !zone_is_empty(r) {
                 for p in zone_pieces(r) {             // a snapshot, in zone order
-                    relocate(s, cx, p, Dest::Zone(z))?;   // pushes onto the top of z
                     cx.charge(1)?;
+                    relocate(s, cx, p, Dest::Zone(z))?;   // pushes onto the top of z
                 }
                 shuffle_zone(s, cx, z)?;              // charges its own count
             }
         }
         if zone_is_empty(z) { break }
     }
-    relocate(s, cx, stack_top(z), d)?;
     cx.charge(1)?;
+    relocate(s, cx, stack_top(z), d)?;
 }
 ```
 
@@ -662,15 +662,15 @@ fn shuffle_zone(s: &mut State, cx: &mut Cx, z: ZoneInst) -> Result<(), Fault> {
 }
 ```
 
-**`Roll`.** Evaluate `dice`. Let `k = sides`. Draw `1 + uniform(k)` for each of `max(dice, 0)` dice, in order. The total is the checked sum. When the binder type is `int`, bind the first value. Otherwise bind the `List` of values. Then `emit(Rolled { total, values })` and `raise(rolled(total))`. Element charge: the number of dice.
+**`Roll`.** Evaluate `dice`. Let `k = sides`. Draw `1 + uniform(k)` for each of `max(dice, 0)` dice, in order. The total is the checked sum. When the binder type is `int`, bind the first value. Otherwise bind the `List` of values. Then `emit(Rolled { total, values })` and `raise(rolled(total))`. Element charge: 1 for each die, before it is drawn.
 
 **`Random`.** Evaluate `n`, then `from`. Run [section 10.2](#102-uniform-shuffle-roll-and-random). When the binder type is a list, bind the `List` of chosen elements. Otherwise bind the one element. No record and no event. Element charge: `from.count`.
 
 **`Ask`.** [Section 5.5](#55-asks).
 
-**`Reveal`.** Evaluate `item`, then `to`. For each piece in order, and for each player in order: add the seat to the reveal set, keeping it ascending and without duplicates, then `emit(Revealed { .. })` and `raise(revealed(piece, player))`. The event is raised even when the seat was already in the set. Element charge: the number of piece and player pairs.
+**`Reveal`.** Evaluate `item`, then `to`. For each piece in order, and for each player in order: add the seat to the reveal set, keeping it ascending and without duplicates, then `emit(Revealed { .. })` and `raise(revealed(piece, player))`. The event is raised even when the seat was already in the set. Element charge: 1 for each piece and player pair, before the engine adds the seat.
 
-**`Remove`.** Evaluate `item`. For each piece in order: take its snapshot, take it out of its container, clear its reveal set, set `removed = true`, then `emit(Leave { removed: true, .. })` and `raise(leave(piece, zone))`. Element charge: the number of pieces.
+**`Remove`.** Evaluate `item`. For each piece in order: take its snapshot, take it out of its container, clear its reveal set, set `removed = true`, then `emit(Leave { removed: true, .. })` and `raise(leave(piece, zone))`. Element charge: 1 for each piece, before the engine takes its snapshot.
 
 **`EndTurn`.** Set `end_turn = true` on the turn of the `Turns` or `Single` frame at the top of the cursor. The checker allows `end turn` only where a turn is running (`E0305`), so that frame exists. The one exception is a trial that `can_act` runs where no turn is running ([section 8.2](#82-domains-and-the-canonical-search)). There `EndTurn` does nothing, because the engine drops the copy. In a `turn_start` trigger, the flag ends the turn before its first decision ([section 7.5](#75-turns), [SPEC.md section 7](SPEC.md#7-effects)).
 

@@ -462,6 +462,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** A store, its coercion, and a list literal charged no element steps. `values(a, i => b)` returns `n` lists of `n` elements for `n` visits, so one resolution within the step limit stored a value of tens of tebibytes, and every engine had to encode and hash it.
 - **Alternatives.** Charge the store for each element and `coerce` again for each integer that it clamps, which charges a list of integers twice for one walk. Or charge `values` and `concat` for the nested elements of their results, which charges values that are never stored and still leaves a store of a shared list unbounded.
 
+### The moment of an element charge
+
+- **Status.** Changed in 0.3.
+- **Choice.** A statement adds its element charge one element at a time, just before the work on that element. `put`, `move`, `remove`, `reveal`, `draw`, `roll`, and the set operations that take a collection all do so. `shuffle` and `random` charge their count at once, before they start. So a fault in the middle of a statement leaves the same steps in every engine. [SEMANTICS.md section 4.2](../../specs/komaji/SEMANTICS.md#42-steps) and [section 5.3](../../specs/komaji/SEMANTICS.md#53-statements). Source: [interrogate D5](../research/interrogate-determinism.md).
+- **Why.** The element charges of `put`, `move`, `remove`, and `reveal` named no moment, and `draw` charged after each piece. The steps of a check stay charged after a candidate fault, so `put 9000 token to shelf` into three slots cost three steps in one engine and 9,000 in another, and only one of them reached the step limit.
+- **Alternatives.** Charge the whole count before the statement starts, as an expression charges before it builds a collection, which charges pieces that a fault keeps from being made.
+
 ## Visibility
 
 ### Owner of pieces in global zones
