@@ -597,8 +597,8 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 | --- | --- |
 | Header | Required keys `version` and `players`. `version` is a semantic version string. `players` is an integer literal or a range literal with `1 <= min <= max`. `timeout`, `max_moves`, and `max_steps` are positive integer literals. An unknown key, a missing key, a repeated key, or a bad value is `E0004`. |
 | `rules` | At most one `setup` and exactly one `flow`. Otherwise `E0004`. |
-| Enum | Each member passes exactly one value per data field (`E0201`). Each value is a constant expression (`E0207`) of the field type. A constant expression uses only literals, unary minus, `+ - * // %`, enum members, `none`, and list literals of constants. |
-| Component | Field types are well formed. A field default is a constant expression (`E0207`). |
+| Enum | Each member passes exactly one value per data field (`E0201`). Each value is a constant expression (`E0207`) of the field type. A constant expression uses only literals, unary minus, `+ - * // %`, enum members, and list literals of constants. It never uses `none`, because a data field never has an optional type ([section 4.1](#41-well-formed-types)). |
+| Component | Field types are well formed. A field default is a constant expression (`E0207`) or `none`. |
 | Zone | The components of `of` exist (`E0102`). `refill from R` is allowed only on a stack (`E0201`). `R` is a container zone whose components are a subset of this zone's (`E0201`). When this zone is global, `R` is global. When both are per-player, `R` is the same player's zone (`E0201`). Cell fields only on a spatial zone, and `edge A, B` only on a graph, with `A` and `B` members of its enum (`E0201`). A global `owner_only` zone requires every component in `of` to have a field `owner` of type `Player` (`E0801`, one diagnostic per component). |
 | Variable | The initializer checks against the type as a range entry. A map type takes a `MapFill`. `owner_only` on a global variable is `E0805`. |
 | Option | The type is well formed ([section 4.1](#41-well-formed-types)). The default is a constant expression (`E0207`) of the type. |
