@@ -100,8 +100,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### An empty statement
 
-- **Status.** Open.
-- **Choice.** A statement that does nothing, so that a block such as a `match` case may be empty. Source: [gap summary S13](../research/gaps/summary.md#s13).
+- **Status.** Changed in 0.3.
+- **Choice.** `pass` alone on a statement line does nothing, so a block such as a `match` case can have no effect. `pass` is a contextual keyword, the one word that starts a statement and is not reserved. Anywhere else it is an ordinary name. [SPEC.md section 3.5](../../specs/komaji/SPEC.md#35-keywords) and [section 7](../../specs/komaji/SPEC.md#7-effects). Source: [gap summary S13](../research/gaps/summary.md#s13).
+- **Why.** `catan.kmj` and `go.kmj` name an action `pass`. A reserved `pass` would break them, and a call `pass()` never stands alone on its line, so the grammar has one reading for each line.
 - **Alternatives.** Keep `if` chains, which lose the coverage check of `match`.
 
 ### Naming the element of a filter

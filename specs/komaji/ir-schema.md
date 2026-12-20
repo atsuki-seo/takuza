@@ -321,6 +321,7 @@ Notes:
 - `Put.fields` lists the fields that the source gives. Each other field takes its `default`.
 - The type of `Roll.bind` and `Random.bind` tells one value from a list.
 - `Match` case `members` holds `enum:E.m` ids.
+- `pass` has no node. A block that holds only `pass` is a `Block` whose `stmts` is empty.
 
 ### 7.1 Set operators
 

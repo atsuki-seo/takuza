@@ -188,6 +188,7 @@ The lexer produces every word as a word token ([SPEC.md section 3.5](SPEC.md#35-
 - At a `name` position of [grammar.ebnf](grammar.ebnf), a reserved keyword is `E0107`. The parser then treats the word as a name and continues, so later errors are still found. Examples: `let set = 3`, `var reveal: int = 0`, `action draw():`, `var until: int = 0`.
 - At an `any_name` position, every word is a name. Examples: `phase reveal:`, `rank: 1..10`, `.set`.
 - A contextual keyword at a `name` position is a name. The parser tries the keyword reading only where the grammar quotes the keyword.
+- `pass` alone on a statement line is the empty statement (`pass_stmt`). `pass(...)` on a statement line is a call, so a procedure or action may be named `pass` ([SPEC.md section 3.5](SPEC.md#35-keywords)).
 - The grammar accepts every word as a custom part prop (`prop_sig`). But `fallback:` reads props as bare names, so stage 3 reports a prop named with a reserved keyword as `E0107` ([SPEC.md section 3.5](SPEC.md#35-keywords)). The props of built-in parts have no such limit.
 - An instance name after `as` in a layout is an `instance_name`. It accepts neither a reserved keyword nor the gesture words `tap`, `drag`, `select`, and `button`, because `on tap.x()` would read two ways ([SPEC.md section 3.5](SPEC.md#35-keywords)). A reserved keyword there is `E0107`, as at a `name` position. A gesture word there is `E0002`, and the help says that `tap`, `drag`, `select`, and `button` cannot name an instance.
 
@@ -299,6 +300,7 @@ An action parameter `x in D` gives `x` a meaning inside `D` ([SPEC.md section 9]
 - A reference to a local becomes `Local(binder id)`. A reference to a declaration holds its id.
 - Constant defaults become explicit ([ir-schema.md section 4](ir-schema.md#4-name-resolution)): `"dir": "clockwise"`, a `for` of `players` on `Simultaneous`, and a count of 1 on `Put` and `Roll`.
 - Each `Ask` gets the id `ask:OWNER.NAME` ([section 2.9](#29-asks-e0108-e0601)). Declarations get the ids of [ir-schema.md section 2.2](ir-schema.md#22-ids).
+- `pass` lowers to nothing. A block of `pass` lines becomes a `Block` with no statements.
 - A layout name with children stays unresolved. Stage 11 decides whether it is a `Slot` or a `PartNode` ([section 10.2](#102-layout-structure-e0901-e0906-e0907-e0908)).
 
 ### 3.4 Rewrites left to elaboration

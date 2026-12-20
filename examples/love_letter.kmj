@@ -79,48 +79,55 @@ rules:
     label en: "Play a card", ja: "カードを出す"
     do:
       move c to current.discards
-      if c.rank == handmaid:
-        set current.protected = true
-      elif c.rank == princess:
-        eliminate(current)
-      elif targets(c.rank).count > 0:
-        let target = ask current: pick 1 from targets(c.rank)
-          label en: "Choose a player", ja: "相手を選ぶ"
-        resolve_card(c.rank, target)
+      match c.rank:
+        handmaid:
+          set current.protected = true
+        princess:
+          eliminate(current)
+        countess:
+          pass
+        guard, priest, baron, prince, king:
+          if targets(c.rank).count > 0:
+            let target = ask current: pick 1 from targets(c.rank)
+              label en: "Choose a player", ja: "相手を選ぶ"
+            resolve_card(c.rank, target)
 
   def resolve_card(r: Rank, t: Player):
-    if r == guard:
-      let guess = ask current: pick 1 from Rank where it != guard
-        label en: "Name a card", ja: "カードを当てる"
-      if first(t.hand).rank == guess:
-        eliminate(t)
-    elif r == priest:
-      reveal t.hand to current
-    elif r == baron:
-      reveal t.hand to current
-      reveal current.hand to t
-      let mine = first(current.hand).rank.value
-      let theirs = first(t.hand).rank.value
-      if mine > theirs:
-        eliminate(t)
-      elif theirs > mine:
-        eliminate(current)
-    elif r == prince:
-      let dropped = first(t.hand)
-      move dropped to t.discards
-      if dropped.rank == princess:
-        eliminate(t)
-      elif deck.count > 0:
-        draw 1 from deck to t.hand
-      else:
-        move aside to t.hand
-    elif r == king:
-      let given = first(current.hand)
-      let taken = first(t.hand)
-      move given to t.hand
-      move taken to current.hand
-      reveal given to current
-      reveal taken to t
+    match r:
+      guard:
+        let guess = ask current: pick 1 from Rank where it != guard
+          label en: "Name a card", ja: "カードを当てる"
+        if first(t.hand).rank == guess:
+          eliminate(t)
+      priest:
+        reveal t.hand to current
+      baron:
+        reveal t.hand to current
+        reveal current.hand to t
+        let mine = first(current.hand).rank.value
+        let theirs = first(t.hand).rank.value
+        if mine > theirs:
+          eliminate(t)
+        elif theirs > mine:
+          eliminate(current)
+      prince:
+        let dropped = first(t.hand)
+        move dropped to t.discards
+        if dropped.rank == princess:
+          eliminate(t)
+        elif deck.count > 0:
+          draw 1 from deck to t.hand
+        else:
+          move aside to t.hand
+      king:
+        let given = first(current.hand)
+        let taken = first(t.hand)
+        move given to t.hand
+        move taken to current.hand
+        reveal given to current
+        reveal taken to t
+      handmaid, countess, princess:
+        pass
 
   def eliminate(p: Player):
     set p.out = true

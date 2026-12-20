@@ -124,7 +124,7 @@ Conventions, which the checker does not enforce:
 
 Komaji has two kinds of keywords.
 
-**Reserved keywords** are the words that can appear inside an expression or at the start of a statement. They are never names of variables, zones, enums, enum members, components, actions, functions, procedures, parameters, or locals (`E0107`).
+**Reserved keywords** are the words that can appear inside an expression or at the start of a statement. They are never names of variables, zones, enums, enum members, components, actions, functions, procedures, parameters, or locals (`E0107`). One word that starts a statement is not reserved: `pass` is the empty statement only when it stands alone on its line ([section 7](#7-effects)), so `action pass` and the call `pass()` stay valid.
 
 ```
 and as ask draw elif else end false for if in is let match move none not or
@@ -137,7 +137,7 @@ put random remove reveal roll set shuffle true until where
 action actions allow back button by cell clockwise component confirm
 count_only counterclockwise def do drag each edge enum events extends
 fallback flow fn from game graph grid hex hidden label layout list look map
-of on once option owner_only part per phase pick player prompt props public
+of on once option owner_only part pass per phase pick player prompt props public
 radius rank refill repeat rounds rules select setup simultaneous skip slots
 stack tap to turn turns up var view when winner zone
 ```
@@ -515,6 +515,7 @@ Effects are the statements in `setup`, `do` blocks, procedures, and triggers. Ea
 
 | Effect | Meaning |
 | --- | --- |
+| `pass` | Does nothing. It fills a block that needs no effect, such as a `match` case for a member without an effect. A line that holds only `pass` is this statement, and `pass` anywhere else is an ordinary name ([section 3.5](#35-keywords)). |
 | `let x = E` | Binds a local name. Locals cannot be reassigned. |
 | `set L = E`, `set L += E`, `set L -= E` | Assigns a variable, a per-player variable, a variable field of a piece, a cell field, or a map entry. On `int`, `+=` and `-=` add and subtract. On a set, they add and remove an element or each element of a collection. On a list, `+=` appends an element or each element of a collection, and `-=` is a type error. A store into a range-typed place clamps ([section 4.1](#41-primitive-types)). |
 | `move X to D` | Moves a piece, or each piece of a collection in order, to destination `D`. `D` is a container zone, a cell, or `bottom(z)`. A stack receives the piece on top. A `slots` zone puts it in the lowest empty slot. A full `slots` zone is a rule fault. A spatial zone is not a destination. Name a cell. A move into the container the piece is already in still raises `leave` and `enter`, puts a stack piece on top, and keeps the reveal set. |
