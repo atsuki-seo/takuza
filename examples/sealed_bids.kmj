@@ -24,7 +24,7 @@ rules:
 
   flow:
     rounds 8:
-      phase offer:
+      phase reveal:
         do:
           draw 1 from treasure_deck to lot
       phase bidding:

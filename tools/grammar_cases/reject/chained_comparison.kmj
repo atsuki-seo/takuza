@@ -1,0 +1,6 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  fn f() -> bool = 1 < 2 < 3

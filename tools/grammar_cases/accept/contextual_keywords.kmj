@@ -1,0 +1,31 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  enum Space: forest, quarry
+  component Card:
+    rank: 1..10
+    label: int
+    public deck_color: int
+  zone deck: stack of Card, hidden
+  zone board: graph Space of Card, public:
+    edge forest, quarry
+  option variant: bool = false
+    label en: "Variant", ja: "変則ルール"
+  var turn: int = 0
+  var from: int = 0
+  flow:
+    phase reveal:
+      turns from players[0] clockwise:
+        actions: 1
+  action step(from in board where .count > 0, to in adjacent(from)):
+    do:
+      move first(from) to to
+      set turn += from.count
+  on rolled(t) as roll_bonus:
+    set turn += t
+
+view:
+  layout:
+    Counter(turn, label: {en: "Turn", ja: "手番"})

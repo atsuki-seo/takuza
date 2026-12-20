@@ -1,5 +1,5 @@
 /*
-  Komaji surface grammar, draft 0.1.
+  Komaji surface grammar, draft 0.2.
 
   Notation: W3C EBNF. "x" is a keyword or symbol, [ x ] is optional,
   x* is zero or more, x+ is one or more, ( ) groups, | separates choices.
@@ -8,12 +8,41 @@
 
   The grammar accepts a superset of valid programs. The checker rejects the
   rest: name resolution, types, finiteness, visibility, and which slot names
-  a container accepts. SPEC.md section 17 lists those checks.
+  a container accepts. SPEC.md section 17 and CHECKER.md list those checks.
 
-  Keywords are reserved. Every quoted word below is a keyword. Built-in names
-  such as players, current, me, it, count, and Player are ordinary NAMEs that
-  the checker resolves.
+  Keywords come in two kinds (SPEC.md section 3.5).
+  - A reserved keyword (hard_kw) is never a name where an expression or a
+    statement can stand. It may still be a field, member, prop, argument,
+    phase, trigger, or event name (any_name).
+  - A contextual keyword (soft_kw) is a keyword only where this grammar quotes
+    it. Everywhere else it is an ordinary name.
 */
+
+/* ---------------------------------------------------------------- Names */
+
+name            ::= NAME
+                  | soft_kw
+any_name        ::= name
+                  | hard_kw
+hard_kw         ::= "and" | "as" | "ask" | "draw" | "elif" | "else" | "end"
+                  | "false" | "for" | "if" | "in" | "is" | "let" | "match"
+                  | "move" | "none" | "not" | "or" | "put" | "random"
+                  | "remove" | "reveal" | "roll" | "set" | "shuffle" | "true"
+                  | "where"
+soft_kw         ::= "action" | "actions" | "allow" | "back" | "button" | "by"
+                  | "cell" | "clockwise" | "component" | "confirm"
+                  | "count_only" | "counterclockwise" | "def" | "do" | "drag"
+                  | "each" | "edge" | "enum" | "events" | "extends"
+                  | "fallback" | "flow" | "fn" | "from" | "game" | "graph"
+                  | "grid" | "hex" | "hidden" | "label" | "layout" | "list"
+                  | "look" | "map" | "of" | "on" | "once" | "option"
+                  | "owner_only" | "part" | "per" | "phase" | "pick"
+                  | "player" | "prompt" | "props" | "public" | "radius"
+                  | "rank" | "refill" | "repeat" | "rounds" | "rules"
+                  | "select" | "setup" | "simultaneous" | "skip" | "slots"
+                  | "stack" | "tap" | "to" | "turn" | "turns" | "until" | "up"
+                  | "var" | "view" | "when" | "winner" | "zone"
+name_list       ::= name ( "," name )*
 
 /* ---------------------------------------------------------------- File */
 
@@ -21,13 +50,14 @@ file            ::= NEWLINE* game_decl rules_decl ( part_decl | view_decl )*
 
 /* ---------------------------------------------------------------- Game header */
 
-game_decl       ::= "game" NAME ":" NEWLINE INDENT game_item+ DEDENT
+game_decl       ::= "game" name ":" NEWLINE INDENT game_item+ DEDENT
 game_item       ::= label_line
-                  | NAME ":" expr NEWLINE
+                  | name ":" expr NEWLINE
 
 label_line      ::= label_clause NEWLINE
 label_clause    ::= "label" label_entry ( "," label_entry )*
-label_entry     ::= NAME ":" STRING
+label_entry     ::= any_name ":" STRING
+label_block     ::= INDENT label_line+ DEDENT
 
 /* ---------------------------------------------------------------- Rules */
 
@@ -36,6 +66,7 @@ rules_item      ::= enum_decl
                   | component_decl
                   | zone_decl
                   | var_decl
+                  | option_decl
                   | per_player_decl
                   | setup_decl
                   | flow_decl
@@ -45,27 +76,27 @@ rules_item      ::= enum_decl
                   | trigger_decl
                   | end_decl
 
-enum_decl       ::= "enum" NAME [ "(" typed_params ")" ] ":" enum_body
+enum_decl       ::= "enum" name [ "(" typed_params ")" ] ":" enum_body
 enum_body       ::= name_list NEWLINE
                   | NEWLINE INDENT enum_member+ DEDENT
-enum_member     ::= NAME [ "(" arg_list ")" ] [ label_clause ] NEWLINE
+enum_member     ::= name [ "(" arg_list ")" ] [ label_clause ] NEWLINE
 
-component_decl  ::= "component" NAME NEWLINE
-                  | "component" NAME ":" NEWLINE INDENT component_item+ DEDENT
+component_decl  ::= "component" name NEWLINE
+                  | "component" name ":" NEWLINE INDENT component_item+ DEDENT
 component_item  ::= field_decl
                   | label_line
-field_decl      ::= [ "public" ] [ "var" ] NAME ":" type [ "=" expr ] NEWLINE
+field_decl      ::= [ "public" ] [ "var" ] any_name ":" type [ "=" expr ] NEWLINE
 
-zone_decl       ::= "zone" NAME ":" zone_kind "of" type_union ( "," zone_option )* zone_tail
+zone_decl       ::= "zone" name ":" zone_kind "of" type_union ( "," zone_option )* zone_tail
 zone_tail       ::= NEWLINE
                   | ":" NEWLINE INDENT zone_item+ DEDENT
 zone_kind       ::= "stack"
                   | "set"
-                  | "slots" add_expr
-                  | "grid" add_expr "by" add_expr
-                  | "hex" "radius" add_expr
-                  | "graph" NAME
-type_union      ::= NAME ( "or" NAME )*
+                  | "slots" INT
+                  | "grid" INT "by" INT
+                  | "hex" "radius" INT
+                  | "graph" name
+type_union      ::= name ( "or" name )*
 zone_option     ::= visibility
                   | "refill" "from" postfix
 visibility      ::= "public"
@@ -73,9 +104,11 @@ visibility      ::= "public"
                   | "owner_only"
                   | "count_only"
 zone_item       ::= "cell" field_decl
+                  | "edge" name "," name NEWLINE
                   | label_line
 
-var_decl        ::= "var" NAME ":" type "=" expr [ "," visibility ] NEWLINE
+var_decl        ::= "var" name ":" type "=" expr [ "," visibility ] NEWLINE
+option_decl     ::= "option" name ":" type "=" expr NEWLINE [ label_block ]
 per_player_decl ::= "per" "player" ":" NEWLINE INDENT ( zone_decl | var_decl )+ DEDENT
 
 setup_decl      ::= "setup" ":" block
@@ -83,7 +116,7 @@ setup_decl      ::= "setup" ":" block
 /* ---------------------------------------------------------------- Types */
 
 type            ::= base_type [ "?" ]
-base_type       ::= NAME
+base_type       ::= name
                   | int_lit ".." int_lit
                   | "list" "of" type
                   | "set" "of" type
@@ -91,7 +124,7 @@ base_type       ::= NAME
 int_lit         ::= [ "-" ] INT
 
 typed_params    ::= typed_param ( "," typed_param )*
-typed_param     ::= NAME ":" type
+typed_param     ::= name ":" type
 
 /* ---------------------------------------------------------------- Flow */
 
@@ -103,7 +136,7 @@ flow_node       ::= phase_node
                   | turns_node
                   | do_node
                   | simultaneous_node
-phase_node      ::= "phase" NAME ":" NEWLINE INDENT ( label_line | flow_node )+ DEDENT
+phase_node      ::= "phase" any_name ":" NEWLINE INDENT ( label_line | flow_node )+ DEDENT
 rounds_node     ::= "rounds" expr ":" flow_block
 repeat_node     ::= "repeat" expr ":" flow_block
                   | "repeat" "until" expr ":" flow_block
@@ -117,20 +150,19 @@ simultaneous_node ::= "simultaneous" name_list [ "for" expr ] NEWLINE
 
 /* ---------------------------------------------------------------- Actions, functions, triggers, end */
 
-action_decl     ::= [ "simultaneous" ] "action" NAME [ "(" [ param_binds ] ")" ] ":" NEWLINE INDENT action_item+ DEDENT
+action_decl     ::= [ "simultaneous" ] "action" name [ "(" [ param_binds ] ")" ] ":" NEWLINE INDENT action_item+ DEDENT
 param_binds     ::= param_bind ( "," param_bind )*
-param_bind      ::= NAME "in" expr
+param_bind      ::= name "in" expr
 action_item     ::= label_line
                   | "when" expr NEWLINE
                   | "do" ":" block
 
-fn_decl         ::= "fn" NAME "(" [ typed_params ] ")" "->" type "=" expr NEWLINE
-def_decl        ::= "def" NAME "(" [ typed_params ] ")" ":" block
+fn_decl         ::= "fn" name "(" [ typed_params ] ")" "->" type "=" expr NEWLINE
+def_decl        ::= "def" name "(" [ typed_params ] ")" ":" block
 
-trigger_decl    ::= "on" event_pattern [ "as" NAME ] [ "when" expr ] ":" block
-event_pattern   ::= NAME "(" [ pattern ( "," pattern )* ] ")"
-pattern         ::= NAME
-                  | NAME "." NAME
+trigger_decl    ::= "on" any_name "(" [ pattern ( "," pattern )* ] ")" [ "as" any_name ] [ "when" expr ] ":" block
+pattern         ::= name
+                  | name "." any_name
 
 end_decl        ::= "end" "when" expr ":" outcome NEWLINE
 outcome         ::= "winner" expr
@@ -157,30 +189,30 @@ stmt            ::= let_stmt
                   | match_stmt
                   | call_stmt
 
-let_stmt        ::= "let" NAME "=" expr NEWLINE
-ask_stmt        ::= "let" NAME "=" "ask" or_expr ":" pick_spec NEWLINE [ INDENT label_line+ DEDENT ]
+let_stmt        ::= "let" name "=" expr NEWLINE
+ask_stmt        ::= "let" name "=" "ask" or_expr ":" pick_spec NEWLINE [ label_block ]
 pick_spec       ::= "pick" pick_count "from" expr
 pick_count      ::= range_expr
                   | "up" "to" add_expr
-roll_stmt       ::= "let" NAME "=" "roll" [ primary ] NAME NEWLINE
-random_stmt     ::= "let" NAME "=" "random" add_expr "from" expr NEWLINE
+roll_stmt       ::= "let" name "=" "roll" [ primary ] NAME NEWLINE
+random_stmt     ::= "let" name "=" "random" add_expr "from" expr NEWLINE
 set_stmt        ::= "set" postfix assign_op expr NEWLINE
 assign_op       ::= "="
                   | "+="
                   | "-="
 move_stmt       ::= "move" expr "to" expr NEWLINE
-put_stmt        ::= "put" [ primary ] NAME [ "(" [ arg_list ] ")" ] "to" expr NEWLINE
+put_stmt        ::= "put" [ primary ] name [ "(" [ arg_list ] ")" ] "to" expr NEWLINE
 draw_stmt       ::= "draw" add_expr "from" postfix "to" expr NEWLINE
 shuffle_stmt    ::= "shuffle" expr NEWLINE
 reveal_stmt     ::= "reveal" expr "to" expr NEWLINE
 remove_stmt     ::= "remove" expr NEWLINE
 end_turn_stmt   ::= "end" "turn" NEWLINE
 if_stmt         ::= "if" expr ":" block ( "elif" expr ":" block )* [ "else" ":" block ]
-for_stmt        ::= "for" "each" NAME "in" expr ":" block
+for_stmt        ::= "for" "each" name "in" expr ":" block
 match_stmt      ::= "match" expr ":" NEWLINE INDENT match_case+ DEDENT
 match_case      ::= name_list ":" block
                   | "else" ":" block
-call_stmt       ::= NAME "(" [ arg_list ] ")" NEWLINE
+call_stmt       ::= name "(" [ arg_list ] ")" NEWLINE
 
 /* ---------------------------------------------------------------- Expressions */
 
@@ -206,12 +238,12 @@ mul_expr        ::= unary ( ( "*" | "//" | "%" ) unary )*
 unary           ::= "-" unary
                   | postfix
 postfix         ::= primary postfix_op*
-postfix_op      ::= "." NAME
-                  | "?." NAME
+postfix_op      ::= "." any_name
+                  | "?." any_name
                   | "[" arg_list "]"
                   | "(" [ arg_list ] ")"
-primary         ::= NAME
-                  | "." NAME
+primary         ::= name
+                  | "." any_name
                   | INT
                   | STRING
                   | "true"
@@ -220,55 +252,54 @@ primary         ::= NAME
                   | "(" expr ")"
                   | "[" [ arg_list ] "]"
                   | "{" text_entry ( "," text_entry )* "}"
-text_entry      ::= NAME ":" STRING
+text_entry      ::= any_name ":" STRING
 
 arg_list        ::= arg ( "," arg )*
-arg             ::= NAME ":" expr
-                  | expr [ "as" NAME ]
-name_list       ::= NAME ( "," NAME )*
+arg             ::= any_name ":" expr
+                  | expr [ "as" name ]
 
 /* ---------------------------------------------------------------- Custom parts */
 
-part_decl       ::= "part" NAME "from" STRING ":" NEWLINE INDENT part_item+ DEDENT
+part_decl       ::= "part" name "from" STRING ":" NEWLINE INDENT part_item+ DEDENT
 part_item       ::= "props" ":" NEWLINE INDENT prop_sig+ DEDENT
                   | "events" ":" NEWLINE INDENT event_sig+ DEDENT
-                  | "fallback" ":" NAME [ "(" [ arg_list ] ")" ] NEWLINE
+                  | "fallback" ":" name [ "(" [ arg_list ] ")" ] NEWLINE
                   | label_line
-prop_sig        ::= NAME ":" type NEWLINE
-event_sig       ::= NAME "(" [ typed_params ] ")" NEWLINE
+prop_sig        ::= any_name ":" type NEWLINE
+event_sig       ::= any_name "(" [ typed_params ] ")" NEWLINE
 
 /* ---------------------------------------------------------------- Views */
 
-view_decl       ::= "view" [ NAME ] [ "extends" NAME ] [ "when" expr ] ":" NEWLINE INDENT view_item+ DEDENT
+view_decl       ::= "view" [ name ] [ "extends" name ] [ "when" expr ] ":" NEWLINE INDENT view_item+ DEDENT
 view_item       ::= layout_decl
                   | look_decl
                   | on_decl
                   | prompt_decl
 
 layout_decl     ::= "layout" ":" NEWLINE INDENT layout_node DEDENT
-layout_node     ::= NAME [ "(" [ arg_list ] ")" ] [ "as" NAME ] NEWLINE
-                  | NAME [ "(" [ arg_list ] ")" ] [ "as" NAME ] ":" layout_children
-                  | "for" "each" NAME "in" expr ":" layout_children
+layout_node     ::= any_name [ "(" [ arg_list ] ")" ] [ "as" name ] NEWLINE
+                  | any_name [ "(" [ arg_list ] ")" ] [ "as" name ] ":" layout_children
+                  | "for" "each" name "in" expr ":" layout_children
                   | "if" expr ":" layout_children [ "else" ":" layout_children ]
 layout_children ::= NEWLINE INDENT layout_node+ DEDENT
 
-look_decl       ::= "look" look_target "as" NAME [ "(" [ arg_list ] ")" ] look_tail
-look_target     ::= NAME [ "back" ]
-                  | NAME "of" NAME
+look_decl       ::= "look" look_target "as" name [ "(" [ arg_list ] ")" ] look_tail
+look_target     ::= name [ "back" ]
+                  | name "of" name
 look_tail       ::= NEWLINE
                   | ":" NEWLINE INDENT prop_line+ DEDENT
-prop_line       ::= NAME ":" expr NEWLINE
+prop_line       ::= any_name ":" expr NEWLINE
 
 on_decl         ::= "on" gesture "->" action_call NEWLINE
 gesture         ::= "tap" source
                   | "drag" source "to" source
                   | "select" source "," "confirm" expr
                   | "button" expr
-                  | NAME "." NAME "(" [ name_list ] ")"
-source          ::= [ NAME "in" ] range_expr
-action_call     ::= NAME [ "(" [ arg_list ] ")" ]
+                  | name "." any_name "(" [ name_list ] ")"
+source          ::= [ name "in" ] range_expr
+action_call     ::= name [ "(" [ arg_list ] ")" ]
 
-prompt_decl     ::= "prompt" "for" NAME [ "." NAME ] ":" expr NEWLINE
+prompt_decl     ::= "prompt" "for" name [ "." name ] ":" expr NEWLINE
 
 /* ---------------------------------------------------------------- Lexical grammar
 
@@ -293,7 +324,9 @@ prompt_decl     ::= "prompt" "for" NAME [ "." NAME ] ":" expr NEWLINE
   INT      ::= [0-9]+
   STRING   ::= '"' ( [^"\#x0A] | "\" ["\nt{}] )* '"'
 
-  A NAME that spells a keyword is the keyword, never a NAME. The lexer matches
-  the longest token, so "?." beats "?", ".." beats ".", "->" beats "-", "//"
-  beats "/", and "player_count" is one NAME.
+  The lexer does not know which words are keywords. It produces every word as
+  a word token, and the parser decides from the position whether a word is a
+  keyword, as hard_kw and soft_kw above describe. The lexer matches the
+  longest token, so "?." beats "?", ".." beats ".", "->" beats "-", "//"
+  beats "/", and "player_count" is one word.
 */

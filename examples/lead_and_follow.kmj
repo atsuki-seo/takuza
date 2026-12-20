@@ -12,7 +12,7 @@ rules:
 
   component Card:
     suit: Suit
-    value: 1..10
+    rank: 1..10
 
   zone deck: stack of Card, hidden
 
@@ -29,7 +29,7 @@ rules:
   setup:
     for each s in Suit:
       for each v in 1..10:
-        put Card(suit: s, value: v) to deck
+        put Card(suit: s, rank: v) to deck
 
   flow:
     rounds player_count:
@@ -67,7 +67,7 @@ rules:
 
   def finish_trick():
     let suit = lead_card().suit
-    let taker = max_by(players where first(.played).suit == suit, first(.played).value)
+    let taker = max_by(players where first(.played).suit == suit, first(.played).rank)
     set taker.tricks += 1
     for each p in players:
       move p.played to taker.won
@@ -92,6 +92,6 @@ view:
           Row(me.played)
           Counter(me.tricks, title: {en: "Tricks", ja: "トリック"})
           Hand(me.hand)
-  look Card as CardFace(title: .value, corner: .suit, image: "art/{.suit}.png")
+  look Card as CardFace(title: .rank, corner: .suit, image: "art/{.suit}.png")
   look Card back as CardBack(image: "art/back.png")
   on tap c in me.hand -> play(c)
