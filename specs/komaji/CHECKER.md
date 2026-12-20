@@ -1025,10 +1025,10 @@ A term is a player expression that the checker can compare. `canon(e)` turns an 
 | `players[i]` with an integer literal `i` | `Seat(i)` |
 | `left_of(e)`, `right_of(e)` | `LeftOf(canon(e))`, `RightOf(canon(e))` |
 | `x.f` for a face field or public field `f` of type `Player`, such as `owner` | `FieldOf(canon(x), f)` |
-| In an option set only: a `VarRef`, a `PlayerVar`, or a variable field of type `Player` | `State(e)`, by structural equality |
+| In an option set only, outside the trial reads: a `VarRef`, a `PlayerVar`, or a variable field of type `Player` | `State(e)`, by structural equality |
 | Anything else | Nothing |
 
-`current` is fixed during one resolution, binders never change, and face fields never change. So these terms denote one player for the whole body. A variable can change between two statements of an effect, so `State` terms exist only while the checker evaluates an option set, where the state is fixed.
+`current` is fixed during one resolution, binders never change, and face fields never change. So these terms denote one player for the whole body. A variable can change between two statements of an effect, so `State` terms exist only while the checker evaluates an option set, where the state is fixed. The trial reads of an action with `after` belong to its option set, but the trial changes the state ([section 9.7](#97-the-option-rule-e0802)). So no trial read has a `State` term, and no fact on a `State` term holds in a trial read. A fact of `when` holds only for the state before the trial.
 
 `same_player(t, u)` holds when `t` and `u` are equal, or when an equality fact joins them. The checker keeps equality facts in a union-find structure. A fact comes from a condition `a == b` where both sides have terms.
 
@@ -1167,7 +1167,7 @@ Each decision has a deciding player `d` and an option set.
 | An ask | `canon(P)` of `ask P` | `from` and the count expressions |
 | An `ask each p in S` | `Binder(p)`, the canon of its `player` | The same, once for every player of `S` |
 
-The trial reads of an action with `after` are every read of `after`, of the body, of the procedures and functions they call, and of the `when` and the body of each trigger that the body can start ([section 6.2](#62-matching)). Nobody sees a trial, so these reads take the labels of [section 9.4](#94-read-labels) with no update of [section 9.6](#96-knowledge-in-effect-bodies). A move to a public zone in the body makes no face public. In `after`, the origin of a piece in a zone `Z` also holds every origin zone of the pieces that a `move` or `draw` in the trial can bring to `Z` ([section 9.3](#93-origins-of-pieces)). So a piece keeps the face label of its place before the trial, and `after` cannot read the top of a hidden deck by drawing it. `trial(A)` is the join of the labels of the trial reads.
+The trial reads of an action with `after` are every read of `after`, of the body, of the procedures and functions they call, and of the `when` and the body of each trigger that the body can start ([section 6.2](#62-matching)). Nobody sees a trial, so these reads take the labels of [section 9.4](#94-read-labels), and no statement of the trial changes a knowledge label of [section 9.6](#96-knowledge-in-effect-bodies). A move to a public zone in the body makes no face public. In every trial read, the origin of a piece in a zone `Z` also holds every origin zone of the pieces that a `move` or `draw` in the trial can bring to `Z` ([section 9.3](#93-origins-of-pieces)). So a piece keeps the face label of its place before the trial in the body, in the procedures and triggers, and in `after`, and the trial cannot read the top of a hidden deck by drawing it. A trial read has no `State` term ([section 9.2](#92-player-terms)), because a `set` in the trial can change the variable after `when` tested it. `trial(A)` is the join of the labels of the trial reads.
 
 For each decision, the checker walks every read in the option set, including reads inside called functions. A read whose label `l` fails `visible_to(l, d)` is `E0802`. One diagnostic per decision points at the first such read in source order. The primary span is the expression that decides the label: the zone expression for a face field, such as `p.hand`, or the variable for a variable read. The label text says why.
 
