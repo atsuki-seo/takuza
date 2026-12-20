@@ -1,0 +1,113 @@
+import json
+import os
+import re
+import sys
+
+
+def anchor(title):
+    t = title.strip().lower()
+    t = re.sub(r'[^\w\- ]', '', t)
+    return t.replace(' ', '-')
+
+
+def headings(path):
+    out = set()
+    seen = {}
+    in_code = False
+    for line in open(path, encoding='utf-8'):
+        if line.startswith('```'):
+            in_code = not in_code
+        if not in_code and line.startswith('#'):
+            a = anchor(line.lstrip('#'))
+            n = seen.get(a, 0)
+            seen[a] = n + 1
+            out.add(a if n == 0 else f'{a}-{n}')
+    return out
+
+
+def check_links(root):
+    problems = []
+    md = [os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs
+          if f.endswith('.md') and '.venv' not in d and '.git' not in d]
+    for path in md:
+        text = open(path, encoding='utf-8').read()
+        for m in re.finditer(r'\]\(([^)\s]+)\)', text):
+            target = m.group(1)
+            if target.startswith(('http://', 'https://', 'mailto:')):
+                continue
+            file_part, _, frag = target.partition('#')
+            dest = os.path.normpath(os.path.join(os.path.dirname(path), file_part)) if file_part else path
+            if not os.path.exists(dest):
+                problems.append(f'{path}: missing file {target}')
+                continue
+            if frag and dest.endswith('.md') and frag not in headings(dest):
+                problems.append(f'{path}: missing anchor {target}')
+    return problems
+
+
+def check_keywords(root):
+    spec = open(os.path.join(root, 'spec/SPEC.md'), encoding='utf-8').read()
+    sec = spec.split('### 3.5 Keywords')[1].split('\n### ')[0]
+    blocks = re.findall(r'```\n(.*?)```', sec, flags=re.S)
+    spec_hard, spec_soft = set(blocks[0].split()), set(blocks[1].split())
+    g = open(os.path.join(root, 'spec/grammar.ebnf'), encoding='utf-8').read()
+    g = re.sub(r'/\*.*?\*/', '', g, flags=re.S)
+
+    def rule(name):
+        m = re.search(rf'(?m)^{name}\s*::=(.*?)(?=^\S)', g + '\nend', flags=re.S)
+        return set(re.findall(r'"([a-z_]+)"', m.group(1)))
+
+    hard, soft = rule('hard_kw'), rule('soft_kw')
+    used = set(re.findall(r'"([a-z_]+)"', g))
+    problems = []
+    for label, a, b in [('SPEC reserved vs grammar hard_kw', spec_hard, hard),
+                        ('SPEC contextual vs grammar soft_kw', spec_soft, soft)]:
+        if a != b:
+            problems.append(f'{label}: only SPEC {sorted(a - b)}, only grammar {sorted(b - a)}')
+    if hard & soft:
+        problems.append(f'in both hard_kw and soft_kw: {sorted(hard & soft)}')
+    loose = used - hard - soft
+    if loose:
+        problems.append(f'quoted in grammar but in neither list: {sorted(loose)}')
+    return problems
+
+
+def walk(node, ids, problems, where):
+    if isinstance(node, dict):
+        if 'kind' in node and 'id' in node:
+            if node['id'] in ids:
+                problems.append(f'{where}: duplicate id {node["id"]}')
+            ids.add(node['id'])
+        for v in node.values():
+            walk(v, ids, problems, where)
+    elif isinstance(node, list):
+        for v in node:
+            walk(v, ids, problems, where)
+
+
+def check_ir_json(root):
+    text = open(os.path.join(root, 'spec/ir-schema.md'), encoding='utf-8').read()
+    problems = []
+    blocks = re.findall(r'```json\n(.*?)```', text, flags=re.S)
+    for i, b in enumerate(blocks, 1):
+        try:
+            data = json.loads(b)
+        except json.JSONDecodeError as e:
+            problems.append(f'ir-schema json block {i}: {e}')
+            continue
+        walk(data, set(), problems, f'ir-schema json block {i}')
+    return problems, len(blocks)
+
+
+def main(root):
+    problems = check_links(root) + check_keywords(root)
+    ir_problems, n = check_ir_json(root)
+    problems += ir_problems
+    for p in problems:
+        print(p)
+    print(f'{len(problems)} problems, {n} IR json blocks checked')
+    return 1 if problems else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else '.'))
