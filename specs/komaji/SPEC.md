@@ -1105,6 +1105,7 @@ These cases need a rule:
 
 - When the target of `drag` is a container zone written without a name, such as `to order_discard`, the whole area of every part that displays that zone takes the drop, even when the zone is empty.
 - When one tap lands on a piece that sits on a cell, and both a binding on the piece and a binding on the cell are live, the binding on the piece wins.
+- When several `tap` bindings are live on one element, the first of them in written order runs. A binding is live on an element only when it produces a legal move with it ([section 15.6](#156-highlighting-and-blocking)), so a binding without a legal move never takes the tap. Generated bindings ([section 15.9](#159-generated-ui)) come after every written binding, in the order of their actions.
 - When a `tap` binding and a `select` binding share elements, a tap runs the `tap` binding, and a long press or a secondary click starts selection mode for the `select` binding. A drag starts only when the pointer moves past a small threshold, so a long press that does not move never starts a drag.
 
 The arguments on the right side are expressions over the gesture names, `me`, literals, and projected state. Arguments may be left out at the end. When a gesture fills only the first arguments, the client completes the move with a prompt for the rest ([section 15.7](#157-prompts)).

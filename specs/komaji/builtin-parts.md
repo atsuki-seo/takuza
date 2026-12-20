@@ -51,7 +51,7 @@ A part supports some of these gesture roles for the elements it displays:
 | Drop on | `drag ... to b in T` | The player drops a dragged piece on a displayed element of `T`. When `T` is a container zone, such as `to order_discard`, the whole area of a part that displays that zone takes the drop, also when the zone is empty. |
 | Select | `select xs in S, confirm TEXT` | The player toggles displayed elements, then presses the confirm button in the `Prompt`. |
 
-When a `tap` binding and a `select` binding share elements, a tap runs the `tap` binding. A long press, or a secondary click, starts selection mode for the `select` binding ([section 15.5](SPEC.md#155-gesture-bindings)).
+When several `tap` bindings are live on one element, the first in written order runs, and generated bindings come after written ones ([section 15.5](SPEC.md#155-gesture-bindings)). When a `tap` binding and a `select` binding share elements, a tap runs the `tap` binding. A long press, or a secondary click, starts selection mode for the `select` binding ([section 15.5](SPEC.md#155-gesture-bindings)).
 
 The default gesture of every zone part is tap. The generated UI binds `tap` when an action's first parameter ranges over the zone or cell that the part displays. When `me` has a pending ask, a tap on a displayed option answers a `pick 1`, and a larger pick enters selection mode ([section 15.6](SPEC.md#156-highlighting-and-blocking)).
 

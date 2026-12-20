@@ -518,6 +518,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Choice.** A drag onto an unnamed container zone drops on any part that shows the zone, even when it is empty. A tap on a piece on a cell goes to the piece binding when both are live. SPEC.md section 15.5.
 - **Alternatives.** A view-level priority list of bindings.
 
+### Two taps on one element
+
+- **Status.** Changed in 0.3.
+- **Choice.** When several `tap` bindings are live on one element, the first in written order runs. A binding is live only when it produces a legal move with the element, so one without a legal move never takes the tap. Generated bindings come after every written binding, in the order of their actions. [SPEC.md section 15.5](../../specs/komaji/SPEC.md#155-gesture-bindings). Source: defect D07 of the [gap summary](../research/gaps/summary.md#defects-found-while-porting).
+- **Why.** Generated bindings make the overlap common, and `go.kmj`, `catan.kmj`, and `pandemic_lite.kmj` all met it. Written order is visible in the source, and the legal-move test keeps a binding from blocking the one that would work.
+- **Alternatives.** A checker error for two `tap` bindings on one source, which forbids common views. Or a menu that asks which action to run, which adds a step to every tap.
+
 ### Animation without a visible place
 
 - **Status.** Changed in 0.2.
