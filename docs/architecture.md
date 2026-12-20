@@ -1,6 +1,6 @@
 # Takuza architecture
 
-Draft 0.2. Status: proposal. This document explains how the Takuza platform runs games written in Komaji: the components, the life of a match, clocks and bots, spectators and replays, the client, the creator tools, security, and scaling. It is not normative. The contracts that every implementation must keep are in [contracts.md](../specs/takuza/contracts.md), and the language is in [SPEC.md](../specs/komaji/SPEC.md). Where this document and a spec disagree, the spec decides.
+Draft 0.3. Status: proposal. This document explains how the Takuza platform runs games written in Komaji: the components, the life of a match, clocks and bots, spectators and replays, the client, the creator tools, security, and scaling. It is not normative. The contracts that every implementation must keep are in [contracts.md](../specs/takuza/contracts.md), and the language is in [SPEC.md](../specs/komaji/SPEC.md). Where this document and a spec disagree, the spec decides.
 
 Business topics are out of scope: content review policy, payments, creator revenue, and game discovery.
 

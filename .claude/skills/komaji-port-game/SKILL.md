@@ -22,7 +22,7 @@ Change nothing else. Do not edit any file in `specs/`. A gap is recorded, not fi
 ## 2. Write the game
 
 - Write the whole game: setup, every move, scoring, and the end. A shortened rule is allowed only when the gap report says what was shortened and why.
-- Use only what draft 0.2 defines. Never invent syntax or a built-in. When a mechanic cannot be written, write the closest workaround that parses and record a gap.
+- Use only what the current draft defines. Never invent syntax or a built-in. When a mechanic cannot be written, write the closest workaround that parses and record a gap.
 - Follow the examples: no comments, two-space indentation, `label en: ..., ja: ...` on the game and on each action, and one `view:` with a layout or looks and gesture bindings.
 - Run the grammar check until the game parses with exactly one reading:
 
@@ -50,7 +50,7 @@ Classify by draft 0.3 decision D3 of `plans/komaji-draft-0-3.md`:
 - `spec-change`: the mechanic is common in published board games, its moves stay finite and enumerable, and the language needs a new construct or rule.
 - `built-in`: as for `spec-change`, but a new built-in function or part is enough.
 - `out-of-scope`: the mechanic needs free text, real time, or unbounded choice.
-- `covered`: draft 0.2 already expresses the mechanic well. Add one `covered` row for each main mechanic of the game that needed no workaround, so that the summary records what works. `Workaround in the example`, `Proposal`, and `New construct` may be empty in a `covered` row.
+- `covered`: the current draft already expresses the mechanic well. Add one `covered` row for each main mechanic of the game that needed no workaround, so that the summary records what works. `Workaround in the example`, `Proposal`, and `New construct` may be empty in a `covered` row.
 
 Keep one row per root cause. When two rules of the game fail for the same reason, merge them into one row.
 
