@@ -1030,7 +1030,7 @@ A read is a leaf of the IR that takes data from the state. Each read has a label
 
 The `x.owner == t` rule exists because a player sees their own pieces as ids and everyone else's as handles. So each player can tell whether a piece is theirs, even when `owner` is a face field.
 
-The checker treats reveals as absent ([SPEC.md section 14.6](SPEC.md#146-the-option-visibility-rule)). A `reveal` statement changes no label.
+The checker treats reveals as absent ([SPEC.md section 14.6](SPEC.md#146-the-option-visibility-rule)). A `reveal` statement changes no read label. Inside an effect body, a reveal to every player changes the knowledge label of a local ([section 9.6](#96-knowledge-in-effect-bodies)).
 
 ### 9.5 Propagation
 
@@ -1062,6 +1062,7 @@ For each binder `b` in an effect body, the checker keeps two labels: `val(b)`, f
 | `let x = roll ...` | `val(x) = Public` |
 | `let x = random n from S` | `val(x) = Secret`, because the choice is not announced. `know(x)` is the face label over the origin of `S`. |
 | `move X to D`, where the zone of `D` is `public` | For each binder `b` whose value is `X`, or whose elements are the elements of `X`: `know(b) = Public` |
+| `reveal X to players`, where the origin of `X` holds no `count_only` zone | The same. Every player has seen the face ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)). |
 | `If`, `Match` | Each branch starts from the incoming state. After the statement, each label is the join over the branches. A missing `else` counts as an empty branch. |
 | `ForEach` | The body starts from the incoming state. After the loop, each label is the join of the incoming state and the body's end state. |
 | `CallProc` | No change in the caller |
@@ -1105,7 +1106,7 @@ The elements of a `hidden` or `owner_only` zone are `Public`, because every play
 
 ### 9.9 Observable facts (W0804)
 
-Every player can see five facts ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections), [section 17](SPEC.md#17-static-checks-and-error-messages)). The checker warns `W0804` when one of them can depend on a label other than `Public`.
+Every player can see six facts ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections), [section 17](SPEC.md#17-static-checks-and-error-messages)). The checker warns `W0804` when one of them can depend on a label other than `Public`.
 
 **Fact 1: an ask happens.** For each `Ask`, the checker computes:
 
@@ -1190,6 +1191,8 @@ The bodies are those of the actions that `N` lists, the procedures they call, an
 When no read of `A` touches `Writes(N)`, no submission of `A` can become void, and `Void(A)` is `Public`. Otherwise `Void(A)` is the join of the labels of every read of `A`. The join keeps the reads that do not touch `Writes(N)`, because a changed public read can combine with an unchanged hidden one. When `Void(A)` is not `Public`, the checker warns at the node, names `A`, and points at the witness read in a note.
 
 For example, a per-player `var gold: int = 5, owner_only` and `simultaneous action buy(x in market where .cost <= current.gold)`, whose body moves `x` out of `market`, give `Void(buy) = Owner(Current)`, because of `current.gold`. The other players would learn from a void `buy` that the buyer could not pay, so the checker warns. In `sealed_bids.kmj`, the domain `0..current.coins` of `bid` reads only the public `coins`, so `Void(bid) = Public` and the node has no `W0804`. In `mahjong_calls.kmj`, the four actions of the claim node store only into `claim` and `chosen`, raise no event, and start no trigger. `chi`, `pon`, and `ron` read `current.hand`, `offer`, `active`, and `can_win`, none of which is in `Writes(N)`. So every `Void(A)` is `Public`, and the node has no `W0804`.
+
+**Fact 6: a turn ends by `end turn`.** Every player sees when a turn ends. For each `EndTurn` statement, the checker computes `W(end turn) = base(body) ⊔ path(end turn)`, with `base` and `path` as in fact 1. No player is asked, so no player label joins. When `W(end turn)` is not `Public`, the checker warns at the statement, with the witness read in a note. For example, `if card.kind == assassin: end turn` warns when `card` is in a `hidden` zone. It does not warn after `reveal card to players`, because every player then knows the face ([section 9.6](#96-knowledge-in-effect-bodies)).
 
 ### 9.10 Functions called from views (E0803)
 
@@ -1422,7 +1425,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0802` | 10 | An action's or ask's options depend on information the deciding player cannot see. | [9.7](#97-the-option-rule-e0802) |
 | `E0803` | 10 | A view calls a rules function that reads non-public state. | [9.10](#910-functions-called-from-views-e0803) |
 | `E0805` | 5 | A global variable is declared `owner_only`. | [4.10](#410-declarations) |
-| `W0804` | 10 | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move, whether a player is left out of a simultaneous node, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. | [9.9](#99-observable-facts-w0804) |
+| `W0804` | 10 | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move or by `end turn`, whether a player is left out of a simultaneous node, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. | [9.9](#99-observable-facts-w0804) |
 | `E0901` | 11 | A layout uses an unknown slot. | [10.2](#102-layout-structure-e0901-e0906-e0907-e0908) |
 | `W0902` | 12 | An action has no gesture binding and no generated binding can reach it. | [11.3](#113-unreachable-actions-w0902) |
 | `E0903` | 11 | A view with `extends` declares something other than `layout`. | [10.1](#101-views-and-extends-e0903-e0909) |

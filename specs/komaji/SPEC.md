@@ -967,7 +967,7 @@ The server projects each event for each viewer.
 - Every viewer sees which players the engine is waiting for.
 - Every viewer receives the record of an answer. Each chosen element is projected for that viewer: an enum member, a number, or a player as itself, and a piece by the rule above. So other players learn which handle was chosen, never a hidden face.
 - Only the deciding player sees the ask name, its prompt, its options, and its legal move tree. Other players see "waiting for Alice". So the choice of which ask to show does not leak which branch of an effect is running.
-- Every player can see when a turn ends because the player had no legal move, and when a player is left out of a simultaneous node, as at a real table. The checker warns (`W0804`) when either fact depends on hidden information.
+- Every player can see when a turn ends because the player had no legal move or an effect ran `end turn`, and when a player is left out of a simultaneous node, as at a real table. The checker warns (`W0804`) when any of these facts depends on hidden information.
 - In a simultaneous node, every viewer sees who has submitted. Only the submitter sees their own submission before the reveal, including each replacement.
 - The seed and the random stream position are never in a projection. The seed hash is public.
 
@@ -987,7 +987,7 @@ For each action and each ask, the checker collects every state read in the domai
 | An `owner_only` variable | Same as above. |
 | A face field in a `hidden` or `count_only` zone, or a `hidden` variable | Never. |
 
-The checker treats reveals as absent, because a reveal is a run-time fact. A violation is `E0802`. The rule applies to the option set, not to the effects: an effect may read anything, because effects run on the server and their results reach players only through projections.
+The checker treats reveals as absent, because a reveal is a run-time fact. One exception holds inside an effect body: after `reveal X to players`, every player knows the face of `X` for the rest of that body ([CHECKER.md section 9.6](CHECKER.md#96-knowledge-in-effect-bodies)). A violation is `E0802`. The rule applies to the option set, not to the effects: an effect may read anything, because effects run on the server and their results reach players only through projections.
 
 ### 14.7 Spectators
 
@@ -1316,7 +1316,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0802` | An action's or ask's options depend on information the deciding player cannot see. |
 | `E0803` | A view calls a rules function that reads non-public state. |
 | `E0805` | A global variable is declared `owner_only`. |
-| `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move, whether a player is left out of a simultaneous node, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. |
+| `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move or by `end turn`, whether a player is left out of a simultaneous node, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. |
 | `E0901` | A layout uses an unknown slot. |
 | `W0902` | An action has no gesture binding and no generated binding can reach it. |
 | `E0903` | A view with `extends` declares something other than `layout`. |
