@@ -24,3 +24,42 @@ tools/check.sh
 | `model/` | A TLA+ model of SEMANTICS.md sections 6 to 9 (`ExecutionModel.tla`), its CI bounds (`ExecutionModel.cfg`) and local bounds (`ExecutionModelLocal.cfg`), and in `mutants/` one mutant per property. [.claude/skills/execution-model-verification/SKILL.md](../.claude/skills/execution-model-verification/SKILL.md) says what it covers and how to read a failure. |
 | `model/check.sh` | Runs TLC on the model. Without an argument, TLC must find no violation. With `--mutants`, each mutant must violate the property that its `.cfg` names. With `--witnesses`, each witness must be violated, which shows that the model reaches it. `--config FILE` takes other bounds. It reads `JAVA` and `TLA2TOOLS`. |
 | `vectors/in_doc.py` | Runs both vector scripts and checks that every computed hash, handle, and token appears in SEMANTICS.md. |
+
+## Probes
+
+Each probe reads the spec text, runs a small model of the rules it reads, and exits 0 when the spec keeps the guarantee and 1 when the defect is back. `check.sh` runs every probe.
+
+| Probe | Proves |
+| --- | --- |
+| `probes/secrecy/public_piece_variable.py` | Finding S1 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/local_survives_shuffle.py` | Finding S1 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/track_through_shuffle.py` | Finding S1 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/option_set_follows_token.py` | Finding S1 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/count_only_position_label.py` | Finding S1 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/trial_body_read.py` | Finding S2 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/trial_stale_state_term.py` | Finding S2 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/token_follows_move.py` | Finding S3 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/token_epoch_follows_move.py` | Finding S3 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/ask_answer_declassifies.py` | Finding S4 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/reveal_into_count_only.py` | Finding S5 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/can_act_in_view.py` | Finding S6 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/reveal_keep_rule.py` | Finding S7 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/reveal_lifetime_shown_to.py` | Finding S7 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/secrecy/count_only_reveal_conflict.py` | Finding S8 of [interrogate-secrecy.md](../docs/research/interrogate-secrecy.md). |
+| `probes/determinism/validation_budget_inside.py` | Finding D1 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
+| `probes/determinism/validation_budget_readings.py` | Finding D1 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
+| `probes/determinism/validation_budget_cost.py` | Finding D1 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
+| `probes/determinism/nested_candidate_budget.py` | Finding D2 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
+| `probes/determinism/legal_page_search.py` | Finding D3 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
+| `probes/determinism/tree_page_unbounded.py` | Finding D3 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
+| `probes/determinism/nested_list_store.py` | Finding D4 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
+| `probes/determinism/trial_fault_charge.py` | Finding D5 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
+| `probes/determinism/longest_trail_steps.py` | Finding D6 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
+| `probes/determinism/ask_wait.py` | A statement never runs while a resolution waits at an ask, the property that the model does not check ([interrogate-determinism.md](../docs/research/interrogate-determinism.md#the-gap-of-the-model)). |
+| `probes/determinism/ask_wait_guard.py` | A statement never runs while a resolution waits at an ask, the property that the model does not check ([interrogate-determinism.md](../docs/research/interrogate-determinism.md#the-gap-of-the-model)). |
+
+## Helpers
+
+| Script | Does |
+| --- | --- |
+| `edit.py` | `edit(path, pairs)` replaces each old text of `pairs` with its new text, and stops unless each old text occurs exactly once. Scripted edits of the documents use it. |
