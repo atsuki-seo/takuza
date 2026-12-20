@@ -51,6 +51,7 @@ export type Value =
   | CellRef
   | VisiblePiece
   | HiddenPiece
+  | OpaquePiece
   | readonly Value[]
   | readonly (readonly [key: Value, value: Value])[];
 
@@ -74,11 +75,20 @@ export interface PlayerRef {
   readonly color: string;
 }
 
-/** The engine id of a piece that `me` can see (section 14.3). */
-export type PieceId = Brand<string, "PieceId">;
+/**
+ * The engine id of a piece that `me` can see (section 14.3). It is the integer
+ * that the engine assigns, as in ir-schema.md section 14.1.
+ */
+export type PieceId = Brand<number, "PieceId">;
 
 /** An opaque handle for a piece that `me` cannot see, made for `me` only (section 14.3). */
 export type HandleId = Brand<string, "HandleId">;
+
+/**
+ * An opaque token for a piece that a variable or a field holds and that `me`
+ * cannot see (section 14.3). It never equals a {@link HandleId}.
+ */
+export type TokenId = Brand<string, "TokenId">;
 
 /** A piece that `me` can see: its id and every field `me` can see. */
 export interface VisiblePiece<C extends string = string, F extends object = FieldValues> {
@@ -101,12 +111,22 @@ export interface HiddenPiece<C extends string = string, P extends object = Field
   readonly fields: Readonly<P>;
 }
 
+/**
+ * A piece that a variable or a field holds and that `me` cannot see, or a
+ * piece in a `count_only` zone, or a removed piece. It carries no component and
+ * no field. The engine rejects a move that names a piece by a token.
+ */
+export interface OpaquePiece {
+  readonly kind: "token";
+  readonly token: TokenId;
+}
+
 /** A piece reference. `F` holds every field, `P` the public fields only. */
 export type PieceRef<
   C extends string = string,
   F extends object = FieldValues,
   P extends object = FieldValues,
-> = VisiblePiece<C, F> | HiddenPiece<C, P>;
+> = VisiblePiece<C, F> | HiddenPiece<C, P> | OpaquePiece;
 
 /** Field values of a piece or a cell, by field name. */
 export interface FieldValues {
