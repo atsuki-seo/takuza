@@ -125,6 +125,7 @@ struct State {
     pieces: Vec<Piece>,          // index = piece id
     zones: Vec<Zone>,            // canonical zone instance order
     vars: Vec<Value>,            // canonical variable slot order
+    var_stores: Vec<u32>,        // the store count of each variable slot, section 4.6
     cursor: Vec<FlowFrame>,      // the flow cursor, outermost first
     exec: Exec,                  // the statement machine and the continuation
 }
@@ -145,6 +146,7 @@ struct Piece {
     comp: u32,
     removed: bool,
     fields: Vec<Value>,          // every field, in ComponentDecl.fields order
+    stores: Vec<u32>,            // the store count of each field, in the same order
     reveal: Vec<u32>,            // the reveal set, seats ascending
     epoch: u32,                  // handle epoch, section 11.3
 }
@@ -155,7 +157,7 @@ enum Zone {
     Slots(Vec<Option<u32>>),     // exactly N entries, slot 0 first
     Spatial(Vec<Cell>),          // every cell, canonical order, then the corners and the sides of a hex zone
 }
-struct Cell { pieces: Vec<u32>, fields: Vec<Value> }   // pieces bottom first, fields in cell_fields order
+struct Cell { pieces: Vec<u32>, fields: Vec<Value>, stores: Vec<u32> }   // pieces bottom first, fields and their store counts in cell_fields order
 ```
 
 The flow cursor is a stack of frames, one per running flow node. [Section 7](#7-flow) defines each stage.
@@ -217,7 +219,7 @@ The continuation JSON of [ir-schema.md section 14.3](ir-schema.md#143-continuati
 
 ### 2.3 Piece ids
 
-Piece ids count from 0 in the order of creation. `put` creates pieces ([section 5.3](#53-statements)). Ids are never reused. A removed piece keeps its record with `removed = true`, its fields, and its epoch, and leaves its container. Its reveal set is cleared.
+Piece ids count from 0 in the order of creation. `put` creates pieces ([section 5.3](#53-statements)). Ids are never reused. A removed piece keeps its record with `removed = true`, its fields, their store counts, and its epoch, and leaves its container. Its reveal set is cleared.
 
 The piece limit of [SPEC.md section 18](SPEC.md#18-limits) counts created pieces, removed ones included. So creating the piece with id 10,000 is a rule fault.
 
@@ -290,17 +292,17 @@ The initial state of `tic_tac_toe.kmj` for 2 players, with the IR ids of [ir-sch
 
 - `format` 1, `player_count` 2, no options, `Running`, the key, position 0,
 - `last_seq` 1, `move_count` 0, `turn_number` 1, `flow_done` false, no pieces,
-- one zone, `Spatial` with 9 empty cells without fields, no variables,
+- one zone, `Spatial` with 9 empty cells without fields or store counts, no variables and no variable store counts,
 - cursor `[Root { next: 1 }, Turns { node: "f1", stage: Await { seq: 1 }, seat: 0, idle: 0, positions: 0, turn: Some(Turn { limit: Some(1), done: 0, end_turn: false, moved: false }) }]`,
 - an empty `exec`.
 
-Its canonical bytes are 213 bytes long, and its state hash is:
+Its canonical bytes are 253 bytes long, and its state hash is:
 
 ```
-8146b010785bd240cbbc448b418d21e17de90f9242be77fae7121795def74d29
+5206723f8afb91315ced0fcf4d0dfe91eeaaa8cff4f08cadd42734e2696de9bb
 ```
 
-The bytes come from a Python encoder that follows [section 3.1](#31-encoding-rules) field by field. After the key, they read `0000000000000000` (position), `00000001` (`last_seq`), `00000000`, `00000001`, `00`, `00000000` (no pieces), `00000001 03 00000009` and nine empty cells of 8 zero bytes each, `00000000` (no variables), then the cursor `00000002 00 00000001 05 00000002 6631 04 00000001 00000000 00000000 00000000 01 01 00000001 00000000 00 00`, then `00000000 00000000 00` for `exec`.
+The bytes come from a Python encoder that follows [section 3.1](#31-encoding-rules) field by field. After the key, they read `0000000000000000` (position), `00000001` (`last_seq`), `00000000`, `00000001`, `00`, `00000000` (no pieces), `00000001 03 00000009` and nine empty cells of 12 zero bytes each, `00000000` (no variables), `00000000` (no variable store counts), then the cursor `00000002 00 00000001 05 00000002 6631 04 00000001 00000000 00000000 00000000 01 01 00000001 00000000 00 00`, then `00000000 00000000 00` for `exec`.
 
 `init` charged 19 steps for it ([section 4.2](#42-steps)). Three steps evaluate `players[0]`, one evaluates `actions: 1`, and fifteen run the search for the first legal move of `place`: the `Filter` node, the `ZoneRef` and `Elements` nodes with 9 produced cells, one tested element, and the `Member` and `Local` nodes of `.empty`.
 
@@ -480,6 +482,8 @@ A store writes a value into a place with a declared type. These are the stores:
 
 Every store passes the value through `coerce` with the declared type of the place.
 
+Each variable slot, piece field, and cell field has a store count. It is 0 when the place is created, by `init` for a slot or a cell field and by `put` for a piece field. Each `Set` statement adds 1 to the count of the place it writes, also when the value does not change. A store into a map entry adds 1 to the count of the slot or field that holds the map. Initializers, defaults, and the field values of `put` set no count. The count decides the token of a piece in the place ([section 11.4](#114-project)).
+
 ```rust
 fn coerce(t: &Type, v: Value, node: &str, out: &mut Diagnostics) -> Result<Value, Fault> {
     Ok(match (t, v) {
@@ -607,11 +611,11 @@ Each statement costs its node charge of 1 when it starts, plus the expression ch
 | `append` | Add the element at the end of the list. | 0 |
 | `append_all` | `append` each element in order. | Elements of the value |
 
-The new value goes through `coerce` ([section 4.6](#46-stores-and-clamping)). For `insert`, `append`, and each element of `insert_all` and `append_all`, the element is coerced to the element type first. Writing a field of a removed piece is the fault `Removed`.
+The new value goes through `coerce` ([section 4.6](#46-stores-and-clamping)), and the store count of the place grows by 1. For `insert`, `append`, and each element of `insert_all` and `append_all`, the element is coerced to the element type first. Writing a field of a removed piece is the fault `Removed`.
 
 **`Move`.** Evaluate `item`, then `to`. If `item` is a piece, move it. If it is a collection, move each piece in collection order. Each piece is one `relocate` ([section 5.4](#54-moving-a-piece)). Element charge: the number of pieces.
 
-**`Put`.** Evaluate `n`, then each given field value in `Put.fields` order, then the default of each other field in `ComponentDecl.fields` order, then `to`. Each value goes through `coerce` with the field type. Then create `max(n, 0)` pieces, one at a time. Creating the piece with id 10,000 is the fault `PieceLimit`. Each new piece takes the next id, `removed = false`, the field values, an empty reveal set, and epoch 0. It enters the destination as in [section 5.4](#54-moving-a-piece), without a leave. Then `emit(Enter { created: true, .. })` and `raise(enter(piece, zone))`. Element charge: the number of pieces.
+**`Put`.** Evaluate `n`, then each given field value in `Put.fields` order, then the default of each other field in `ComponentDecl.fields` order, then `to`. Each value goes through `coerce` with the field type. Then create `max(n, 0)` pieces, one at a time. Creating the piece with id 10,000 is the fault `PieceLimit`. Each new piece takes the next id, `removed = false`, the field values, a store count of 0 for each field, an empty reveal set, and epoch 0. It enters the destination as in [section 5.4](#54-moving-a-piece), without a leave. Then `emit(Enter { created: true, .. })` and `raise(enter(piece, zone))`. Element charge: the number of pieces.
 
 **`Draw`.** Evaluate `n`, then `from`, then `to`.
 
@@ -1347,10 +1351,11 @@ fn init(ir: &Ir, options: &Options, seed: [u8; 32]) -> Result<(State, Vec<Record
     let mut s = State { format: 1, player_count, options: option_values(ir, options),
                         status: Running, rng: Rng { key: seed, position: 0 }, ..empty };
     let seat_sets = eval_seat_sets(ir, &s, &mut cx)?;    // each shown to set, once per owner seat, with `owner` bound
-    create_zones(&mut s, &mut cx)?;             // canonical order, each cell field default evaluated once per instance, also for corners and sides
+    create_zones(&mut s, &mut cx)?;             // canonical order, each cell field default evaluated once per instance, also for corners and sides, every store count 0
     for slot in variable_slots() {              // canonical variable slot order
         let v = eval(&slot.decl.init, no_current)?;
         s.vars.push(coerce(&slot.decl.t, v, &slot.decl.id, &mut cx.diagnostics)?);
+        s.var_stores.push(0);
     }
     if let Some(setup) = &ir.rules.setup {
         s.exec.frames.push(frame(&setup.body, None));
@@ -1498,7 +1503,7 @@ message = "komaji-token-v1"             15 ASCII bytes
         ‖ u32 piece id                  big-endian
         ‖ u8 viewer kind                0 for a seat, 1 for a spectator
         ‖ u32 seat                      big-endian, 0 for a spectator
-        ‖ u32 epoch                     big-endian, the epoch of the piece
+        ‖ u32 stores                    big-endian, the store count of the place
 ```
 
 | Place of the value | `place` bytes |
@@ -1509,11 +1514,11 @@ message = "komaji-token-v1"             15 ASCII bytes
 | A value in a record ([section 11.5](#115-records-and-projected-events)) | `03` |
 
 - A token starts with `t:` and a handle with `h:`, so a token never equals a zone handle. A token carries no component and no field.
-- A token depends on the place, the piece, the viewer, and the epoch of the piece ([section 11.3](#113-handles)). The epoch changes exactly when a handle of the piece would change: when the piece enters another container and when its zone is shuffled. So a variable that keeps pointing at one undisturbed card keeps one token, and after a shuffle its token is new. A viewer cannot tell whether a variable points at the same card before and after a shuffle, the guarantee that handles give for zones.
-- The token links the variable to no zone position, because a token never equals a handle.
-- Two tokens are equal only for one piece in one place and one epoch. A view that compares two pieces sees two tokens as different when they come from different places.
+- A token depends on the handle key, the viewer, the place, the piece, and the store count of the place ([section 4.6](#46-stores-and-clamping)). It does not depend on the epoch of the piece. So the token changes only when a `Set` writes the place. A move or a shuffle of the piece leaves it as it is, and a viewer cannot learn from the token when the piece moved or which handle it has. A `Set` that stores the same piece again gives a new token, so a viewer cannot tell whether the new value is the old piece. The place `03` of a record has the store count 0.
+- The token links the variable to no zone position, because a token never equals a handle and never changes with the handles of the piece.
+- Two tokens are equal only for one piece in one place with one store count. A view that compares two pieces sees two tokens as different when they come from different places.
 
-Example: `handle_key` of 32 bytes `0x42`, the token of piece 57 in variable slot 2 for seat 1, at epoch 3. The message is `6b6f6d616a692d746f6b656e2d7631000000000200000039000000000100000003`, and the token is `t:7c4cfae4a1f3195ef84cc8665b1da944`. `tools/vectors/rng_vectors.py` computes this value.
+Example: `handle_key` of 32 bytes `0x42`, the token of piece 57 in variable slot 2 for seat 1, after 3 stores into the slot. The message is `6b6f6d616a692d746f6b656e2d7631000000000200000039000000000100000003`, and the token is `t:7c4cfae4a1f3195ef84cc8665b1da944`. `tools/vectors/rng_vectors.py` computes this value.
 
 ### 11.5 Records and projected events
 
@@ -1619,7 +1624,7 @@ This shape is for `tic_tac_toe.kmj`. The `init` entry is the vector of [section 
   "options": {},
   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
   "handle_key": "<64 hex digits>",
-  "init": {"result": "ok", "state_hash": "8146b010785bd240cbbc448b418d21e17de90f9242be77fae7121795def74d29", "steps": 19, "records": "<sha256>"},
+  "init": {"result": "ok", "state_hash": "5206723f8afb91315ced0fcf4d0dfe91eeaaa8cff4f08cadd42734e2696de9bb", "steps": 19, "records": "<sha256>"},
   "moves": [
     {"move": {"seq": 1, "player": 0, "move": "act", "action": "act:place", "args": [{"cell": "zone:board", "at": [1, 1]}]},
      "result": "accepted", "state_hash": "<sha256>", "steps": "<int>", "records": "<sha256>"},

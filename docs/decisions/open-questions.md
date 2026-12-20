@@ -487,6 +487,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** At a table, a card that passes face down from one hand to another stays known to everyone who saw it, and to the player who held it. The King of `love_letter.kmj` trades two hands, and a third player who saw one of the cards with a Priest keeps that knowledge. A shuffle still hides every card, because nobody can follow one through it.
 - **Alternatives.** Keep clearing the reveal set, and reveal the piece again by hand. Or keep the set without adding the old owner, so the player who gave the card needs a reveal to remember it.
 
+### Tokens of pieces in variables
+
+- **Status.** Changed in 0.3.
+- **Choice.** A token is made from the handle key, the viewer, the place, the piece id, and the store count of the place. Each variable slot, piece field, and cell field has a store count in the state, 0 when the place is created, and each `set` adds 1. So a token changes only when a `set` writes its place, and never when the piece moves or its zone is shuffled. A removed piece in a record has the store count 0. [SEMANTICS.md section 4.6](../../specs/komaji/SEMANTICS.md#46-stores-and-clamping), [section 11.4](../../specs/komaji/SEMANTICS.md#114-project), and [SPEC.md section 14.3](../../specs/komaji/SPEC.md#143-piece-identity-in-projections). Source: [interrogate S3](../research/interrogate-secrecy.md).
+- **Why.** The token held the epoch of the piece, which changes exactly when the piece moves or its zone is shuffled. A viewer who saw the token of a public variable change at the moment a hidden card was drawn learned which card the variable held. The store count changes only through the `set`, which the rules write for a public variable in plain sight.
+- **Alternatives.** A token without a count, which shows that a `set` stored the same hidden piece again. A count that grows only when the value changes, which shows the same. One store count for the whole state, which would show a `set` of a hidden variable through every public token.
+
 ### Identity of hidden pieces in option sets
 
 - **Status.** Changed in 0.3.

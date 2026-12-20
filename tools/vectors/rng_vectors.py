@@ -133,7 +133,7 @@ def main():
     print("handle msg:", msg.hex())
     print("handle:", "h:" + hmac.new(hkey, msg, hashlib.sha256).digest()[:16].hex())
 
-    # Token example: piece 57 in variable slot 2, seat 1, epoch 3.
+    # Token example: piece 57 in variable slot 2, seat 1, after 3 stores into the slot.
     tmsg = b"komaji-token-v1" + bytes([0]) + struct.pack(">I", 2) + struct.pack(">I", 57) + bytes([0]) + struct.pack(">I", 1) + struct.pack(">I", 3)
     print("token msg:", tmsg.hex())
     print("token:", "t:" + hmac.new(hkey, tmsg, hashlib.sha256).digest()[:16].hex())

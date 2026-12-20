@@ -59,10 +59,10 @@ s113, s114 = section(sem, '11.3'), section(sem, '11.4')
 KEY = b'\x42' * 32
 
 ex_h = re.search(r'piece (\d+), seat (\d+), epoch (\d+)\. The message is `[0-9a-f]+`, and the handle is `(h:[0-9a-f]+)`', s113)
-ex_t = re.search(r'the token of piece (\d+) in variable slot (\d+) for seat (\d+), at epoch (\d+)\. The message is `[0-9a-f]+`, and the token is `(t:[0-9a-f]+)`', s114)
+ex_t = re.search(r'the token of piece (\d+) in variable slot (\d+) for seat (\d+), (?:at epoch (\d+)|after (\d+) stores into the slot)\. The message is `[0-9a-f]+`, and the token is `(t:[0-9a-f]+)`', s114)
 if not ex_h or handle(KEY, int(ex_h.group(1)), int(ex_h.group(2)), int(ex_h.group(3))) != ex_h.group(4):
     sys.exit('probe cannot reproduce the handle example of SEMANTICS 11.3')
-if not ex_t or token(KEY, int(ex_t.group(2)), int(ex_t.group(1)), int(ex_t.group(3)), int(ex_t.group(4))) != ex_t.group(5):
+if not ex_t or token(KEY, int(ex_t.group(2)), int(ex_t.group(1)), int(ex_t.group(3)), int(ex_t.group(4) or ex_t.group(5))) != ex_t.group(6):
     sys.exit('probe cannot reproduce the token example of SEMANTICS 11.4')
 print('the probe reproduces the handle and token examples of SEMANTICS 11.3 and 11.4')
 
@@ -78,14 +78,15 @@ def observe(marked):
     """What seat 1 receives around `take` by seat 0. Deck 10, 11, 12 from the bottom, all at epoch 1."""
     viewer, slot = 1, 0
     epoch = {10: 1, 11: 1, 12: 1}
-    before = token(KEY, slot, marked, viewer, epoch[marked])
+    stores = 0                                                       # `take` sets no variable
+    before = token(KEY, slot, marked, viewer, epoch[marked] if token_reads_epoch else stores)
     deck_before = [handle(KEY, p, viewer, epoch[p]) for p in (10, 11, 12)]
     drawn = 12
     leave = handle(KEY, drawn, viewer, epoch[drawn])                  # Leave, the snapshot before the move
     if epoch_on_move:
         epoch[drawn] += 1
     enter = handle(KEY, drawn, viewer, epoch[drawn])                  # Enter, in the owner_only hand of seat 0
-    after = token(KEY, slot, marked, viewer, epoch[marked] if token_reads_epoch else 0)
+    after = token(KEY, slot, marked, viewer, epoch[marked] if token_reads_epoch else stores)
     return {'leave is the top handle': leave == deck_before[2], 'enter is a new handle': enter not in deck_before,
             'token of marked changed': before != after}
 
