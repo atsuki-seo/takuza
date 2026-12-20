@@ -62,13 +62,14 @@ These types carry the results of the stages. Each later section uses them.
 ```rust
 // Stage 5. A type of the typed IR (ir-schema.md section 3).
 enum Ty {
-    Bool, Int, Range(i32, i32), Enum(EnumId), Piece(CompSet), Player,
+    Bool, Int, Range(i32, i32), Strict(i32, i32), Enum(EnumId), Piece(CompSet), Player,
     Cell(Option<ZoneId>), Zone(Option<ZoneId>),
     List(Box<Ty>), Set(Box<Ty>), Map(Box<Ty>, Box<Ty>), Opt(Box<Ty>),
     Position, Str, Text, Color, Timer, Phase, Action,
     Error,
 }
 // Ty::opt(t) never nests: Ty::opt(Ty::Opt(u)) is Ty::Opt(u).
+// Strict(a, b) is `strict a..b`. Section 4 treats it as Range(a, b), except at a range entry (section 4.9).
 
 // Stage 8. The kinds of context a body can run in.
 enum CtxKind { Setup, Init, FlowDo, FlowExpr, Turn, Simul, End, View }
@@ -323,7 +324,7 @@ Stage 5 makes these rewrites, because each one depends on a type.
 
 A type written in the source is checked when it is declared. A violation is `E0201`.
 
-- In a range `a..b`, `a <= b`.
+- In a range `a..b` or `strict a..b`, `a <= b`.
 - A type `N of Z` has `N` equal to `Cell`, and `Z` is a spatial zone ([SPEC.md section 4.5](SPEC.md#45-cells)). It is the type `Cell(Some(Z))`. A plain `Cell` is `Cell(None)`.
 - A map key is `bool`, an enum, a range, or `Player` ([SPEC.md section 4.7](SPEC.md#47-collections)).
 - An option has type `bool`, an enum, or a range ([SPEC.md section 5.8](SPEC.md#58-options)).
@@ -577,7 +578,7 @@ Narrowing does not cross a statement boundary. After `if x == none: end turn`, t
 
 ### 4.9 Range entry
 
-A range entry is a store into a range-typed place. Every such store clamps ([SPEC.md section 4.1](SPEC.md#41-primitive-types)). The checker accepts an `Int` there, and stage 9 decides whether it warns (`W0205`, [section 8.2](#82-range-stores-w0205)).
+A range entry is a store into a range-typed place. A store into a `Range` place clamps, and a store into a `Strict` place that is out of range is a rule fault ([SPEC.md section 4.1](SPEC.md#41-primitive-types)). The checker accepts an `Int` there, and stage 9 decides whether it warns (`W0205`, [section 8.2](#82-range-stores-w0205)).
 
 | Range entry | Source |
 | --- | --- |
@@ -757,7 +758,7 @@ Stage 9 gives every integer expression an interval `Iv`. Bounds are `i64` values
 | Expression | Interval |
 | --- | --- |
 | `IntLit v` | `[v, v]` |
-| A read of a place or value of type `a..b` | `[a, b]` |
+| A read of a place or value of type `a..b` or `strict a..b` | `[a, b]` |
 | A read of type `int` | `TOP` |
 | `player_count` | `[pmin, pmax]` |
 | `p.seat` | `[0, pmax - 1]` |
@@ -795,7 +796,7 @@ At each range entry of [section 4.9](#49-range-entry) with target type `a..b`, t
 | `set L += e` | `[a, b] + iv(e)` |
 | `set L -= e` | `[a, b] - iv(e)` |
 
-When `v` is not inside `[a, b]`, the store can clamp, and the checker warns `W0205`. The message gives `v` and the range, such as "`taker.tricks += 1` can reach 14, and `tricks` is `0..13`". When `v` is entirely outside `[a, b]`, the message says that the store always clamps.
+When `v` is not inside `[a, b]`, the store can clamp, and the checker warns `W0205`. A range entry into a `Strict` place never warns: it cannot clamp, and the creator states that the rules keep it in range. The message gives `v` and the range, such as "`taker.tricks += 1` can reach 14, and `tricks` is `0..13`". When `v` is entirely outside `[a, b]`, the message says that the store always clamps.
 
 ### 8.3 Piece counts
 

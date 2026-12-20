@@ -150,8 +150,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Ranges that fault
 
-- **Status.** Open.
-- **Choice.** A range type whose overflow is a rule fault instead of a clamp, so that the checker can use its bounds. Source: [gap summary S20](../research/gaps/summary.md#s20).
+- **Status.** Changed in 0.3.
+- **Choice.** `strict a..b` has the integers of `a..b`. A store outside the range is a rule fault instead of a clamp. The checker uses the bounds for intervals and decision bounds and gives no `W0205` for the place. [SPEC.md section 4.1](../../specs/komaji/SPEC.md#41-primitive-types) and [CHECKER.md section 8.2](../../specs/komaji/CHECKER.md#82-range-stores-w0205). Source: [gap summary S20](../research/gaps/summary.md#s20).
+- **Why.** Clamping is the default, because a player must not be able to fault a match on purpose ([Integer width and range violations](#integer-width-and-range-violations)). Some values stay in range by a law of the rules that the checker cannot see, such as the chips at a poker table. The creator states that law with `strict`, and a broken law is a bug that the fuzzer can find.
 - **Alternatives.** Keep `int` and accept `W0304`. Or keep clamping ranges and accept `W0205`.
 
 ## Rules semantics

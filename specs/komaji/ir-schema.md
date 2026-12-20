@@ -180,6 +180,7 @@ A type is a JSON string for a type without parameters, or a JSON object with exa
 | `bool` | `"bool"` | `"bool"` |
 | `int` | `"int"` | `"int"` |
 | `a..b` | `{"range": [a, b]}` | `{"range": [0, 99]}` |
+| `strict a..b` | `{"strict": [a, b]}` | `{"strict": [0, 4500]}` |
 | An enum `E` | `{"enum": E}` | `{"enum": "enum:Color"}` |
 | A piece of one or more components | `{"comp": [C, ...]}` | `{"comp": ["comp:Stone", "comp:Rock"]}` |
 | `Player` | `"player"` | `"player"` |
@@ -340,7 +341,7 @@ Notes:
 | `append` | `list of T` | `T` | `set L += E` |
 | `append_all` | `list of T` | a collection of `T` | `set L += E` |
 
-A store into a range-typed target clamps the result to the nearest bound ([SPEC 4.1](SPEC.md#41-primitive-types)). This holds for `assign`, `add`, and `sub`. The IR has no node for the clamp, and the engine records each clamp in the match diagnostics for the creator.
+A store into a range-typed target clamps the result to the nearest bound ([SPEC 4.1](SPEC.md#41-primitive-types)). This holds for `assign`, `add`, and `sub`. A store into a `strict` target outside its bounds is a rule fault instead. The IR has no node for the clamp, and the engine records each clamp in the match diagnostics for the creator.
 
 `Set.target` is a `VarRef`, a `PlayerVar`, a `Field` of a variable field or a cell field, or an `Index` with `"mode": "map"`.
 

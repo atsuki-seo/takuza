@@ -1,0 +1,14 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  var chips: strict int = 0
+
+  flow:
+    turns from players[0]:
+      allow: rest
+
+  action rest():
+    do:
+      end turn

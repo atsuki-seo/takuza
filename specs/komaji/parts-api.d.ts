@@ -30,7 +30,7 @@ export type Brand<T, B extends string> = T & { readonly [brand]: B };
  *
  * | Komaji | TypeScript |
  * | --- | --- |
- * | `int`, `a..b` | `number` (an integer) |
+ * | `int`, `a..b`, `strict a..b` | `number` (an integer) |
  * | `bool` | `boolean` |
  * | `text` | `string`, in the player's language, resolved by the host |
  * | `color` | {@link CssColor} |

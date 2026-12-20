@@ -45,9 +45,9 @@ rules:
 
   per player:
     zone hole: set of Card, owner_only
-    var chips: int = start_chips
-    var bet: int = 0
-    var committed: int = 0
+    var chips: strict 0..4500 = start_chips
+    var bet: strict 0..4500 = 0
+    var committed: strict 0..4500 = 0
     var folded: bool = false
     var acted: bool = false
     var start_stack: int = 0
@@ -58,8 +58,8 @@ rules:
   var dealer: Player = players[0]
   var sb: Player = players[0]
   var bb: Player = players[0]
-  var high_bet: int = 0
-  var min_raise: int = 0
+  var high_bet: strict 0..4500 = 0
+  var min_raise: strict 0..4500 = 0
   var hand_no: int = 0
   var aggressor: Player? = none
 

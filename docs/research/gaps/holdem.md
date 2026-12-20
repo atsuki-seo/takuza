@@ -5,7 +5,7 @@
 | Id | Mechanic | Class | Criterion | Workaround in the example | Proposal | New construct | Decision |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | G1 | Betting round that ends when every player has matched the bet since the last full raise | covered | - |  |  |  | [S31](summary.md#s31) |
-| G2 | No-limit bet amounts bounded by the stack | spec-change | common-and-finite | `chips`, `bet`, and `committed` are `int`, so stage 9 cannot bound the domain of `raise_to` and warns `W0304` at each of the four betting nodes. Range types would remove `W0304` but add `W0205` at every chip transfer, because the checker cannot see that chips are conserved. | A range type that faults instead of clamping, so stage 9 uses its bounds for decision bounds and does not warn `W0205`. | `strict` | [S20](summary.md#s20) |
+| G2 | No-limit bet amounts bounded by the stack | spec-change | common-and-finite | None after draft 0.3. Nine seats of at most 500 chips give the bound 4500. | A range type that faults instead of clamping, so stage 9 uses its bounds for decision bounds and does not warn `W0205`. | `strict` | [S20](summary.md#s20) |
 | G3 | Choosing a bet size | built-in | common-and-finite | A custom part `BetSlider` emits the amount. Its fallback loses the binding, and the generated prompt then shows one button per legal amount, up to several thousand. | Let `Prompt` draw a parameter whose legal values form one integer range as a slider with a confirm button. | - | [S25](summary.md#s25) |
 | G4 | Fold | covered | - |  |  |  | [S32](summary.md#s32) |
 | G5 | Side pots and the odd chip | covered | - |  |  |  | [S32](summary.md#s32) |

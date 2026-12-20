@@ -139,7 +139,7 @@ count_only counterclockwise def do drag each edge enum events extends
 fallback flow fn free from game graph grid hex hidden label layout list look map
 of on once option owner_only part pass per phase pick player prompt props public
 radius rank refill repeat rounds rules score select setup simultaneous skip slots
-stack tap to turn turns up var view when winner zone
+stack strict tap to turn turns up var view when winner zone
 ```
 
 Some names are never read as bare names in an expression, so even a reserved keyword is allowed there: field names, member names after `.` and `?.`, named-argument names, the prop names of built-in parts, phase names, trigger names, event names, and language codes. `phase reveal:` and `.set` are valid. A custom part prop is read as a bare name in `fallback:`, so its name can be neither a reserved keyword (`E0107`) nor a built-in name (`E0103`).
@@ -198,6 +198,7 @@ Komaji is statically typed. Function parameters and variables declare their type
 | `bool` | `true`, `false` |
 | `int` | Signed 32-bit integers. Overflow is a rule fault ([section 12.10](#1210-rule-faults)). Komaji has no floating-point numbers. |
 | `a..b` | A range type: the integers from `a` to `b`, both included. `a` and `b` are integer literals. A range type is a subtype of `int`. Storing a value outside the range clamps it to the nearest bound, so `set coins += 5` with `coins: 0..99` at 97 stores 99. Every store into a range-typed place clamps: `set`, a field value in `put`, and an initializer. A literal outside the range is an error (`E0204`). The engine records each clamp in the match diagnostics for the creator. The checker warns (`W0205`) where a store can clamp. |
+| `strict a..b` | A strict range type: the same integers as `a..b`. A store outside the range is a rule fault instead of a clamp ([section 12.10](#1210-rule-faults)). The checker uses the bounds as they are and gives no `W0205` for the place. Declare a place `strict` when the rules keep it in range, such as chips that only move between players: `var chips: strict 0..4500 = 200`. |
 
 Division is `//`, which rounds toward negative infinity. `%` is the matching remainder, so `(a // b) * b + a % b == a`. Division by zero is a rule fault.
 
@@ -314,7 +315,7 @@ So `pick 1 from market` picks a piece and `place(c in board where .empty)` range
 
 ### 4.9 Subtyping and conversions
 
-- A range type is a subtype of `int` and of any range that contains it.
+- A range type is a subtype of `int` and of any range that contains it. `strict a..b` and `a..b` have the same values, and either is a subtype of the other. They differ only where a store goes out of range.
 - `T` is a subtype of `T?`.
 - `Cell of Z` is a subtype of `Cell`.
 - `list of T` converts to `set of T` where a set is expected. The conversion drops duplicates.

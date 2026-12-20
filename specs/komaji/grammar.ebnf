@@ -44,7 +44,7 @@ other_soft_kw   ::= "action" | "actions" | "after" | "allow" | "back" | "by" | "
                   | "phase" | "pick" | "player" | "prompt" | "props"
                   | "public" | "radius" | "rank" | "refill" | "repeat"
                   | "rounds" | "rules" | "score" | "setup" | "simultaneous" | "skip"
-                  | "slots" | "stack" | "to" | "turn" | "turns" | "up" | "var"
+                  | "slots" | "stack" | "strict" | "to" | "turn" | "turns" | "up" | "var"
                   | "view" | "when" | "winner" | "zone"
 name_list       ::= name ( "," name )*
 
@@ -130,6 +130,7 @@ type            ::= atom_type [ "?" ]
 atom_type       ::= name
                   | NAME "of" name
                   | int_lit ".." int_lit
+                  | "strict" int_lit ".." int_lit
                   | "(" type ")"
 int_lit         ::= [ "-" ] INT
 

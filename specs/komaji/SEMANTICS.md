@@ -448,20 +448,24 @@ A store writes a value into a place with a declared type. These are the stores:
 Every store passes the value through `coerce` with the declared type of the place.
 
 ```rust
-fn coerce(t: &Type, v: Value, node: &str, out: &mut Diagnostics) -> Value {
-    match (t, v) {
+fn coerce(t: &Type, v: Value, node: &str, out: &mut Diagnostics) -> Result<Value, Fault> {
+    Ok(match (t, v) {
         (Type::Range(a, b), Value::Int(x)) => {
             let y = x.clamp(*a, *b);
             if y != x { out.push(Clamp { node: node.into(), value: x, stored: y }) }
             Value::Int(y)
         }
+        (Type::Strict(a, b), Value::Int(x)) => {
+            if x < *a || x > *b { return fault(Strict) }
+            Value::Int(x)
+        }
         (Type::Opt(u), Value::None) => Value::None,
-        (Type::Opt(u), v) => coerce(u, v, node, out),
-        (Type::List(u), Value::List(xs)) => Value::List(xs.into_iter().map(|x| coerce(u, x, node, out)).collect()),
-        (Type::Set(u), Value::Set(xs)) => set_from(xs.into_iter().map(|x| coerce(u, x, node, out))),
-        (Type::Map(_, u), Value::Map(xs)) => Value::Map(xs.into_iter().map(|x| coerce(u, x, node, out)).collect()),
+        (Type::Opt(u), v) => coerce(u, v, node, out)?,
+        (Type::List(u), Value::List(xs)) => Value::List(xs.into_iter().map(|x| coerce(u, x, node, out)).collect::<Result<_, _>>()?),
+        (Type::Set(u), Value::Set(xs)) => set_from(xs.into_iter().map(|x| coerce(u, x, node, out)).collect::<Result<_, _>>()?),
+        (Type::Map(_, u), Value::Map(xs)) => Value::Map(xs.into_iter().map(|x| coerce(u, x, node, out)).collect::<Result<_, _>>()?),
         (_, v) => v,
-    }
+    })
 }
 ```
 
@@ -471,7 +475,7 @@ fn coerce(t: &Type, v: Value, node: &str, out: &mut Diagnostics) -> Value {
 
 Binding a local, passing an argument, returning a function result, and binding a lambda parameter are not stores, so they never clamp. The checker requires their values to have the declared type already ([CHECKER.md section 4.9](CHECKER.md#49-range-entry)).
 
-A store never faults for being out of range ([SPEC.md section 4.1](SPEC.md#41-primitive-types)).
+A store into a range type never faults for being out of range. A store into a strict range faults with `Strict` instead, and stores nothing ([SPEC.md section 4.1](SPEC.md#41-primitive-types)).
 
 ### 4.7 Rule faults
 
@@ -485,6 +489,7 @@ A rule fault has a kind. These are all the kinds.
 | `Empty` | `first`, `last`, `max_by`, `min_by` of an empty collection, or `max_of`, `min_of` of one without `default`. |
 | `CellArgs` | `connected` with `a` or `b` outside `S`, `distance` or `groups` across zone instances. |
 | `SlotsFull` | A piece enters a `slots` zone with no empty slot. |
+| `Strict` | A store puts a value outside a `strict` range ([section 4.6](#46-stores-and-clamping)). |
 | `NoAnswer` | An ask has no valid answer ([section 5.5](#55-asks)). |
 | `RandomCount` | `random N from S` with `N > S.count`, or `N < 0` ([SPEC.md section 7](SPEC.md#7-effects)). |
 | `StepLimit` | The step counter exceeds the limit. |
@@ -1218,7 +1223,7 @@ fn init(ir: &Ir, options: &Options, seed: [u8; 32]) -> Result<(State, Vec<Record
     create_zones(&mut s, &mut cx)?;             // canonical order, each cell field default evaluated once per instance
     for slot in variable_slots() {              // canonical variable slot order
         let v = eval(&slot.decl.init, no_current)?;
-        s.vars.push(coerce(&slot.decl.t, v, &slot.decl.id, &mut cx.diagnostics));
+        s.vars.push(coerce(&slot.decl.t, v, &slot.decl.id, &mut cx.diagnostics)?);
     }
     if let Some(setup) = &ir.rules.setup {
         s.exec.frames.push(frame(&setup.body, None));
