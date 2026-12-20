@@ -1386,7 +1386,7 @@ The first draft of this document asked SPEC.md 29 questions. SPEC.md, [grammar.e
 | Q14 | Who receives a `revealed` event? | Every viewer. Only the players in the reveal set see the piece. | [SPEC.md 14.1](SPEC.md#141-zone-visibility) |
 | Q15 | Does `W0804` cover flow conditions? | Yes. | [SPEC.md 17](SPEC.md#17-static-checks-and-error-messages) |
 | Q16 | Does the move budget count tree nodes or legal moves? | Tree nodes. | [SPEC.md 18](SPEC.md#18-limits) |
-| Q17 | Is `W0701` in `gem_market.kmj` intended? | No. The example adds `end when flow_done`. | [gem_market.kmj](../examples/gem_market.kmj) |
+| Q17 | Is `W0701` in `gem_market.kmj` intended? | No. The example adds `end when flow_done`. | [gem_market.kmj](../../examples/gem_market.kmj) |
 | Q18 | Are the `W0205` warnings in the examples intended? | One is. `tricks` in `lead_and_follow.kmj` and `coins` in `gem_market.kmj` have type `int`, so they cannot clamp. `sealed_bids.kmj` keeps `coins` and `bid` as `0..20` and has one expected `W0205`, at `set buyer.coins -= top`, and no `W0304` ([section 8.6](#86-worked-examples)). | [SPEC.md 19](SPEC.md#19-reference-examples) |
 | Q19 | How does a view type a variable hidden from `me`? | As `T?`. | [SPEC.md 15.2](SPEC.md#152-view-scope) |
 | Q20 | What may a view `when` read? | Only `width`, `height`, and literals (`E0911`). | [SPEC.md 15.10](SPEC.md#1510-views-for-screen-sizes) |

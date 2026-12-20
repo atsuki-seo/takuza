@@ -46,11 +46,11 @@ def check_links(root):
 
 
 def check_keywords(root):
-    spec = open(os.path.join(root, 'spec/SPEC.md'), encoding='utf-8').read()
+    spec = open(os.path.join(root, 'specs/komaji/SPEC.md'), encoding='utf-8').read()
     sec = spec.split('### 3.5 Keywords')[1].split('\n### ')[0]
     blocks = re.findall(r'```\n(.*?)```', sec, flags=re.S)
     spec_hard, spec_soft = set(blocks[0].split()), set(blocks[1].split())
-    g = open(os.path.join(root, 'spec/grammar.ebnf'), encoding='utf-8').read()
+    g = open(os.path.join(root, 'specs/komaji/grammar.ebnf'), encoding='utf-8').read()
     g = re.sub(r'/\*.*?\*/', '', g, flags=re.S)
 
     def rule(name):
@@ -83,8 +83,8 @@ def code_rows(path, columns):
 
 
 def check_error_tables(root):
-    spec = code_rows(os.path.join(root, 'spec/SPEC.md'), 0)
-    checker = code_rows(os.path.join(root, 'spec/CHECKER.md'), 1)
+    spec = code_rows(os.path.join(root, 'specs/komaji/SPEC.md'), 0)
+    checker = code_rows(os.path.join(root, 'specs/komaji/CHECKER.md'), 1)
     problems = []
     for code in sorted(set(spec) | set(checker)):
         if code not in checker:
@@ -110,7 +110,7 @@ def walk(node, ids, problems, where):
 
 
 def check_ir_json(root):
-    text = open(os.path.join(root, 'spec/ir-schema.md'), encoding='utf-8').read()
+    text = open(os.path.join(root, 'specs/komaji/ir-schema.md'), encoding='utf-8').read()
     problems = []
     blocks = re.findall(r'```json\n(.*?)```', text, flags=re.S)
     for i, b in enumerate(blocks, 1):

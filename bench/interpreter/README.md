@@ -1,6 +1,6 @@
 # Interpreter benchmark
 
-The same tree-walking interpreter for `examples/honeycomb.kmj`, written in Rust and in TypeScript. [spec/TECH_STACK.md](../../spec/TECH_STACK.md) reports the results.
+The same tree-walking interpreter for `examples/honeycomb.kmj`, written in Rust and in TypeScript. [docs/decisions/tech-stack.md](../../docs/decisions/tech-stack.md) reports the results.
 
 Run each variant from this folder. All three must print the same checksum for the same playout count.
 

@@ -2,7 +2,7 @@
 
 Draft 0.2. Status: proposal. Komaji is the language that creators use to write games for the Takuza platform. "Write it in Komaji, play it on Takuza."
 
-This document is reference. It says what each construct means. [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md) records the choices that this draft made provisionally, with the alternatives. [PLATFORM.md](PLATFORM.md) describes the services that run a Komaji game.
+This document is reference. It says what each construct means. [open-questions.md](../../docs/decisions/open-questions.md) records the choices that this draft made provisionally, with the alternatives. [architecture.md](../../docs/architecture.md) describes the services that run a Komaji game, and [contracts.md](../takuza/contracts.md) defines their interfaces.
 
 ## Contents
 
@@ -46,7 +46,7 @@ The language guarantees these properties. The section that enforces each propert
 | Suspendable effects | `ask` suspends an effect to wait for a player and resumes it later ([section 12.5](#125-ask-suspension-and-resumption)). |
 | Static analysis | Types, finiteness, visibility, and reachability are checked before a game is published ([section 17](#17-static-checks-and-error-messages)). |
 
-Komaji covers 2D games with turns, with perfect or hidden information, and games where every player chooses in secret at the same time. Komaji has no real-time rules. The engine runs no AI during a game. Bots are players outside the engine that choose among legal moves (see PLATFORM.md).
+Komaji covers 2D games with turns, with perfect or hidden information, and games where every player chooses in secret at the same time. Komaji has no real-time rules. The engine runs no AI during a game. Bots are players outside the engine that choose among legal moves (see architecture.md).
 
 ## 2. File structure
 
@@ -820,7 +820,7 @@ A rule fault is an error in the rules that the checker could not rule out, such 
 2. The match stops with the status `faulted` and no result.
 3. The platform reports the fault, with the history and a trace, to the creator.
 
-Faults should not reach players. The creator tools run random legal playouts before publishing ([PLATFORM.md](PLATFORM.md)) to find them.
+Faults should not reach players. The creator tools run random legal playouts before publishing ([architecture.md](../../docs/architecture.md)) to find them.
 
 ## 13. Legal move enumeration
 
@@ -942,7 +942,7 @@ The checker treats reveals as absent, because a reveal is a run-time fact. A vio
 
 ### 14.7 Spectators
 
-A spectator is a viewer without a seat. A spectator receives the projection that a player who owns nothing would receive: public data and counts. Platform settings may offer delayed full-information spectating ([PLATFORM.md](PLATFORM.md)).
+A spectator is a viewer without a seat. A spectator receives the projection that a player who owns nothing would receive: public data and counts. Platform settings may offer delayed full-information spectating ([architecture.md](../../docs/architecture.md)).
 
 ## 15. Views
 
@@ -1372,13 +1372,13 @@ error[E0101]: `me` is not available in rules
 
 ## 19. Reference examples
 
-The examples in [examples/](../examples/) were written before this specification and drove its design. Each line says which features the example tests.
+The examples in [examples/](../../examples/) were written before this specification and drove its design. Each line says which features the example tests.
 
 | File | Game | Features |
 | --- | --- | --- |
-| [tic_tac_toe.kmj](../examples/tic_tac_toe.kmj) | Tic-tac-toe | The smallest game. `grid`, `lines`, implicit subject, `end when` with `winner` and `draw`, a view without a layout. |
-| [gem_market.kmj](../examples/gem_market.kmj) | Gem Market | An `option` for the winning score, `owner_only` hands, `slots` market, `refill from`, `ask` in the middle of an effect, asks to another player, a named trigger with an `ask`, `subsets` with `select`, `drag`, `prompt for`, full desktop layout. |
-| [harvest_hall.kmj](../examples/harvest_hall.kmj) | Harvest Hall | Worker placement. `rounds` and `phase`, `turns ... until ... skip when`, `graph` zone, `map` variables, enums with data, `roll`, asks from a flow `do` block, `rank by` with a tie-break. |
-| [lead_and_follow.kmj](../examples/lead_and_follow.kmj) | Lead and Follow | Trick taking. Must-follow in a `where` domain, `turns from leader ... once`, the trick winner leads the next trick, `count_only` zones, dealing with `draw`. |
-| [sealed_bids.kmj](../examples/sealed_bids.kmj) | Sealed Bids | `simultaneous action`, resolution after the reveal, `timeout`, two custom parts (`BidDial` with events and `legalTargets`, `Hourglass` without events), `fallback`, `view desktop` and `view mobile extends desktop`. The checker gives one expected `W0205` at `set buyer.coins -= top`: it cannot prove that a bid never exceeds the buyer's coins, and a clamp there would do nothing. |
-| [honeycomb.kmj](../examples/honeycomb.kmj) | Honeycomb | `hex` zone, cell fields, `random` in setup, `groups` for connected regions, `actions:` with an expression, `look Cell of`, a view calling a public `fn`. |
+| [tic_tac_toe.kmj](../../examples/tic_tac_toe.kmj) | Tic-tac-toe | The smallest game. `grid`, `lines`, implicit subject, `end when` with `winner` and `draw`, a view without a layout. |
+| [gem_market.kmj](../../examples/gem_market.kmj) | Gem Market | An `option` for the winning score, `owner_only` hands, `slots` market, `refill from`, `ask` in the middle of an effect, asks to another player, a named trigger with an `ask`, `subsets` with `select`, `drag`, `prompt for`, full desktop layout. |
+| [harvest_hall.kmj](../../examples/harvest_hall.kmj) | Harvest Hall | Worker placement. `rounds` and `phase`, `turns ... until ... skip when`, `graph` zone, `map` variables, enums with data, `roll`, asks from a flow `do` block, `rank by` with a tie-break. |
+| [lead_and_follow.kmj](../../examples/lead_and_follow.kmj) | Lead and Follow | Trick taking. Must-follow in a `where` domain, `turns from leader ... once`, the trick winner leads the next trick, `count_only` zones, dealing with `draw`. |
+| [sealed_bids.kmj](../../examples/sealed_bids.kmj) | Sealed Bids | `simultaneous action`, resolution after the reveal, `timeout`, two custom parts (`BidDial` with events and `legalTargets`, `Hourglass` without events), `fallback`, `view desktop` and `view mobile extends desktop`. The checker gives one expected `W0205` at `set buyer.coins -= top`: it cannot prove that a bid never exceeds the buyer's coins, and a clamp there would do nothing. |
+| [honeycomb.kmj](../../examples/honeycomb.kmj) | Honeycomb | `hex` zone, cell fields, `random` in setup, `groups` for connected regions, `actions:` with an expression, `look Cell of`, a view calling a public `fn`. |

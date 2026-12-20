@@ -1,21 +1,15 @@
-# Komaji and Takuza
+# Takuza
 
 Komaji is a language for writing board games. Takuza is the platform that runs them. "Write it in Komaji, play it on Takuza."
 
-This repository holds the design, draft 0.2. Nothing here is an implementation yet.
+This repository holds the design, draft 0.2. Nothing here is implemented yet.
 
-| File | Contents |
+| Path | Contents |
 | --- | --- |
-| [spec/SPEC.md](spec/SPEC.md) | The language specification. Start here. |
-| [spec/grammar.ebnf](spec/grammar.ebnf) | The surface grammar. |
-| [spec/CHECKER.md](spec/CHECKER.md) | How the checker analyzes a program: names, types, contexts, bounds, information flow, views. |
-| [spec/SEMANTICS.md](spec/SEMANTICS.md) | How the engine runs a program, precisely enough that two engines give the same state hashes. |
-| [spec/ir-schema.md](spec/ir-schema.md) | The typed IR, the canonical form of a game. |
-| [spec/builtin-parts.md](spec/builtin-parts.md) | The built-in view parts, their props and gestures. |
-| [spec/parts-api.d.ts](spec/parts-api.d.ts) | The TypeScript API of custom parts. |
-| [spec/PLATFORM.md](spec/PLATFORM.md) | The services that run matches. |
-| [spec/TECH_STACK.md](spec/TECH_STACK.md) | The implementation languages and libraries. |
-| [examples/](examples/) | Six reference games. SPEC.md section 19 says what each one tests. |
-| [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) | Every provisional choice, with its status and alternatives. |
-| [tools/](tools/) | Scripts that check the spec files against each other. |
-| [bench/interpreter/](bench/interpreter/) | The interpreter benchmark behind TECH_STACK.md. |
+| [specs/](specs/) | The normative documents. Start with [specs/komaji/SPEC.md](specs/komaji/SPEC.md). |
+| [specs/komaji/](specs/komaji/) | The language: specification, grammar, checker, semantics, IR, view parts, custom part API. |
+| [specs/takuza/](specs/takuza/) | The platform contracts: engine API, package format, client protocol, match record, versioning. |
+| [docs/](docs/) | Explanations and decision records: architecture, implementation languages, open questions. |
+| [examples/](examples/) | Six reference games. |
+| [tools/](tools/) | Checks that keep the documents consistent. Run `tools/check.sh`. |
+| [bench/interpreter/](bench/interpreter/) | The interpreter benchmark behind [docs/decisions/tech-stack.md](docs/decisions/tech-stack.md). |

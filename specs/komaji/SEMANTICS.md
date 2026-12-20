@@ -227,7 +227,7 @@ These belong to one call of `init` or `apply` and are not part of the state:
 - the diagnostics, such as clamp records ([section 4.6](#46-stores-and-clamping)) and candidate faults ([section 8.2](#82-domains-and-the-canonical-search)),
 - the flag `resumed`, which is true during an `apply` of an answer ([section 7.2](#72-advance)).
 
-The handle key belongs to the match host and never enters the state ([PLATFORM.md section 3](PLATFORM.md#3-the-engine-library)).
+The handle key belongs to the match host and never enters the state ([contracts.md section 1](../takuza/contracts.md#1-the-engine-library)).
 
 ## 3. Canonical bytes and the state hash
 
@@ -262,7 +262,7 @@ The canonical bytes of a state are the 4 ASCII bytes `KMJS` followed by the enco
 
 The list `[3, players[1]]` encodes as `09 00000002 02 00000003 04 00000001`.
 
-Every list in the state has one defined order, given with its field in [section 2.2](#22-the-state-record). Engines must not use hash-ordered maps for any of them ([TECH_STACK.md](TECH_STACK.md)).
+Every list in the state has one defined order, given with its field in [section 2.2](#22-the-state-record). Engines must not use hash-ordered maps for any of them ([tech-stack.md](../../docs/decisions/tech-stack.md)).
 
 ### 3.2 State hash
 
@@ -1411,7 +1411,7 @@ A piece view in an event follows [section 11.2](#112-visibility-of-a-piece) on i
 
 The engine builds the log from projected events, so each viewer's log holds only what that viewer saw.
 
-**Event numbers.** Each viewer has its own stream of projected events: one per seat, and one that every spectator shares. The match host numbers the events of each stream from 1, in record order, without gaps. A record that gives a viewer no event takes no number in that viewer's stream. So the numbering of one stream does not show that other viewers received events ([SPEC.md section 14.4](SPEC.md#144-events-and-log-in-projections)). The numbers are not part of the state. They follow from the history, so a host that replays the history gets the same numbers ([PLATFORM.md section 7](PLATFORM.md#7-storage-and-recovery)).
+**Event numbers.** Each viewer has its own stream of projected events: one per seat, and one that every spectator shares. The match host numbers the events of each stream from 1, in record order, without gaps. A record that gives a viewer no event takes no number in that viewer's stream. So the numbering of one stream does not show that other viewers received events ([SPEC.md section 14.4](SPEC.md#144-events-and-log-in-projections)). The numbers are not part of the state. They follow from the history, so a host that replays the history gets the same numbers ([contracts.md section 4](../takuza/contracts.md#4-storage-and-recovery)).
 
 ### 11.6 Pieces in incoming moves
 
@@ -1442,7 +1442,7 @@ The search in `timeout_move` runs outside a resolution and charges nothing. `app
 
 ### 13.1 Golden histories
 
-A golden history is a JSON file that records one match together with what a conforming engine must produce. It extends the golden tests of [PLATFORM.md section 11](PLATFORM.md#11-creator-tools).
+A golden history is a JSON file that records one match together with what a conforming engine must produce. It extends the golden tests of [architecture.md section 7](../../docs/architecture.md#7-creator-tools).
 
 This shape is for `tic_tac_toe.kmj`. The `init` entry is the vector of [section 3.3](#33-test-vector). The other hashes and counts are left out here.
 
@@ -1485,13 +1485,13 @@ The second move repeats a sequence number that is no longer open, so the engine 
 3. At the first difference, decode both canonical byte strings and compare them field by field. The first differing field names the part of the state where the engines diverged: a piece, a zone, a variable slot, a cursor frame, or `exec`.
 4. A difference in `steps` with equal hashes points at a charge rule ([section 4.2](#42-steps)). It matters because it decides where a resolution faults.
 
-Comparing after every call, not only at the end, finds the first move that diverges, as the match store does when a host restores a match ([PLATFORM.md section 7](PLATFORM.md#7-storage-and-recovery)).
+Comparing after every call, not only at the end, finds the first move that diverges, as the match store does when a host restores a match ([contracts.md section 4](../takuza/contracts.md#4-storage-and-recovery)).
 
 ### 13.3 Corpus
 
 The conformance corpus holds:
 
-- every example in [examples/](../examples/) at every allowed player count, with histories from the fuzzer of [PLATFORM.md section 11](PLATFORM.md#11-creator-tools) under several seeds,
+- every example in [examples/](../../examples/) at every allowed player count, with histories from the fuzzer of [architecture.md section 7](../../docs/architecture.md#7-creator-tools) under several seeds,
 - a rejected move of each kind: a stale sequence number, a wrong player, an illegal argument, an answer that is not an option, a timeout submission after a submission, and an id of a piece that the mover sees as a handle,
 - a submission with an old counter, which the engine ignores, after a newer one,
 - a candidate fault in a `where` filter, in the canonical search and in validation, with the match going on,
@@ -1500,7 +1500,7 @@ The conformance corpus holds:
 - a simultaneous node with replacements, a rejected 21st replacement, a void submission, and a participant left out,
 - histories that reach the move limit, a `turns` node that ends after a full cycle without moves, and an ask in a `turn_start` trigger.
 
-The same corpus runs on native builds and WebAssembly builds in CI ([TECH_STACK.md](TECH_STACK.md)).
+The same corpus runs on native builds and WebAssembly builds in CI ([tech-stack.md](../../docs/decisions/tech-stack.md)).
 
 ## 14. Questions for SPEC
 

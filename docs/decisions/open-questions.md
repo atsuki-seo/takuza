@@ -1,6 +1,6 @@
 # Open questions
 
-This file lists every choice that the drafts made without a final decision. Draft 0.2 settled most language questions. Each entry starts with its status: decided in 0.1, changed in 0.2, deferred, or open. Each entry gives the provisional choice, the reason for it, the alternatives, and the place in [spec/SPEC.md](spec/SPEC.md) or [spec/PLATFORM.md](spec/PLATFORM.md) that depends on it. Entries are grouped by area. The first group holds the points where the fixed design rules pulled against each other.
+This file lists every choice that the drafts made without a final decision. Draft 0.2 settled most language questions. Each entry starts with its status: decided in 0.1, changed in 0.2, deferred, or open. Each entry gives the provisional choice, the reason for it, the alternatives, and the place in [specs/komaji/SPEC.md](../../specs/komaji/SPEC.md) or [docs/architecture.md](../architecture.md) that depends on it. Entries are grouped by area. The first group holds the points where the fixed design rules pulled against each other.
 
 ## Conflicts between fixed rules
 
@@ -279,7 +279,7 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 ### Full-information spectators
 
 - **Status.** Open, platform.
-- **Choice.** Spectators get the public projection. A match may offer a delayed full-information stream. PLATFORM.md section 9.
+- **Choice.** Spectators get the public projection. A match may offer a delayed full-information stream. architecture.md section 5.
 - **Open.** The right default delay, and whether eliminated players may watch with full information.
 
 ### Bot determinization
@@ -379,7 +379,7 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 ### Implementation languages
 
 - **Status.** Decided.
-- **Choice.** Rust for the engine, compiler, language server, bots, and all server services. TypeScript for the client, studio, and custom parts. [spec/TECH_STACK.md](spec/TECH_STACK.md).
+- **Choice.** Rust for the engine, compiler, language server, bots, and all server services. TypeScript for the client, studio, and custom parts. [spec/tech-stack.md](tech-stack.md).
 - **Why.** One Rust engine runs natively on servers and as WebAssembly in browsers. In the benchmark it ran about 3 times as fast as the same interpreter in TypeScript, and about 1.8 times as fast as WebAssembly.
 - **Alternatives.** TypeScript for everything. TypeScript first and Rust later. Elixir for match hosting.
 - **Revisit when.** Writing Rust slows development more than the speed gain is worth, or one region needs a cluster of match hosts.
@@ -387,7 +387,7 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 ### Interpreter design
 
 - **Status.** Open, implementation.
-- **Open.** The benchmark used a tree-walking interpreter that allocates a list for every filter. Compiling the IR to flat bytecode, and reusing buffers, would be faster. Measure before choosing, with the benchmark in [bench/interpreter/](bench/interpreter/) as the starting point.
+- **Open.** The benchmark used a tree-walking interpreter that allocates a list for every filter. Compiling the IR to flat bytecode, and reusing buffers, would be faster. Measure before choosing, with the benchmark in [bench/interpreter/](../../bench/interpreter/) as the starting point.
 
 ### Lobby and registry language
 
@@ -403,7 +403,7 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 ### Engine performance
 
 - **Status.** Open, implementation.
-- **Open.** PLATFORM.md section 14 estimates that 100,000 steps take a few milliseconds. It is a guess until the first engine runs the examples.
+- **Open.** architecture.md section 9 estimates that 100,000 steps take a few milliseconds. It is a guess until the first engine runs the examples.
 
 ### Move encoding
 

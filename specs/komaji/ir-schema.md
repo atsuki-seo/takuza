@@ -1101,7 +1101,7 @@ When the answer arrives, the engine binds it to the ask's binder `n13` in the to
 
 ### 14.4 Projected events
 
-The server sends each viewer the events in projected form ([SPEC 14.4](SPEC.md#144-events-and-log-in-projections)). Each viewer's stream numbers its own events without gaps ([PLATFORM 6](PLATFORM.md#6-client-protocol)). An event is an object with `event` and one field per parameter, named as in [SPEC 10.1](SPEC.md#101-events): `piece`, `zone`, `player`, `total`, `p`, `n`, and `name`. A projected `rolled` event also has `values`, the list of each die's value, for display. A projected `enter` from `put` has `created: true`, and a projected `leave` from `remove` has `removed: true`. Values use the encoding in [section 14.1](#141-values).
+The server sends each viewer the events in projected form ([SPEC 14.4](SPEC.md#144-events-and-log-in-projections)). Each viewer's stream numbers its own events without gaps ([contracts.md section 3](../takuza/contracts.md#3-client-protocol)). An event is an object with `event` and one field per parameter, named as in [SPEC 10.1](SPEC.md#101-events): `piece`, `zone`, `player`, `total`, `p`, `n`, and `name`. A projected `rolled` event also has `values`, the list of each die's value, for display. A projected `enter` from `put` has `created: true`, and a projected `leave` from `remove` has `removed: true`. Values use the encoding in [section 14.1](#141-values).
 
 A piece appears in one of two forms. Both carry the component, so the client can choose the look or the `back` look ([SPEC 14.3](SPEC.md#143-piece-identity-in-projections)).
 
@@ -1149,7 +1149,7 @@ A `count_only` zone takes part in events only as a count change. Such an event h
 
 ### 14.5 Match options
 
-The options of a match ([SPEC 12.3](SPEC.md#123-the-history)) are one record. The match header stores it ([PLATFORM 7](PLATFORM.md#7-storage-and-recovery)).
+The options of a match ([SPEC 12.3](SPEC.md#123-the-history)) are one record. The match header stores it ([contracts.md section 4](../takuza/contracts.md#4-storage-and-recovery)).
 
 | Field | Meaning |
 | --- | --- |

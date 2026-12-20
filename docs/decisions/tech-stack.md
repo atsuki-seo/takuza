@@ -1,6 +1,6 @@
 # Implementation languages and libraries
 
-Draft 0.1. Status: decided for the first implementation. This document records which languages build Komaji and Takuza, and why. [SPEC.md](SPEC.md) defines the language and [PLATFORM.md](PLATFORM.md) defines the services.
+Draft 0.2. Status: decided for the first implementation. This document records which languages build Komaji and Takuza, and why. [SPEC.md](../../specs/komaji/SPEC.md) defines the language and [architecture.md](../architecture.md) defines the services.
 
 ## Decision
 
@@ -9,17 +9,17 @@ Takuza uses two languages.
 - **Rust** builds everything that runs the rules or the server: the IR types, the engine, the compiler and checker, the language server, the bots, and every server service.
 - **TypeScript** builds everything that runs in the browser: the client, the creator studio, and custom parts.
 
-The engine and the compiler are compiled to WebAssembly for the browser. So one Rust implementation runs in all four places that PLATFORM.md section 1 requires: the match host, the creator simulator, the bot runner, and the replay viewer.
+The engine and the compiler are compiled to WebAssembly for the browser. So one Rust implementation runs in all four places that architecture.md section 1 requires: the match host, the creator simulator, the bot runner, and the replay viewer.
 
 ## Why Rust for the core
 
 The engine is the part where the choice matters. The client must be TypeScript because it runs in the browser, and custom parts are TypeScript by the language design. Only the engine and its neighbors have a real choice.
 
 1. **One engine in four places.** The engine must give the same result on the server and in the browser. Rust compiles to native code for the server and to WebAssembly for the browser from one source. A TypeScript engine would also run in both places, so this point alone does not decide.
-2. **Speed for bots.** Bots search by playing many random games ([PLATFORM.md section 8](PLATFORM.md#8-clocks-disconnects-and-bots)). The benchmark below measured the same interpreter at about 3 times the speed of TypeScript in native Rust, and about 1.8 times in WebAssembly.
+2. **Speed for bots.** Bots search by playing many random games ([architecture.md section 4](../architecture.md#4-clocks-disconnects-and-bots)). The benchmark below measured the same interpreter at about 3 times the speed of TypeScript in native Rust, and about 1.8 times in WebAssembly.
 3. **Determinism enforced by tools.** Rust has checked integer arithmetic (`checked_add`), which maps directly to the rule fault on overflow in SPEC.md section 4.1. Lints can forbid floating point, hash-map iteration, clocks, and threads inside the engine crate. In TypeScript every number is a 64-bit float, so each integer operation needs a manual overflow check.
 4. **Shared types.** The compiler emits the IR and the engine reads it. In one Rust workspace both use the same IR type definitions, so a change to the IR breaks the build in both places at once.
-5. **No garbage-collection pauses on match hosts.** A host runs many matches in one process ([PLATFORM.md section 14](PLATFORM.md#14-scaling)).
+5. **No garbage-collection pauses on match hosts.** A host runs many matches in one process ([architecture.md section 9](../architecture.md#9-scaling)).
 
 The cost is a second language, a longer build, and the time to learn Rust.
 
@@ -41,7 +41,7 @@ The benchmark compared the same tree-walking interpreter written twice, once in 
 
 What limits these numbers is the allocation of a new list for every filter call and the cost of walking the tree. Both versions pay these costs. The `powersave` governor lowers the clock for all three variants alike. The ratios are for interpreters of equal design. An engine that compiles the IR to a flat bytecode would be faster in both languages. That the gap would then be wider in Rust is an inference, not a measurement.
 
-The sources and the commands to run them are in [bench/interpreter/](../bench/interpreter/).
+The sources and the commands to run them are in [bench/interpreter/](../../bench/interpreter/).
 
 ## Components
 
@@ -79,7 +79,7 @@ The sources and the commands to run them are in [bench/interpreter/](../bench/in
 
 ### Server
 
-- Each match is one `tokio` task that owns the match state. Messages for the match go through that task's channel, so a match has a single writer ([PLATFORM.md section 14](PLATFORM.md#14-scaling)).
+- Each match is one `tokio` task that owns the match state. Messages for the match go through that task's channel, so a match has a single writer ([architecture.md section 9](../architecture.md#9-scaling)).
 - `axum` serves the WebSocket gateway and the HTTP APIs.
 - PostgreSQL stores the match header, the history, the snapshots, and the registry index. Object storage, compatible with Amazon S3, stores packages and assets.
 - The lobby, the registry, and the replay service are also Rust. They are simple services, but they share the package and IR types, and one server language keeps one build, one deployment, and one set of skills.

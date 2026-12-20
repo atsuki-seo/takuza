@@ -2,7 +2,7 @@ import re
 import subprocess
 import sys
 
-doc = open('spec/SEMANTICS.md', encoding='utf-8').read()
+doc = open('specs/komaji/SEMANTICS.md', encoding='utf-8').read()
 out = ''
 for script in ('tools/vectors/rng_vectors.py', 'tools/vectors/state_vector.py'):
     out += subprocess.run([sys.executable, '-I', script], capture_output=True, text=True, check=True).stdout

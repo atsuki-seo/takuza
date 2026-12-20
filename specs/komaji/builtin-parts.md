@@ -498,7 +498,7 @@ view:
 
 ## 9. Arguments used by the examples
 
-Every part call in [examples/](../examples/), with the section that defines its arguments.
+Every part call in [examples/](../../examples/), with the section that defines its arguments.
 
 | Call | File | Defined in |
 | --- | --- | --- |
