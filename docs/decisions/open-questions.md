@@ -287,7 +287,7 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 ### Answers from several players at once
 
 - **Status.** Open.
-- **Choice.** A statement that asks a set of players in secret and binds every answer, so that claims, discards, and trade answers need no chain of public asks. Source: [gap summary S01](../research/gaps/summary.md#s01).
+- **Choice.** A statement that asks a set of players in secret and binds every answer, so that claims, discards, and trade answers need no chain of public asks. Source: [gap summary S01](../research/gaps/summary.md#s01). Arena report: [several-answers](../research/arena/several-answers.md).
 - **Alternatives.** Keep asking one player at a time in seat order, which shows each answer before the next. Or split the turn into flow nodes with a `simultaneous` node, which cannot run inside an effect.
 
 ### A turn for one named player
@@ -305,7 +305,7 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 ### Legality after the move
 
 - **Status.** Open.
-- **Choice.** An action clause that the engine checks on the state after the body, and that removes the move from the legal set when it fails. Source: [gap summary S05](../research/gaps/summary.md#s05).
+- **Choice.** An action clause that the engine checks on the state after the body, and that removes the move from the legal set when it fails. Source: [gap summary S05](../research/gaps/summary.md#s05). Arena report: [legality-after-move](../research/arena/legality-after-move.md).
 - **Alternatives.** Keep predicting the result in the domain. Or reject the move after the body as a rule fault, which stops the match.
 
 ### Repeated positions
@@ -335,7 +335,7 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 ### Collection built-ins
 
 - **Status.** Open.
-- **Choice.** A small set of collection built-ins that covers folding, mapping to a list, joining, distinct values, several sort keys, and seats from a player. Source: [gap summary S15](../research/gaps/summary.md#s15).
+- **Choice.** A small set of collection built-ins that covers folding, mapping to a list, joining, distinct values, several sort keys, and seats from a player. Source: [gap summary S15](../research/gaps/summary.md#s15). Arena report: [collection-builtins](../research/arena/collection-builtins.md).
 - **Alternatives.** Add one built-in per need. Or add none and keep the workarounds.
 
 ### Spatial built-ins
@@ -353,7 +353,7 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 ### Orders for each unit
 
 - **Status.** Open.
-- **Choice.** A simultaneous submission made of one choice for each element of a set. Source: [gap summary S18](../research/gaps/summary.md#s18).
+- **Choice.** A simultaneous submission made of one choice for each element of a set. Source: [gap summary S18](../research/gaps/summary.md#s18). Arena report: [orders-per-unit](../research/arena/orders-per-unit.md).
 - **Alternatives.** Keep fixed order slots. Or let a player submit several moves in one simultaneous node.
 
 ### Testing for a legal move
@@ -440,7 +440,7 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 ### Visibility for a set of seats
 
 - **Status.** Open.
-- **Choice.** A zone visibility that names a set of seats, such as everyone except the owner, that the option visibility rule reads as visible to those seats. Source: [gap summary S08](../research/gaps/summary.md#s08).
+- **Choice.** A zone visibility that names a set of seats, such as everyone except the owner, that the option visibility rule reads as visible to those seats. Source: [gap summary S08](../research/gaps/summary.md#s08). Arena report: [seat-visibility](../research/arena/seat-visibility.md).
 - **Alternatives.** Keep `hidden` zones with reveals, which the checker ignores. Or let the option rule track reveals.
 
 ### Reveals across hidden moves
