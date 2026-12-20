@@ -410,14 +410,14 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Free negotiation and table talk
 
-- **Status.** Open.
-- **Choice.** Out of scope by D3. Trades are fixed offers and clues come from fixed sets. Source: [gap summary S28](../research/gaps/summary.md#s28).
+- **Status.** Decided in 0.3.
+- **Choice.** Out of scope, by decision D3 of the draft 0.3 plan: free text cannot be enumerated as moves. The specs do not change. Trades are fixed offers, and clues come from fixed sets, as in `catan.kmj`, `codenames.kmj`, `diplomacy_orders.kmj`, and `pandemic_lite.kmj`. Table talk stays outside the rules. Source: [gap summary S28](../research/gaps/summary.md#s28).
 - **Alternatives.** Free text in the rules state, which breaks enumerable moves.
 
 ### Answers that cannot change the result
 
-- **Status.** Open.
-- **Choice.** Out of scope by D3. Every opponent answers every claim window, so that answers leak nothing. Source: [gap summary S29](../research/gaps/summary.md#s29).
+- **Status.** Decided in 0.3.
+- **Choice.** Out of scope, by decision D3 of the draft 0.3 plan: a short timed window is a real-time mechanic. The specs do not change. Every opponent answers every claim window, so that the set of players asked leaks nothing, as in `mahjong_calls.kmj`. A client setting may answer for a player who turned it on, outside the language. Source: [gap summary S29](../research/gaps/summary.md#s29).
 - **Alternatives.** Ask only the players who can call, which shows who holds a call.
 
 ## Visibility
