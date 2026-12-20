@@ -448,6 +448,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** The nested check replaced the outer budget with a new one. So `when heavy and can_act(B, current)` ran past its budget and stayed legal, while the same clause with its operands swapped was not legal.
 - **Alternatives.** Narrow the budget but let a nested overrun only make the nested check false, which lets `not can_act(B, current)` stay legal after the outer budget ran out. Or forbid `can_act` in `where` and `when`, which also forbids a legal test that some games need, such as a move that must leave the opponent a reply.
 
+### A step budget for each page of the move tree
+
+- **Status.** Changed in 0.3.
+- **Choice.** A page of the move tree runs within one step budget equal to the step limit, and the integers that a lazy range produces count toward it. Every candidate check in the page gets at most what is left of it. When the budget runs out, the page returns the children it has found and reports that more follow. `start` is a position among the candidates of the node, not a count of children, and the page reports the `start` of the next page, so each page goes on where the last one stopped. A candidate that runs past the budget of a whole page is not listed, so every page moves on. A page follows the canonical search, so it stops at the same candidate in every engine. The client protocol gains `start` in `expand` and `next` in `tree`. [SEMANTICS.md section 8.3](../../specs/komaji/SEMANTICS.md#83-the-move-tree), [SPEC.md section 13.4](../../specs/komaji/SPEC.md#134-budget), and [contracts.md section 1](../../specs/takuza/contracts.md#1-the-engine-library). Source: [interrogate D3](../research/interrogate-determinism.md).
+- **Why.** A page charged nothing to any resolution and had no bound of its own. A domain of two million integers with a rare `where` ran a page for many times the step limit, and the checker only warns about such a decision (`W0304`).
+- **Alternatives.** Keep `start` as a count of children, which makes every page run the candidates before it again, so the children past one budget of work appear on no page. Or give each child its own budget, which bounds a child but not a page with many candidates that fail.
+
 ## Visibility
 
 ### Owner of pieces in global zones

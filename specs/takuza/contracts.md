@@ -15,17 +15,17 @@ Draft 0.2. Status: proposal. This document is normative. It defines the interfac
 The engine is one deterministic library with no I/O, no clock, and no ambient randomness. It is written in Rust and built for native servers and for WebAssembly in the studio and the client tools. [tech-stack.md](../../docs/decisions/tech-stack.md) gives the reasons and the libraries.
 
 ```
-init(ir, options, seed)          -> State
-decision(state)                  -> Decision | Finished(result)
-legal(state, player, path?)      -> MoveTree page
-apply(state, move)               -> (State, Event[]) | Fault
-project(state, viewer)           -> Projection
-projectEvents(events, viewer)    -> ProjectedEvent[]
+init(ir, options, seed)             -> State
+decision(state)                     -> Decision | Finished(result)
+legal(state, player, path?, start?) -> MoveTree page
+apply(state, move)                  -> (State, Event[]) | Fault
+project(state, viewer)              -> Projection
+projectEvents(events, viewer)       -> ProjectedEvent[]
 ```
 
 - `init` checks the options, with one value per seat for each per-player option, and every `lobby` condition. It evaluates the seat sets of `shown to`, the variable initializers, and `setup`, then advances to the first decision point.
 - `decision` names the decision kind, the deciding players, the ask name if any, and the decision sequence number.
-- `legal` returns the move tree of SPEC.md section 13, one page at a time. `path` selects a branch to expand.
+- `legal` returns the move tree of SPEC.md section 13, one page at a time. `path` selects a branch to expand, and `start` the position in that branch where the page begins, 0 by default. Each page runs within one step budget equal to the step limit. When the budget runs out, the page returns the children that it has found and reports that more follow, with the `start` of the next page ([SEMANTICS.md section 8.3](../komaji/SEMANTICS.md#83-the-move-tree)).
 - `apply` validates and resolves one move, as SPEC.md section 12.4 describes, and advances to the next decision point. On a rule fault it returns the fault and no new state.
 - `project` and `projectEvents` apply SPEC.md section 14. They need the per-match handle key, which the match host passes in and never stores in the state.
 
@@ -58,7 +58,7 @@ Client to server:
 | --- | --- | --- |
 | `hello` | `match`, `token`, `last_event` | Join or rejoin. `last_event` is the last event number the client has in its own stream. |
 | `move` | `seq`, `move` | Submit a move for decision `seq`. `move` is a move record of [ir-schema.md section 14.2](../komaji/ir-schema.md#142-move-records). A `submit` carries `counter`, and in a `per` node `orders` with the whole sheet. |
-| `expand` | `seq`, `path` | Ask for a deeper page of the move tree. For a `per` decision, the first step of `path` is the index of an element ([SPEC 13.1](../komaji/SPEC.md#131-the-move-tree)). |
+| `expand` | `seq`, `path`, `start` | Ask for a deeper page of the move tree, or for the next page of a branch. For a `per` decision, the first step of `path` is the index of an element ([SPEC 13.1](../komaji/SPEC.md#131-the-move-tree)). `start` is 0, or the `next` of the last page of that branch. |
 | `ping` | | Keep the connection alive and measure latency. |
 
 Server to client:
@@ -67,7 +67,7 @@ Server to client:
 | --- | --- | --- |
 | `snapshot` | `event`, `projection`, `decision` | The full projection for a fresh or late client. |
 | `events` | `from`, `events`, `decision` | Projected events of the client's stream since event number `from`, and the new decision. |
-| `tree` | `seq`, `path`, `children`, `more` | A page of the move tree, sent only to the deciding player. For a `per` decision, the children of the root are the elements, projected for the player. |
+| `tree` | `seq`, `path`, `children`, `more`, `next` | A page of the move tree, sent only to the deciding player. For a `per` decision, the children of the root are the elements, projected for the player. `more` is true when the page stopped before the last candidate, at its size or at its step budget, and `next` is then where the next page starts ([SEMANTICS.md section 8.3](../komaji/SEMANTICS.md#83-the-move-tree)). |
 | `move_result` | `seq`, `counter`, `accepted`, `reason` | The answer to a `move`. `counter` is present for a `submit`. |
 | `clock` | `player`, `remaining_ms` | The clock of the current decision. |
 | `finished` | `result`, `seed` | The end of the match. |
