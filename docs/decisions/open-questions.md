@@ -494,6 +494,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** The token held the epoch of the piece, which changes exactly when the piece moves or its zone is shuffled. A viewer who saw the token of a public variable change at the moment a hidden card was drawn learned which card the variable held. The store count changes only through the `set`, which the rules write for a public variable in plain sight.
 - **Alternatives.** A token without a count, which shows that a `set` stored the same hidden piece again. A count that grows only when the value changes, which shows the same. One store count for the whole state, which would show a `set` of a hidden variable through every public token.
 
+### Reveals into count_only zones
+
+- **Status.** Changed in 0.3.
+- **Choice.** In an effect body, `reveal X to players` makes the face of `X` known for the rest of the body only when the origin of `X` at the reveal holds no `count_only` zone. That origin holds the destinations of the earlier moves of `X` in the body. [CHECKER.md section 9.6](../../specs/komaji/CHECKER.md#96-knowledge-in-effect-bodies) and [SPEC.md section 14.6](../../specs/komaji/SPEC.md#146-the-option-visibility-rule). Source: [interrogate S5](../research/interrogate-secrecy.md).
+- **Why.** The checker read the origin where `X` was bound. After `move c to vault` with a `count_only` vault, the reveal showed nothing, and the checker still treated the face as public.
+- **Alternatives.** Make a reveal of a piece that can be in a `count_only` zone an error, which also rejects a reveal on a branch where the piece stayed in a hand. Or show a piece in a `count_only` zone to the reveal set, which [SPEC.md section 14.1](../../specs/komaji/SPEC.md#141-zone-visibility) does not do.
+
 ### Scalar answers of asks
 
 - **Status.** Changed in 0.3.

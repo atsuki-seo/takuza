@@ -1102,7 +1102,7 @@ For each action and each ask, the checker collects every state read in the domai
 
 The last row keeps the promise of [section 14.3](#143-piece-identity-in-projections), because no highlight can then follow a hidden piece through a shuffle or into a hidden container.
 
-The checker treats reveals as absent, because a reveal is a run-time fact. One exception holds inside an effect body: after `reveal X to players`, every player knows the face of `X` for the rest of that body ([CHECKER.md section 9.6](CHECKER.md#96-knowledge-in-effect-bodies)). Inside a trial, no move makes a face known, because nobody sees a trial. A violation is `E0802`. The rule applies to the option set, not to the effects: an effect may read anything, because effects run on the server and their results reach players only through projections.
+The checker treats reveals as absent, because a reveal is a run-time fact. One exception holds inside an effect body: after `reveal X to players`, where `X` cannot be in a `count_only` zone at the reveal, every player knows the face of `X` for the rest of that body ([CHECKER.md section 9.6](CHECKER.md#96-knowledge-in-effect-bodies)). Inside a trial, no move makes a face known, because nobody sees a trial. A violation is `E0802`. The rule applies to the option set, not to the effects: an effect may read anything, because effects run on the server and their results reach players only through projections.
 
 ### 14.7 Spectators
 

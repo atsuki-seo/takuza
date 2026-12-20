@@ -1062,7 +1062,7 @@ The origin of a piece expression is the set of zone instances that the piece can
 
 `Unknown` stands for every zone that can hold one of the piece's components, with an unknown owner for each per-player zone.
 
-In an effect body, the origin of a binder follows the statements ([section 9.6](#96-knowledge-in-effect-bodies)). A read uses the origin at the point of the read.
+In an effect body, the origin of a binder follows the statements ([section 9.6](#96-knowledge-in-effect-bodies)). A read uses the origin at the point of the read, and so does a `reveal`.
 
 ### 9.4 Read labels
 
@@ -1142,7 +1142,7 @@ For each binder `b` in an effect body, the checker keeps two labels: `val(b)`, f
 | `move X to D` | For each binder `b` whose value is `X`, or whose elements are the elements of `X`: the zone of `D` joins the origin of `b` ([section 9.3](#93-origins-of-pieces)) |
 | `draw N from Z to D` | For each binder `b` whose origin holds `Z`: the zone of `D` joins the origin of `b` |
 | `move X to D`, where the zone of `D` is `public` | For each binder `b` whose value is `X`, or whose elements are the elements of `X`: `know(b) = Public` |
-| `reveal X to players`, where the origin of `X` holds no `count_only` zone | The same. Every player has seen the face ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)). |
+| `reveal X to players`, where the origin of `X` at the reveal holds no `count_only` zone | The same. Every player has seen the face ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)). The origin at the reveal holds the destinations of the earlier moves of `X` in the body, so `reveal c to players` after `move c to vault`, with a `count_only` vault, makes nothing known. |
 | `If`, `Match` | Each branch starts from the incoming state. After the statement, each label is the join over the branches. A missing `else` counts as an empty branch. |
 | `ForEach` | The body starts from the incoming state. After the loop, each label is the join of the incoming state and the body's end state. |
 | `CallProc` | No change in the caller |
