@@ -125,8 +125,17 @@ def check_ir_json(root):
     return problems, len(blocks)
 
 
+def check_examples_table(root):
+    spec = open(os.path.join(root, 'specs/komaji/SPEC.md'), encoding='utf-8').read()
+    sec = spec.split('\n## 19. Reference examples')[1].split('\n## ')[0]
+    listed = set(re.findall(r'^\| \[[^\]]+\]\(\.\./\.\./examples/([^)]+\.kmj)\)', sec, flags=re.M))
+    files = {f for f in os.listdir(os.path.join(root, 'examples')) if f.endswith('.kmj')}
+    return [f'examples/{f} has no row in SPEC.md section 19' for f in sorted(files - listed)] + \
+           [f'SPEC.md section 19 lists {f}, which is not in examples/' for f in sorted(listed - files)]
+
+
 def main(root):
-    problems = check_links(root) + check_keywords(root) + check_error_tables(root)
+    problems = check_links(root) + check_keywords(root) + check_error_tables(root) + check_examples_table(root)
     ir_problems, n = check_ir_json(root)
     problems += ir_problems
     for p in problems:
