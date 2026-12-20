@@ -106,8 +106,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Naming the element of a filter
 
-- **Status.** Open.
-- **Choice.** `S as x where P`, so that `P` can name the element inside a nested built-in. Source: [gap summary S22](../research/gaps/summary.md#s22).
+- **Status.** Changed in 0.3.
+- **Choice.** `S as x where P` names the element of the filter `x`, so that `P` can name it inside a nested built-in. As with `as` on a built-in argument, the subject in `P` does not change. An action domain cannot use it, because the parameter already names the element (`E0206`). [SPEC.md section 6.3](../../specs/komaji/SPEC.md#63-implicit-subject) and [CHECKER.md section 3.2](../../specs/komaji/CHECKER.md#32-where-and-parameter-names). Source: [gap summary S22](../research/gaps/summary.md#s22).
+- **Why.** `as` already names an element without changing the subject, so the filter reuses that rule instead of adding a second one.
 - **Alternatives.** Keep a helper function.
 
 ## Types

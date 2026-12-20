@@ -228,7 +228,7 @@ call_stmt       ::= name "(" [ arg_list ] ")" NEWLINE
 /* ---------------------------------------------------------------- Expressions */
 
 expr            ::= where_expr [ "if" where_expr "else" expr ]
-where_expr      ::= or_expr [ "where" or_expr ]
+where_expr      ::= or_expr [ [ "as" name ] "where" or_expr ]
 or_expr         ::= and_expr ( "or" and_expr )*
 and_expr        ::= not_expr ( "and" not_expr )*
 not_expr        ::= "not" not_expr

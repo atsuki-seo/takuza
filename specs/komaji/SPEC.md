@@ -422,7 +422,7 @@ From lowest to highest:
 | Level | Operators | Associativity |
 | --- | --- | --- |
 | 1 | `A if C else B` | right |
-| 2 | `S where P`, which returns a list in the order of `S` | none |
+| 2 | `S where P` and `S as x where P`, which return a list in the order of `S` | none |
 | 3 | `or` | left |
 | 4 | `and` | left |
 | 5 | `not` | prefix |
@@ -461,7 +461,7 @@ The subject scope rules:
 2. Every later argument is evaluated once per element, with the subject set to that element.
 3. `S where P` evaluates `P` with each element of `S` as the subject.
 4. `look` bodies have the piece or cell as the subject. `rank by` and `skip when` have the player as the subject.
-5. `S as x` names the element `x` and leaves the subject unchanged. `sum(Resource as r, .stock[r])` inside `rank by` sums over resources while `.stock` still reads the player. `as` is allowed only on the collection argument of a built-in that takes per-element arguments (`E0206`).
+5. `S as x` names the element `x` and leaves the subject unchanged. `sum(Resource as r, .stock[r])` inside `rank by` sums over resources while `.stock` still reads the player. `S as x where P` names the element of a filter in the same way, so `P` can name it inside a nested built-in: `Resource as r where any(bank, .kind == r)` keeps the resources that the bank holds. `as` is allowed only on the collection argument of a built-in that takes per-element arguments and on the source of a `where` (`E0206`). An action parameter already names the element of its domain, so `as` on the filter of a domain is also `E0206`.
 6. A named argument, such as `default:`, is evaluated once, in the enclosing scope.
 
 A local name (a parameter, a `let`, a `for each` name, or an `as` name) cannot hide another local name, a name declared in `rules`, or an enum member (`E0110`).
@@ -1249,7 +1249,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0202` | `.name` or `it` is used where no subject exists. |
 | `E0203` | A `match` does not cover every member. |
 | `E0204` | A literal is outside the range type it is stored into. |
-| `E0206` | `as` is written outside the collection argument of a built-in with per-element arguments. |
+| `E0206` | `as` is written outside the collection argument of a built-in with per-element arguments and outside the source of a `where`, or on the filter of an action domain. |
 | `E0207` | A value that must be constant reads state or calls a function: enum data, a field default, or an option default. |
 | `E0208` | The target of `set` is not a place that can be set, such as an option, a face field, a local name, or a list element. |
 | `E0209` | Two `match` cases name the same member. |

@@ -443,8 +443,6 @@ rules:
 
   fn has(p: Player, res: Resource, n: int) -> bool = count(p.hand, .kind == res) >= n
 
-  fn in_bank(res: Resource) -> bool = any(bank, .kind == res)
-
   fn cost(b: Build, res: Resource) -> int = b.brick if res == brick else b.lumber if res == lumber else b.wool if res == wool else b.grain if res == grain else b.ore
 
   fn affords(p: Player, b: Build) -> bool = all(Resource, has(p, it, cost(b, it)))
@@ -546,7 +544,7 @@ rules:
         move d to current.devs
         set d.bought = turn_number
 
-  action trade_bank(give_res in Resource where has(current, give_res, rate(current, give_res)), get_res in Resource where get_res != give_res and in_bank(get_res)):
+  action trade_bank(give_res in Resource where has(current, give_res, rate(current, give_res)), get_res in Resource where get_res != give_res and any(bank, .kind == get_res)):
     label en: "Trade with the bank", ja: "銀行と交易する"
     when rolled
     do:
@@ -577,7 +575,7 @@ rules:
 
   def grant(p: Player, res: Resource, n: int):
     for each i in 1..n:
-      if in_bank(res):
+      if any(bank, .kind == res):
         move first(bank where .kind == res) to p.hand
 
   def hand_over(p: Player, res: Resource, n: int):
@@ -622,7 +620,7 @@ rules:
       update_road(current)
 
   def take_any():
-    let stocked = Resource where in_bank(it)
+    let stocked = Resource as res where any(bank, .kind == res)
     if stocked.count > 0:
       let res = ask current: pick 1 from stocked
         label en: "Take which resource?", ja: "どの資源を受け取る?"

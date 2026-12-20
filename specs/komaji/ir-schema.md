@@ -214,7 +214,7 @@ The checker resolves every name before it writes IR. The IR has no implicit subj
 2. **The implicit subject becomes a lambda.** Every expression evaluated once per element ([SPEC 6.3](SPEC.md#63-implicit-subject)) is a `Lambda` node with one `Binder` parameter. `.name` becomes an access node on a `Local` that refers to that binder. `it` becomes the `Local` itself. `rank by` keys and `skip when` are lambdas over the player. A look has a `subject` binder.
 3. **`as` names the lambda parameter.** `S as x` gives the binder of the next lambda the name `x`. The subject does not change, so a `.name` inside that lambda refers to the binder of an outer lambda ([section 13.7](#137-as-inside-rank-by)).
 4. **Coercions become nodes.** A zone or cell used as a collection ([SPEC 4.8](SPEC.md#48-zones-as-collections)) is wrapped in an `Elements` node. A list used as a set ([SPEC 4.9](SPEC.md#49-subtyping-and-conversions)) is wrapped in a `ToSet` node. The single value that initializes a map variable ([SPEC 4.7](SPEC.md#47-collections)) is wrapped in a `MapFill` node.
-5. **`where` becomes a filter.** `S where P` is a `Filter` node with the source and a predicate lambda.
+5. **`where` becomes a filter.** `S where P` is a `Filter` node with the source and a predicate lambda. In `S as x where P`, the lambda's binder has the name `x`.
 6. **Enum names resolve.** A bare member such as `cottage` becomes an `EnumRef` to `enum:Building.cottage`. An enum name used as an expression becomes an `EnumAll` node.
 7. **Options resolve.** A name that names an option becomes an `OptionRef` ([section 8.2](#82-references)).
 8. **Members resolve.** `p.hand` becomes `PlayerZone`, `p.coins` becomes `PlayerVar`, `g.color` becomes `Field`, and `market.count` becomes `Member`. The checker applies the rule that zone members come before the collection coercion ([SPEC 4.8](SPEC.md#48-zones-as-collections)).
@@ -454,7 +454,7 @@ Every expression node has `t`.
 
 | Kind | Fields | Meaning | SPEC |
 | --- | --- | --- | --- |
-| `Filter` | `src: Expr`, `pred: Lambda` | `S where P` | [6.3](SPEC.md#63-implicit-subject), [13.2](SPEC.md#132-how-each-construct-becomes-finite) |
+| `Filter` | `src: Expr`, `pred: Lambda` | `S where P`, `S as x where P` | [6.3](SPEC.md#63-implicit-subject), [13.2](SPEC.md#132-how-each-construct-becomes-finite) |
 | `Elements` | `src: Expr` | A zone or a cell used as a collection. A container zone gives its pieces in zone order, a spatial zone its cells in canonical order, a cell its pieces. | [4.8](SPEC.md#48-zones-as-collections) |
 | `ToSet` | `src: Expr` | A list used as a set. Drops duplicates. | [4.9](SPEC.md#49-subtyping-and-conversions) |
 | `MapFill` | `value: Expr` | A map with every key set to `value`. Appears only as a map initializer or default. | [4.7](SPEC.md#47-collections) |

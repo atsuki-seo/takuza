@@ -271,7 +271,7 @@ These positions evaluate an expression once per element ([SPEC.md section 6.3](S
 | --- | --- | --- |
 | `count`, `any` with 2 arguments | Argument 1 | Argument 2 |
 | `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `sort_by` | Argument 1 | Argument 2 |
-| `S where P` | `S` | `P` |
+| `S where P`, `S as x where P` | `S` | `P` |
 | `rank by K1, K2` | `players` | Each key |
 | `skip when P` | The player | `P` |
 | A look | The piece or cell | All props, as the look's `subject` binder |
@@ -285,13 +285,13 @@ The rule for a built-in call with a lambda position:
 
 In a lambda body, `.m` becomes an access on `Local(subject)`, and `it` becomes `Local(subject)`. Where the subject is nothing, `.m` and `it` are `E0202`. The access node kind (`Field`, `Member`, `PlayerZone`, `PlayerVar`) is chosen in stage 5.
 
-`as` on any other argument is `E0206`. That covers an argument of a function, a procedure, or a part, an argument after the first, and the first argument of a built-in without a lambda position, such as `first(S as x)`.
+`S as x where P` follows the same rule, with `S` as the collection and `P` as the lambda. `as` on any other argument is `E0206`. That covers an argument of a function, a procedure, or a part, an argument after the first, and the first argument of a built-in without a lambda position, such as `first(S as x)`.
 
 ### 3.2 Where and parameter names
 
-`S where P` becomes `Filter(S, Lambda(b, P))`, with the subject set to `b` in `P`.
+`S where P` becomes `Filter(S, Lambda(b, P))`, with the subject set to `b` in `P`. `S as x where P` becomes the same node with `b` named `x`, and the subject in `P` stays the one outside the filter ([section 3.1](#31-implicit-subject)).
 
-An action parameter `x in D` gives `x` a meaning inside `D` ([SPEC.md section 9](SPEC.md#9-actions)). When `D` is a `Filter`, possibly inside parentheses, lowering names the filter's binder `x`. So `o in current.hand where o.effect != trade` and `o in current.hand where .effect != trade` give the same IR. When `D` is not a `Filter`, a use of `x` inside `D` is `E0102`, because the parameter is not yet bound.
+An action parameter `x in D` gives `x` a meaning inside `D` ([SPEC.md section 9](SPEC.md#9-actions)). When `D` is a `Filter`, possibly inside parentheses, lowering names the filter's binder `x`. So `o in current.hand where o.effect != trade` and `o in current.hand where .effect != trade` give the same IR. When `D` is not a `Filter`, a use of `x` inside `D` is `E0102`, because the parameter is not yet bound. A filter of `D` written with `as` is `E0206`, because its binder already has the name `x`.
 
 ### 3.3 Names, defaults, and ids
 
@@ -1338,7 +1338,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0202` | 4 | `.name` or `it` is used where no subject exists. | [3.1](#31-implicit-subject) |
 | `E0203` | 5 | A `match` does not cover every member. | [4.8](#48-statements) |
 | `E0204` | 5 | A literal is outside the range type it is stored into. | [4.9](#49-range-entry) |
-| `E0206` | 4 | `as` is written outside the collection argument of a built-in with per-element arguments. | [3.1](#31-implicit-subject) |
+| `E0206` | 4 | `as` is written outside the collection argument of a built-in with per-element arguments and outside the source of a `where`, or on the filter of an action domain. | [3.1](#31-implicit-subject) |
 | `E0207` | 5 | A value that must be constant reads state or calls a function: enum data, a field default, or an option default. | [4.10](#410-declarations) |
 | `E0208` | 5 | The target of `set` is not a place that can be set, such as an option, a face field, a local name, or a list element. | [4.8](#48-statements) |
 | `E0209` | 5 | Two `match` cases name the same member. | [4.8](#48-statements) |
