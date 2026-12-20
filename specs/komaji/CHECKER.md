@@ -300,6 +300,7 @@ An action parameter `x in D` gives `x` a meaning inside `D` ([SPEC.md section 9]
 - An enum name in expression position becomes `EnumAll`. A member becomes `EnumRef`.
 - A reference to a local becomes `Local(binder id)`. A reference to a declaration holds its id.
 - Constant defaults become explicit ([ir-schema.md section 4](ir-schema.md#4-name-resolution)): `"dir": "clockwise"`, a `for` of `players` on `Simultaneous`, and a count of 1 on `Put` and `Roll`.
+- A pick count that is the bare name `order` becomes the count mode `order` ([SPEC.md section 7.1](SPEC.md#71-ask)). Lowering resolves no name for it.
 - Each `Ask` gets the id `ask:OWNER.NAME` ([section 2.9](#29-asks-e0108-e0601)). Declarations get the ids of [ir-schema.md section 2.2](ir-schema.md#22-ids).
 - `pass` lowers to nothing. A block of `pass` lines becomes a `Block` with no statements.
 - A layout name with children stays unresolved. Stage 11 decides whether it is a `Slot` or a `PartNode` ([section 10.2](#102-layout-structure-e0901-e0906-e0907-e0908)).
@@ -568,7 +569,7 @@ Narrowing does not cross a statement boundary. After `if x == none: end turn`, t
 | `Shuffle(Z)` | `Z` is a container zone. A spatial zone is `E0201` ([SPEC.md section 7](SPEC.md#7-effects)). |
 | `Roll(x, n, K)` | The name after `roll` is `d` followed by decimal digits with a value of at least 1 (`E0201`). `n ⇐ Int`. `x` is `Int` when the count is absent or the literal `1`, and `List(Int)` otherwise. |
 | `Random(x, n, S)` | `n ⇐ Int`. `S: Coll<T>`. `x` is `T` when `n` is the literal `1`, and `List(T)` otherwise. |
-| `Ask(x, P, pick)` | `P ⇐ Player`. `from: Coll<T>`. The count is `one` for the literal `1`, and its expressions are `⇐ Int` otherwise. `x` is `T` for `one` and `List(T)` otherwise. |
+| `Ask(x, P, pick)` | `P ⇐ Player`. `from: Coll<T>`. The count is `one` for the literal `1` and `order` for the word `order`, and its expressions are `⇐ Int` otherwise. `x` is `T` for `one` and `List(T)` otherwise. |
 | `Reveal(X, P)` | `X` as for `Move`. `P` is `Player` or `Coll<Player>`. |
 | `Remove(X)` | `X` as for `Move`. |
 | `If` | Each condition `⇐ Bool`. Narrowing as in [section 4.7](#47-narrowing). |
@@ -841,7 +842,7 @@ A per-player zone has the bound of its declaration for every player, since all p
 | `m.count` for a map `Map(K, V)` | The cardinality of `K` |
 | `random n from S` | `min(iv(n).hi, bound(S))` |
 | `roll n dK` | `iv(n).hi` |
-| An ask answer of `pick a..b` or `pick up to n` | `bound(from)` |
+| An ask answer of `pick a..b`, `pick up to n`, or `pick order` | `bound(from)` |
 | A `let` binder, `C if c else D`, `Call(f, args)` | The bound of the value, the larger of both, the bound of the body |
 
 `Unbounded` absorbs in sums and products. `Finite` arithmetic saturates at `u64::MAX`.
@@ -861,7 +862,7 @@ Each `ni` is `bound(Di)`, with the earlier parameters bound to their intervals a
 | --- | --- | --- |
 | Each `Turns` or `Turn` node | Its `allow` and `free` lists, or every turn action without `allow` | `1 + Σ nodes(A)` |
 | Each `Simultaneous` node, per participant | Its action list | `1 + Σ nodes(A)` |
-| Each `Ask` with `n = bound(from)` | None | `1 + Σ C(n, k)` over the allowed counts `k`: `{1}` for `one`, `[iv(N).lo, iv(N).hi]` for `exact`, `[lo.lo, hi.hi]` for `range`, `[0, N.hi]` for `up_to`, each clipped to `[0, n]` |
+| Each `Ask` with `n = bound(from)` | None | `1 + Σ C(n, k)` over the allowed counts `k`: `{1}` for `one`, `[iv(N).lo, iv(N).hi]` for `exact`, `[lo.lo, hi.hi]` for `range`, `[0, N.hi]` for `up_to`, each clipped to `[0, n]`. For `order`: `1 + Σ n! / (n - k)!` for `k` from 1 to `n`, one node per partial order |
 
 When `nodes` exceeds the move budget of 50,000 ([SPEC.md section 18](SPEC.md#18-limits)), the checker warns `W0304` at the decision. The message gives `nodes` and `Σ leaves`, and names the action or the ask with the largest share. The budget counts move tree nodes, not legal moves ([SPEC.md section 18](SPEC.md#18-limits)).
 

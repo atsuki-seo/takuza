@@ -379,7 +379,7 @@ Shows the decision `me` is making ([section 15.7](SPEC.md#157-prompts)).
 
 - Text: the first match of `prompt for ACTION.ASK`, `prompt for ACTION`, the `label` in `rules`, and the name derived from the identifier.
 - Options: the options of a pending ask that no part displays, such as enum members, players, and numbers, appear as buttons.
-- Buttons: the confirm button of a `select` binding, with its `TEXT`, and of a larger pick. A cancel button while the client completes an action's arguments.
+- Buttons: the confirm button of a `select` binding, with its `TEXT`, and of a larger pick or an ordering ([section 15.6](SPEC.md#156-highlighting-and-blocking)). A cancel button while the client completes an action's arguments.
 - While another player decides: the players the engine is waiting for, such as "waiting for Alice". Other players never see the ask name or its options ([section 14.5](SPEC.md#145-decisions-in-projections)).
 - Placement: if the layout has no `Prompt`, the client places one above the `bottom` slot when the root is a `Table`, and at the end of the root container otherwise. The action bar sits under the `Prompt`, unless the layout has an `ActionBar` ([ActionBar](#actionbar)).
 

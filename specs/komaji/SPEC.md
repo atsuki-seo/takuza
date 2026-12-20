@@ -550,10 +550,13 @@ let target = ask P: pick COUNT from S
 | `N` | exactly `N` distinct elements | `list of T` |
 | `a..b` | from `a` to `b` distinct elements | `list of T` |
 | `up to N` | from 0 to `N` distinct elements | `list of T` |
+| `order` | every element once, in an order of their choice | `list of T` |
+
+`pick order from S` asks for an ordering of `S`, such as the order in which cards go back on a deck. The answer holds each element of `S` once. The count `order` is the bare word, which the checker reads as this form. So a local or variable named `order` cannot be a count by itself.
 
 `S` is any finite collection: pieces, cells, players, enum members, or integers. To offer named choices, declare an enum and pick from it, as `pick 1 from Bonus` does in `gem_market.kmj`.
 
-The engine drops repeated elements of `S` before it asks, keeping the first of each. If `S` then has fewer elements than the minimum count, the ask is a rule fault. Guard the ask with `if` or with the action's `where` and `when` clauses. If exactly one answer is possible, and the checker proves that the option set and the count read only public data, the engine takes the answer without asking. Otherwise the engine asks even when one answer is possible, so other players cannot learn how many options the asked player had. The log entry of an automatic answer goes to the asked player only.
+The engine drops repeated elements of `S` before it asks, keeping the first of each. If `S` then has fewer elements than the minimum count, the ask is a rule fault. An ordering has no minimum, so an empty `S` gives the empty answer. Guard the ask with `if` or with the action's `where` and `when` clauses. If exactly one answer is possible, and the checker proves that the option set and the count read only public data, the engine takes the answer without asking. Otherwise the engine asks even when one answer is possible, so other players cannot learn how many options the asked player had. The log entry of an automatic answer goes to the asked player only.
 
 The binding name identifies the ask. Its full name is `OWNER.NAME`, where `OWNER` is the enclosing action, procedure, or named trigger. For an ask written directly in a flow `do` block, the owner is the enclosing phase. A view refers to `play.victim` or `set_bonus.bonus` in a `prompt for` line. An ask inside an unnamed trigger, or in a `do` block outside every phase, is `E0601`. Two asks with one full name are `E0108`.
 
@@ -853,7 +856,7 @@ Faults should not reach players. The creator tools run random legal playouts bef
 The engine represents the legal moves of a decision as a tree.
 
 - For a turn or simultaneous decision, the root has one child per allowed action that has at least one legal move. Each action node has one child per legal value of its first parameter. Each of those has one child per legal value of the second parameter, given the first, and so on. A leaf is one complete legal move.
-- For an ask, the root has one child per valid answer. For an ask of several elements, each child is one valid selection.
+- For an ask, the root has one child per valid answer. For an ask of several elements, each child is one valid selection. For `pick order`, the tree has one level per position: the root has one child per element, each of those one child per remaining element, and so on, so a leaf is a complete order.
 
 The engine removes every branch that has no leaf. So a highlighted element always leads to at least one complete legal move.
 
@@ -871,6 +874,7 @@ The engine removes every branch that has no leaf. So a highlighted element alway
 | `when C` | Complete argument tuples for which `C` holds. |
 | `pick N from S` | Every `N`-element combination of `S`. |
 | `pick a..b from S`, `pick up to N from S` | Every combination with a size in the range. |
+| `pick order from S` | Every ordering of `S`, one position per level of the tree. |
 
 An implementation may evaluate a conjunct of `where` or `when` as soon as the parameters it reads are bound, but the result must equal the full product filtered by every condition. Inside a resolution, the step count follows the canonical evaluation of [SEMANTICS.md](SEMANTICS.md), so early evaluation must not change it.
 
@@ -882,7 +886,7 @@ Moves have a fixed order: actions in declaration order, then each parameter's va
 
 ### 13.4 Budget
 
-Subsets can make a tree large: a 13-card hand has 8,192 subsets. The engine builds the tree lazily. It expands a branch when the client, a bot, or a custom part asks for it, and it checks a full selection directly when a player confirms it. The checker computes an upper bound on each decision from the range types and zone sizes. It warns (`W0304`) when the bound passes the move budget in [section 18](#18-limits).
+Subsets and orderings can make a tree large: a 13-card hand has 8,192 subsets, and 8 cards have 40,320 orderings. The engine builds the tree lazily. It expands a branch when the client, a bot, or a custom part asks for it, and it checks a full selection directly when a player confirms it. The checker computes an upper bound on each decision from the range types and zone sizes. It warns (`W0304`) when the bound passes the move budget in [section 18](#18-limits).
 
 ## 14. Visibility and per-player projection
 
@@ -1093,7 +1097,7 @@ The client computes highlights from the move tree of the deciding player. The vi
 - For `select`, an element is live when some legal selection contains it, given the elements already selected. The confirm button is enabled only when the selection is a legal move.
 - A gesture on an element that is not live does nothing and shows a short "not allowed" cue.
 
-When `me` has a pending ask, the options of the ask become live wherever a part displays them, without any binding. A tap answers a `pick 1`. A larger pick enters selection mode with a confirm button. Options that no part displays, such as enum members, players, and numbers, appear as buttons in the prompt.
+When `me` has a pending ask, the options of the ask become live wherever a part displays them, without any binding. A tap answers a `pick 1`. A larger pick enters selection mode with a confirm button. For `pick order`, the player taps the options in the order they choose, and the confirm button is enabled once every option has its place. Options that no part displays, such as enum members, players, and numbers, appear as buttons in the prompt.
 
 ### 15.7 Prompts
 

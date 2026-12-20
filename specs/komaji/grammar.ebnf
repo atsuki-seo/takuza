@@ -208,6 +208,9 @@ stmt            ::= let_stmt
 
 let_stmt        ::= "let" name "=" expr NEWLINE
 ask_stmt        ::= "let" name "=" "ask" or_expr ":" pick_spec NEWLINE [ label_block ]
+/* A count that is the bare word "order" asks for an ordering (SPEC.md
+   section 7.1). The parser reads it as a name, so it has one reading, and the
+   checker gives it that meaning. */
 pick_spec       ::= "pick" pick_count "from" expr
 pick_count      ::= range_expr
                   | "up" "to" add_expr

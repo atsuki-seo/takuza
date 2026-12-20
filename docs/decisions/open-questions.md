@@ -374,9 +374,10 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Asks for an ordering
 
-- **Status.** Open.
-- **Choice.** An ask whose answer is an ordering of a collection, offered one position at a time. Source: [gap summary S21](../research/gaps/summary.md#s21).
-- **Alternatives.** Keep one `pick 1` ask per element.
+- **Status.** Changed in 0.3.
+- **Choice.** `ask P: pick order from S` answers with every element of `S` once, in the order the player chooses. The move tree offers one position per level, so it has `S.count` levels. The count `order` is the bare word, read by the checker, so the grammar needs no new keyword and keeps one reading for every line. [SPEC.md section 7.1](../../specs/komaji/SPEC.md#71-ask) and [section 13.1](../../specs/komaji/SPEC.md#131-the-move-tree). Source: [gap summary S21](../research/gaps/summary.md#s21).
+- **Why.** Several games put cards back in any order. One `pick 1` per card commits each choice at once and shows each step to the table. `order` is a common name, as in `chess.kmj` and `diplomacy_orders.kmj`, so a reserved or contextual keyword would either break those games or give `pick order from S` two parses.
+- **Alternatives.** Keep one `pick 1` ask per element. Or make `order` a keyword and rename the games that use it as a name.
 
 ### Multiset domains
 

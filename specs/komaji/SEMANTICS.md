@@ -199,7 +199,7 @@ struct Each { stmt: String, remaining: Vec<Value> }   // stmt = ForEach id
 struct Queued { trigger: u32, bindings: Vec<Local>, current: Option<u32> }
 
 struct Waiting { ask: String, seq: u32, player: u32, options: Vec<Value>, count: Count }
-enum Count { One, Sizes { lo: u32, hi: u32 } }
+enum Count { One, Sizes { lo: u32, hi: u32 }, Order }
 ```
 
 The continuation JSON of [ir-schema.md section 14.3](ir-schema.md#143-continuation-frames) is a view of `Exec` for logs and traces. The state record above is the form that engines store and hash.
@@ -696,19 +696,21 @@ fn exec_ask(s: &mut State, cx: &mut Cx, a: &Ask) -> Result<(), Fault> {
         Exact(n) => { let n = eval(n)?; (n, n) }
         Range(lo, hi) => (eval(lo)?, eval(hi)?),
         UpTo(n) => (0, eval(n)?),
+        Order => (0, i32::MAX),                         // clipped to the option count below
     };
     let options = dedupe(eval(&a.pick.from)?);          // keep the first of equal elements (SPEC.md section 7.1)
     cx.charge(options.len())?;
     let m = options.len() as i64;
     let (lo, hi) = (max(lo as i64, 0), min(hi as i64, m));
     if lo > hi { return fault(NoAnswer) }               // for pick 1 this means m == 0
-    let count = if a.pick.count == One { Count::One } else { Count::Sizes { lo, hi } };
+    let count = match a.pick.count { One => Count::One, Order => Count::Order, _ => Count::Sizes { lo, hi } };
     let unique = match count {
         Count::One => m == 1,
         Count::Sizes { lo, hi } => lo == hi && (lo == 0 || lo == m),
+        Count::Order => m <= 1,
     };
     if unique && a.public_options {                     // false when the field is absent
-        let choice = only_answer(&options, count);      // the element, [], or every option
+        let choice = only_answer(&options, count);      // the element, [], or every option in order
         bind(&a.bind, choice.clone());
         emit(Answer { player, ask: a.id.clone(), choice, auto: true });
         return Ok(());
@@ -719,7 +721,7 @@ fn exec_ask(s: &mut State, cx: &mut Cx, a: &Ask) -> Result<(), Fault> {
 }
 ```
 
-- The number of valid answers is `m` for `pick 1`, and the sum of `C(m, k)` for `k` from `lo` to `hi` otherwise. It is exactly 1 in the cases `unique` names.
+- The number of valid answers is `m` for `pick 1`, `m!` for `pick order`, and the sum of `C(m, k)` for `k` from `lo` to `hi` otherwise. It is exactly 1 in the cases `unique` names.
 - `public_options` is the checker's proof that the option set and the count read only public data ([SPEC.md section 7.1](SPEC.md#71-ask), [ir-schema.md section 7.2](ir-schema.md#72-ask)).
 - The waiting ask keeps the evaluated options, so the answer is checked against them without evaluating anything again. Nothing runs between the suspension and the answer, so the state they were computed from does not change.
 - An ask reached during `init` is the fault `SetupAsk`. The checker rejects every such ask, also one in a trigger that `setup` starts (`E0402`).
@@ -1070,7 +1072,7 @@ For example, a hand holds cards of rank 3 and rank 5, and an action has the doma
 `legal(state, player, path, start, limit)` returns one page of the move tree of [SPEC.md section 13.1](SPEC.md#131-the-move-tree). It changes nothing and charges nothing to any resolution.
 
 - For a turn or a simultaneous decision, the children of the root are the actions with a legal move, in declaration order. The children of an action, or of a parameter value, are the legal values of the next parameter in domain order. A child is listed only when the canonical search below it finds a leaf.
-- For an ask, the children of the root are the valid answers: each option for `pick 1`, and each selection by ascending size and then by positions in lexicographic order otherwise.
+- For an ask, the children of the root are the valid answers: each option for `pick 1`, and each selection by ascending size and then by positions in lexicographic order otherwise. For `Count::Order`, the children of the root are the options, and the children of a node are the options not yet on its path, in option order. A leaf is a complete order.
 - `start` and `limit` select a run of children. The page reports whether more children follow. The host picks `limit` to stay within the move budget of [SPEC.md section 18](SPEC.md#18-limits).
 - Values in the page are projected for the player. A piece is a piece view of its current container ([section 11.2](#112-visibility-of-a-piece)), an id or a zone handle, so the client can name it in a move ([section 11.6](#116-pieces-in-incoming-moves)). A removed piece is a token ([section 11.4](#114-project)), which no move can name.
 
@@ -1118,6 +1120,8 @@ An answer is valid when it matches the waiting ask. Validation reads only the op
 
 - For `Count::One`, the choice equals one of the options. The engine compares the choice with each option in order and stops at the first equal one. It charges 1 per comparison.
 - For `Count::Sizes { lo, hi }`, the choice is a list whose size is in `lo..=hi`, whose elements equal options at strictly increasing positions. The engine first checks the size, which costs nothing. Then it walks the options and the choice with two indices, `i` over the options and `j` over the choice, both from 0. While `j` is below the size of the choice: if `i` has reached the end of the options, the answer is not valid. Otherwise it compares option `i` with element `j` and charges 1, adds 1 to `j` when they are equal, and adds 1 to `i`. The answer is valid when `j` reaches the size of the choice.
+
+- For `Count::Order`, the choice is a list of exactly `m` elements. For each element in order, the engine compares it with the options in order, skipping the options already matched, until it finds an equal one, and charges 1 per comparison. The answer is valid when every element finds one.
 
 So the charge is the number of comparisons. For the options `[a, b, c, d]` and the choice `[b, d]`, the engine compares `a` with `b`, `b` with `b`, `c` with `d`, and `d` with `d`, which charges 4 steps.
 
@@ -1460,6 +1464,7 @@ The host makes these checks before `apply`, and before it looks at the sequence 
 | Turn | `act` with the result of `first_legal` over the turn's actions. The search always finds one, because `Choose` created the decision only after it found one. |
 | Ask, `Count::One` | `answer` with the first option. |
 | Ask, `Count::Sizes { lo, hi }` | `answer` with the first `lo` options, in option order. |
+| Ask, `Count::Order` | `answer` with every option, in option order. |
 | Simultaneous | `submit` with the result of `first_legal` for that participant, and the participant's last accepted counter plus 1 ([section 8.5](#85-moves)). None for a participant who already has a submission. |
 
 The host applies the timeout move with `timeout: true`. `apply` handles it like any move, and rejects a timeout submission from a participant who already has one. In a simultaneous node, the reveal happens when the last participant without a submission gets one, whether by a choice or by a timeout.

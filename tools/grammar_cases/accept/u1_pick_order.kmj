@@ -1,0 +1,25 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  component Card:
+    rank: 1..5
+
+  zone deck: stack of Card, hidden
+  zone row: stack of Card, hidden
+
+  setup:
+    let order = [1, 2, 3]
+    for each r in order:
+      put Card(rank: r) to deck
+
+  flow:
+    turns from players[0]:
+      allow: forecast
+
+  action forecast():
+    do:
+      draw 3 from deck to row
+      let back = ask current: pick order from row
+      move back to deck

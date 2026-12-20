@@ -282,10 +282,9 @@ rules:
         forecast:
           draw 4 from infection_deck to forecast_row
           reveal forecast_row to p
-          for each k in 1..forecast_row.count:
-            let back = ask p: pick 1 from forecast_row
-              label en: "Put back which card next? The last one ends on top.", ja: "次に戻すカードは? 最後のものが一番上になる。"
-            move back to infection_deck
+          let back = ask p: pick order from forecast_row
+            label en: "Put the cards back in order. The last one ends on top.", ja: "戻す順に並べる。最後のものが一番上になる。"
+          move back to infection_deck
 
   def event_window():
     for each p in players:

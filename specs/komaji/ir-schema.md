@@ -357,6 +357,7 @@ The `id` of an `Ask` is `ask:` followed by its full name `OWNER.NAME` ([SPEC 7.1
 | `exact` | `n: Expr` | `pick N` | `list of T` |
 | `range` | `lo: Expr`, `hi: Expr` | `pick a..b` | `list of T` |
 | `up_to` | `n: Expr` | `pick up to N` | `list of T` |
+| `order` | none | `pick order` | `list of T` |
 
 `public_options` is `true` when the checker proved that the option collection and the count read only public data ([SPEC 7.1](SPEC.md#71-ask)). Only then may the engine take the single possible answer without asking. The field is omitted otherwise. The checker writes it, also for IR that a tool wrote ([CHECKER.md section 9.8](CHECKER.md#98-public-options)).
 
@@ -1090,7 +1091,7 @@ Each frame describes one running block.
 
 Each queue entry is `{"trigger": trigger id, "bindings": {binder id: value}, "current": seat}`, with `current` omitted when the event was raised while no player was current.
 
-The waiting ask is `{"ask": ask id, "seq": number, "player": seat, "options": [values], "count": count}`. `options` holds the evaluated options, without duplicates, in option order. `count` is `{"mode": "one"}` for `pick 1`, and `{"lo": number, "hi": number}` for the clipped sizes otherwise.
+The waiting ask is `{"ask": ask id, "seq": number, "player": seat, "options": [values], "count": count}`. `options` holds the evaluated options, without duplicates, in option order. `count` is `{"mode": "one"}` for `pick 1`, `{"mode": "order"}` for `pick order`, and `{"lo": number, "hi": number}` for the clipped sizes otherwise.
 
 In the top frame, the statement at `next - 1` is the waiting ask. In a lower frame, the statement at `next - 1` is the `If`, `ForEach`, `Match`, or `CallProc` that runs the frame above it. The block id tells the engine which body it is: an action body, a procedure body, a trigger body, a flow `do` block, or a nested block.
 
