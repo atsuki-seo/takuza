@@ -123,7 +123,7 @@ def links(cell):
 
 def resolve(base_file, target):
     file_part, _, frag = target.partition('#')
-    dest = os.path.normpath(os.path.join(os.path.dirname(base_file), file_part)) if file_part else base_file
+    dest = os.path.abspath(os.path.join(os.path.dirname(base_file), file_part)) if file_part else os.path.abspath(base_file)
     return dest, frag
 
 
@@ -430,6 +430,7 @@ CHECKS = {
 
 
 def run(kind, files, root, allow_pending):
+    root = os.path.abspath(root)
     rep = Report()
     for f in files:
         if not os.path.isfile(f):
@@ -470,7 +471,12 @@ def selftest(folder):
                     p = os.path.join(tmp, rel)
                     os.makedirs(os.path.dirname(p), exist_ok=True)
                     open(p, 'w', encoding='utf-8').write(body)
-                errors = run(kind, [os.path.join(tmp, f) for f in files], tmp, allow)
+                here = os.getcwd()
+                os.chdir(tmp)
+                try:
+                    errors = run(kind, files, '.', allow)
+                finally:
+                    os.chdir(here)
             codes = sorted({e[0] for e in errors})
             if want_ok:
                 good = expect == 'ok' and not codes
