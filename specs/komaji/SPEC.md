@@ -1548,7 +1548,7 @@ error[E0101]: `me` is not available in rules
 
 ## 19. Reference examples
 
-The examples in [examples/](../../examples/) were written before this specification and drove its design. Each line says which features the example tests.
+The first six examples in [examples/](../../examples/) were written before this specification and drove its design. The other ten are stress games that tested draft 0.3 against games it was not written for, with a gap report each in [docs/research/gaps/](../../docs/research/gaps/). Each line says which features the example tests.
 
 | File | Game | Features |
 | --- | --- | --- |
