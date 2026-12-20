@@ -191,6 +191,25 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** At a table, a player can pick up their face-down card and swap it until everyone has committed. Other players learn nothing from a replacement, because the submitted flag does not change.
 - **Alternatives.** Final submissions, as draft 0.1 did. Resolve from the first player of the round instead of seat 0. Give the resolving code all submissions at once.
 
+### Limits on replacing a submission
+
+- **Status.** Decided in 0.2.
+- **Choice.** Replacements do not count toward the move limit. A participant may replace a submission at most 20 times in one node. SPEC.md section 12.6.
+- **Why.** SEMANTICS.md found that counting replacements lets one player replace a submission until the move limit ends the match in a draw.
+- **Alternatives.** No cap, with a rate limit on the server instead.
+
+### The move limit during an ask
+
+- **Status.** Decided in 0.2.
+- **Choice.** The match ends in a draw at once, even while a resolution waits at an ask. SPEC.md section 18.
+- **Alternatives.** Let the suspended resolution finish first. That needs the asked players to keep answering after the limit.
+
+### Repeated elements in an ask
+
+- **Status.** Decided in 0.2.
+- **Choice.** The engine drops repeated elements of the option list before it asks, keeping the first of each. SPEC.md section 7.1.
+- **Alternatives.** Treat each position as a separate option, which needs the view to show two identical choices.
+
 ### Timeouts
 
 - **Status.** Decided in 0.1.
