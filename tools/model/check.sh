@@ -12,7 +12,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 : "${JAVA:=$HOME/.local/share/takuza-tla/jdk-21.0.13.1+2/bin/java}"
 : "${TLA2TOOLS:=$HOME/.local/share/takuza-tla/tla2tools.jar}"
-WITNESSES="SimultaneousResolved AskAnswered EndedByMoveLimit TriggerRan"
+WITNESSES="SimultaneousResolved AskAnswered EndedByMoveLimit TriggerRan EndedByClause TimedOut TimedOutAsk TimedOutSim Replaced"
 
 mode=model
 config=$here/ExecutionModel.cfg

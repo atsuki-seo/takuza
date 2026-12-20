@@ -550,4 +550,21 @@ TriggerRan ==
     ~(st.exec.frames # << >> /\ XTop(st).trigger # 0
       /\ XTop(st).next = Len(Blocks[XTop(st).block]))
 
+\* An end clause ended the match.
+EndedByClause == ~(st.status = "finished" /\ st.reason = "clause")
+
+\* The engine accepted a timeout move.
+TimedOut == ~(\E i \in DOMAIN hist: hist[i].timeout)
+
+\* A timeout answered an ask.
+TimedOutAsk == ~(\E i \in DOMAIN hist: hist[i].timeout /\ hist[i].kind = "answer")
+
+\* A timeout submitted the orders of a simultaneous node.
+TimedOutSim == ~(\E i \in DOMAIN hist: hist[i].timeout /\ hist[i].kind = "submit")
+
+\* A participant replaced its submission in one simultaneous node.
+Replaced ==
+    ~(\E i, j \in DOMAIN hist: i < j /\ hist[i].kind = "submit" /\ hist[j].kind = "submit"
+        /\ hist[i].seq = hist[j].seq /\ hist[i].player = hist[j].player)
+
 =============================================================================

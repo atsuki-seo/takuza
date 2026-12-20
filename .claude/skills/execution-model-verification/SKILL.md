@@ -18,7 +18,7 @@ Each property is an invariant of the model. A sentence says what it means, and a
 | `StateIsReplay` | Between moves, the state equals the fold of apply over the history. | Two engines, or one engine replaying a log, reach different states from the same moves. |
 | `Progress` | Every resolution reaches a decision or the end within `StepBound` engine steps, and a running state between moves has a decision. | A match hangs with no one able to move. |
 
-`tools/model/mutants/` holds one mutant per property. Each breaks one rule of SEMANTICS.md, and `--mutants` requires TLC to report the property that its `.cfg` names. The witnesses `SimultaneousResolved`, `AskAnswered`, `EndedByMoveLimit`, and `TriggerRan` are invariants written to be violated. `--witnesses` requires each violation, which shows that the bounds reach the behavior.
+`tools/model/mutants/` holds one mutant per property. Each breaks one rule of SEMANTICS.md, and `--mutants` requires TLC to report the property that its `.cfg` names. The witnesses `SimultaneousResolved`, `AskAnswered`, `EndedByMoveLimit`, `TriggerRan`, `EndedByClause`, `TimedOut`, `TimedOutAsk`, `TimedOutSim`, and `Replaced` are invariants written to be violated. `--witnesses` requires each violation, which shows that the bounds reach the behavior.
 
 ## Coverage
 
