@@ -402,7 +402,7 @@ def NAME(PARAMS):
 
 A procedure is a named block of effects. A procedure may `ask`. Call it as a statement: `resolve(s, w.owner)`.
 
-Functions and procedures cannot call themselves, directly or through others. The checker builds the call graph and reports a cycle as `E0501`. This rule, together with finite `for each`, makes every evaluation terminate.
+Functions and procedures cannot call themselves, directly or through others. The checker builds the call graph and reports a cycle as `E0501`. The domains and `when` of an action count as one node of that graph when `can_act` names the action ([section 6.5](#65-built-in-functions)). This rule, together with finite `for each`, makes every evaluation terminate.
 
 ### 5.8 Options
 
@@ -484,7 +484,7 @@ Using `.name` or `it` where no subject exists is `E0202`.
 
 ### 6.5 Built-in functions
 
-`S` is a collection, `f` and `P` are per-element expressions ([section 6.3](#63-implicit-subject)), and `c` is a cell of type `Cell of Z` ([section 4.5](#45-cells)).
+`S` is a collection, `f` and `P` are per-element expressions ([section 6.3](#63-implicit-subject)), `c` is a cell of type `Cell of Z` ([section 4.5](#45-cells)), and `A` is the name of an action.
 
 | Function | Returns | Meaning |
 | --- | --- | --- |
@@ -498,6 +498,7 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | `sort_by(S, f)` | `list of T` | `S` sorted by `f` ascending. The sort is stable. |
 | `subsets(S, a..b)` | `list of list of T` | Every sub-list of `S` with a size from `a` to `b`, by size, then in order of first position in `S`. |
 | `min(a, b)`, `max(a, b)`, `abs(a)` | `int` | Integer arithmetic. |
+| `can_act(A, p)` | `bool` | Whether action `A` has at least one legal move with `p` as the current player ([section 9](#9-actions)). The engine decides it with the canonical search ([section 13.3](#133-canonical-order)) and counts every step of that search. It does not test whether a turn allows `A`. |
 | `others(p)` | `list of Player` | Every player except `p`, in seat order starting after `p`. |
 | `left_of(p)`, `right_of(p)` | `Player` | The next player clockwise or counterclockwise. |
 | `adjacent(c)` | `list of Cell of Z` | The cells adjacent to `c`, in canonical order. |
@@ -1280,7 +1281,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0305` | `end turn` can run where no turn is running. |
 | `W0304` | A decision can have more move tree nodes than the move budget. |
 | `E0402` | `setup` contains an `ask`, or can start a trigger that contains one. |
-| `E0501` | A function or procedure calls itself, directly or indirectly. |
+| `E0501` | A function or procedure calls itself, directly or indirectly, or the domains and `when` of an action reach `can_act` of that action. |
 | `E0601` | An `ask` is inside an unnamed trigger, or directly in a `do` block outside every phase. |
 | `W0602` | Triggers can raise each other in a cycle. |
 | `W0701` | The flow can finish while no end clause holds. |

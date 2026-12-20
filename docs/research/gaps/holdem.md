@@ -29,7 +29,7 @@ No engine exists, so these four traces follow the file through the specs by hand
 - A moves `raise_to(20)`. The domain is `min(2 + 2, 0 + 20)..(0 + 20)`, which is `4..20`, and `when` holds, so the move is legal ([SPEC.md section 9](../../../specs/komaji/SPEC.md#9-actions), [section 13.2](../../../specs/komaji/SPEC.md#132-how-each-construct-becomes-finite)). The raise of 18 is at least `min_raise`, so `min_raise` becomes 18 and B and C get `acted = false`. A ends with 0 chips, `bet` 20, and `committed` 20. With `actions: 1` the turn ends ([SPEC.md section 8.3](../../../specs/komaji/SPEC.md#83-turns)).
 - B is next. `street_over()` is false, because B has not acted. B moves `call()` and pays 19.
 - C moves `raise_to(60)` from the domain `38..290`. `min_raise` becomes 40, A and B get `acted = false`, and C has `committed` 60.
-- At the next position the skip clause skips A, who has no chips. B moves `call()` and pays 40. Now `can_act` holds for B and C only, both have acted, and both have `bet` 60, so `until` is true before the next turn and the node finishes.
+- At the next position the skip clause skips A, who has no chips. B moves `call()` and pays 40. Now `can_bet` holds for B and C only, both have acted, and both have `bet` 60, so `until` is true before the next turn and the node finishes.
 
 The state agrees with the rule: A is all in for 20, and B and C have 60 each in the pot.
 

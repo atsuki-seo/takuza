@@ -102,12 +102,12 @@ rules:
           settle()
 
   fn alive(p: Player) -> bool = p.chips > 0
-  fn can_act(p: Player) -> bool = not p.folded and p.chips > 0
+  fn can_bet(p: Player) -> bool = not p.folded and p.chips > 0
   fn next_seat(p: Player) -> Player = first(others(p) where .chips > 0)
   fn level() -> Level = Level[max(0, min(9, (hand_no - 1) // level_hands))]
   fn pot() -> int = sum(players, .committed)
 
-  fn street_over() -> bool = count(players, not .folded) <= 1 or all(players where can_act(it), .acted and .bet == high_bet) or (count(players, can_act(it)) <= 1 and all(players where can_act(it), .bet >= high_bet))
+  fn street_over() -> bool = count(players, not .folded) <= 1 or all(players where can_bet(it), .acted and .bet == high_bet) or (count(players, can_bet(it)) <= 1 and all(players where can_bet(it), .bet >= high_bet))
 
   fn tally(h: list of Card, r: int) -> int = count(h, .rank == r)
   fn most(h: list of Card) -> int = max_of(h as c, tally(h, c.rank))
@@ -190,7 +190,7 @@ rules:
 
   action raise_to(amount in min(high_bet + min_raise, current.bet + current.chips)..(current.bet + current.chips)):
     label en: "Bet or raise to", ja: "ベット・レイズ"
-    when not current.acted and current.bet + current.chips > high_bet and any(others(current), can_act(it))
+    when not current.acted and current.bet + current.chips > high_bet and any(others(current), can_bet(it))
     do:
       if amount - high_bet >= min_raise:
         set min_raise = amount - high_bet

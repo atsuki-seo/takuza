@@ -129,8 +129,6 @@ rules:
       dst.x if ep_hit(src, dst) else -1,
       src.y if ep_hit(src, dst) else -1))
 
-  fn has_move(p: Player) -> bool = any(board where owned(it, p) as c, any(board, legal(p, c, it)))
-
   fn passant_key() -> int = (
     ep_x if ep_x >= 0 and any([ep_x - 1, ep_x + 1] as ax,
       ax >= 0 and ax <= 7
@@ -189,7 +187,7 @@ rules:
         set ep_y = (src.y + dst.y) // 2 if double else -1
         set halfmoves = 0 if irreversible else halfmoves + 1
         set to_move = left_of(current)
-        set stuck = not has_move(to_move)
+        set stuck = not can_act(step, to_move)
         set checked = in_check(to_move)
         if irreversible:
           set history = []

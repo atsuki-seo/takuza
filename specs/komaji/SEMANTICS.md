@@ -416,6 +416,7 @@ The collection argument of a built-in is evaluated first, in the enclosing scope
 | `subsets(S, a..b)` | Every sub-list with a size from `max(a, 0)` to `min(b, S.count)`. By ascending size, then by the positions in `S` in lexicographic order. The second argument is a `Range` node. The engine evaluates its bounds and charges the node, but builds no list. | The sum of the sizes of the produced sub-lists |
 | `min(a, b)`, `max(a, b)` | Integer minimum and maximum. | 0 |
 | `abs(a)` | Checked absolute value. `abs` of `-2147483648` is the fault `Overflow`. | 0 |
+| `can_act(A, p)` | Runs `search` of [section 8.2](#82-domains-and-the-canonical-search) for action `A` with `p` as the current player, and is true when it finds a legal move. Candidate faults remove candidates as in that section. | The steps that the search charges |
 | `others(p)` | Seats `p + 1` to `n - 1`, then `0` to `p - 1`. | `n - 1` |
 | `left_of(p)`, `right_of(p)` | Seat `(p + 1) mod n` and seat `(p + n - 1) mod n`. | 0 |
 | `adjacent(c)` | The adjacency list of `c` ([section 1.4](#14-seats-zone-instances-and-cells)). | The number of cells returned |

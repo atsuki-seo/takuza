@@ -366,8 +366,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Testing for a legal move
 
-- **Status.** Open.
-- **Choice.** A built-in that reports whether an action has a legal move for a player. Source: [gap summary S19](../research/gaps/summary.md#s19).
+- **Status.** Changed in 0.3.
+- **Choice.** The built-in `can_act(A, p)` is true when action `A` has at least one legal move with `p` as the current player. The engine decides it with the canonical search and counts every step of the search. An option set that reaches `can_act` of its own action is `E0501`. [SPEC.md section 6.5](../../specs/komaji/SPEC.md#65-built-in-functions) and [CHECKER.md section 5.1](../../specs/komaji/CHECKER.md#51-call-graph-e0501). Source: [gap summary S19](../research/gaps/summary.md#s19).
+- **Why.** The engine already runs this search for every turn. A rules copy of the move test repeats the domains and cannot stop at the first legal move.
 - **Alternatives.** Keep rescanning every move with functions.
 
 ### Asks for an ordering

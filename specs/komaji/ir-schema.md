@@ -391,7 +391,7 @@ Every expression node has `t`.
 | `EnumRef` | `member: enum member id` | `ruby`, `Building.cottage` |
 | `EnumAll` | `enum: enum id` | `Building` as an expression |
 | `PhaseRef` | `name` | a phase name in an event pattern. Its `t` is `"phase"`. |
-| `ActionRef` | `action: act id` | an action name in an event pattern. Its `t` is `"action"`. |
+| `ActionRef` | `action: act id` | an action name in an event pattern or as the first argument of `can_act`. Its `t` is `"action"`. |
 | `PropRef` | `prop: prop id` | a prop inside a part's `fallback` |
 
 `Name.name` is one of these built-in names ([SPEC 6.4](SPEC.md#64-built-in-names)).
@@ -485,6 +485,7 @@ A `Lambda` is not an expression and has no `t`. It appears only where this docum
 | `subsets` | `S, a..b` (a `Range`) | none |
 | `min`, `max` | `a, b` | none |
 | `abs` | `a` | none |
+| `can_act` | `A, p`, with `A` an `ActionRef` | none |
 | `others`, `left_of`, `right_of` | `p` | none |
 | `adjacent` | `c` | none |
 | `lines` | `z, n` | none |

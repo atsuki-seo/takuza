@@ -139,7 +139,7 @@ Variable initializers are the exception to order independence. An initializer ma
 A bare name in an expression resolves in this order. The first match wins.
 
 1. The local scopes, innermost first.
-2. The rules namespace. A phase, an action, or a named trigger is not a value, so such a match in an expression is `E0201`.
+2. The rules namespace. A phase, an action, or a named trigger is not a value, so such a match in an expression is `E0201`. The first argument of `can_act` is the exception: it names an action ([section 4.6](#46-built-in-functions)).
 3. The built-in names that the position allows. In `rules`, a view-only name (`me`, `timer`, `width`, `height`) is `E0101`.
 4. The enum members. A name that exactly one enum declares becomes an `EnumRef`. A name that two or more enums declare is `E0104`.
 5. In `rules`, a name declared only in a view, such as a part or an instance name, is `E0101`.
@@ -164,7 +164,7 @@ These names are built in. A declaration with one of these names, in a namespace 
 | Kind | Names | Reserved in |
 | --- | --- | --- |
 | Values | `players`, `player_count`, `current`, `turn_number`, `round_number`, `flow_done`, `it`, `me`, `timer`, `width`, `height` | The rules namespace, enum members, locals, the view namespace, and custom part props |
-| Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `subsets`, `min`, `max`, `abs`, `others`, `left_of`, `right_of`, `adjacent`, `lines`, `groups`, `connected`, `distance`, `bottom` | The same |
+| Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `subsets`, `min`, `max`, `abs`, `can_act`, `others`, `left_of`, `right_of`, `adjacent`, `lines`, `groups`, `connected`, `distance`, `bottom` | The same |
 | Types | `bool`, `int`, `Player`, `Cell`, `text`, `color` | The same |
 | Parts and templates | Every name in [builtin-parts.md section 8](builtin-parts.md#8-summary), plus `Table`, `Column`, `Stack`, `Free`, `CardFace`, `CardBack`, `Tile` | The view namespace |
 
@@ -499,6 +499,7 @@ subsets(S: Coll<T>, r: Range) -> List(List(T))      // r is a Range node
 min(a: Int, b: Int) -> Int
 max(a: Int, b: Int) -> Int
 abs(a: Int) -> Int
+can_act(A: Action, p: Player) -> Bool                // A is an ActionRef
 others(p: Player) -> List(Player)
 left_of(p: Player) -> Player
 right_of(p: Player) -> Player
@@ -514,6 +515,7 @@ These rules apply to every call.
 
 - A wrong argument count, a named argument other than `default:`, or `default:` on another function is `E0201`.
 - `subsets` takes a `Range` node as its second argument. Any other expression is `E0201`.
+- `can_act` takes an `ActionRef` as its first argument, a turn action or a simultaneous action. Any other expression is `E0201`.
 - `Position` is accepted only as the destination of `move`, `put`, and `draw`. Anywhere else it is `E0201`.
 - The cells of `groups`, `connected`, and `distance` must come from one zone, so `Z` is one zone id. `Cell(None)` is `E0201`.
 
@@ -612,7 +614,7 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 
 ### 5.1 Call graph (E0501)
 
-The call graph has one node per function and one per procedure. It has an edge `f -> g` when the body of `f` contains a `Call` or `CallProc` of `g`. The parameters of an action, a trigger's `when`, and the other bodies are roots, not nodes, because no declaration can call them.
+The call graph has one node per function and one per procedure. It has an edge `f -> g` when the body of `f` contains a `Call` or `CallProc` of `g`. The parameters of an action, a trigger's `when`, and the other bodies are roots, not nodes, because no declaration can call them. The one exception is `can_act(A, p)`. It runs the domains and `when` of `A`, so the option set of `A` is a node, and a body that contains `can_act(A, p)` has an edge to it. An action whose option set reaches `can_act` of the same action is then a cycle.
 
 The checker finds the strongly connected components with Tarjan's algorithm. A component with two or more nodes, or one node with an edge to itself, is `E0501`. The diagnostic points at one call in the cycle and lists the cycle in `notes`, such as "`a` calls `b` at line 12, and `b` calls `a` at line 20".
 
@@ -995,6 +997,7 @@ The label of an expression is the join of the labels of its reads, with these ru
 - A `Filter(S, Lambda(b, P))` has the label `elems(S) ⊔ label(P)`, where `b` has the value label `elems(S)` and the origin of `S`.
 - A `BCall` with a lambda has the label `elems(S) ⊔ label(body)`, with the same binder rule.
 - `count(S)` and `any(S)` without a predicate on a filter have the label of the filter.
+- `can_act(A, p)` has the label of `p` joined with the labels of every read in the option set of `A` ([section 9.7](#97-the-option-rule-e0802)), with `Current` read as the term of `p`.
 - A `Call(f, args)` has the label of the body of `f` with each parameter bound to the abstract value of its argument. The checker inlines the call. The call graph is acyclic, so inlining ends. It caches results by function and argument abstractions.
 - A field or member read on `x` joins the value label of `x` with the read label of [section 9.4](#94-read-labels).
 
@@ -1353,7 +1356,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0305` | 8 | `end turn` can run where no turn is running. | [7.4](#74-checks) |
 | `W0304` | 9 | A decision can have more move tree nodes than the move budget. | [8.5](#85-decision-bounds-w0304) |
 | `E0402` | 8 | `setup` contains an `ask`, or can start a trigger that contains one. | [7.4](#74-checks) |
-| `E0501` | 6 | A function or procedure calls itself, directly or indirectly. | [5.1](#51-call-graph-e0501) |
+| `E0501` | 6 | A function or procedure calls itself, directly or indirectly, or the domains and `when` of an action reach `can_act` of that action. | [5.1](#51-call-graph-e0501) |
 | `E0601` | 3 | An `ask` is inside an unnamed trigger, or directly in a `do` block outside every phase. | [2.9](#29-asks-e0108-e0601) |
 | `W0602` | 7 | Triggers can raise each other in a cycle. | [6.3](#63-trigger-cycles-w0602) |
 | `W0701` | 12 | The flow can finish while no end clause holds. | [11.1](#111-unfinished-flows-w0701) |
