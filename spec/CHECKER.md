@@ -2,7 +2,7 @@
 
 Draft 0.2. Status: proposal. This document defines how the Komaji checker verifies a game before it is published. [SPEC.md](SPEC.md) decides what a valid game is and which checks exist ([SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages)). This document decides the order of the checks, the data that each stage keeps, and the algorithm of each check. Where this document and SPEC.md disagree, SPEC.md decides.
 
-Where SPEC.md is silent, this document takes the stricter reading and marks the rule as provisional. A later decision can then accept more programs without breaking a published game. [Section 13](#13-questions-for-spec) lists every provisional rule as a question for SPEC.md.
+Where SPEC.md is silent, this document takes the stricter reading and marks the rule as provisional. A later decision can then accept more programs without breaking a published game. [Section 13](#13-questions-for-spec) lists the questions that this document asked SPEC.md, the answers, and the rules that are still provisional.
 
 Pseudocode is written in Rust. Type names in pseudocode, such as `Ty` and `Label`, are defined in [section 1.3](#13-core-data).
 
@@ -32,18 +32,18 @@ The checker runs these stages in order. Each stage reads the output of the stage
 | --- | --- | --- | --- |
 | 1. Lexing | Source text | Tokens with spans | `E0001` |
 | 2. Parsing | Tokens | AST | `E0002`, `E0004`, `E0107` |
-| 3. Name resolution | AST | Scoped AST: every name bound to a declaration, a binder, or a built-in | `E0101`, `E0102`, `E0103`, `E0104`, `E0105`, `W0106`, `E0108`, `E0110`, `E0601` |
+| 3. Name resolution | AST | Scoped AST: every name bound to a declaration, a binder, or a built-in | `E0101`, `E0102`, `E0103`, `E0104`, `E0105`, `W0106`, `E0107`, `E0108`, `E0110`, `E0601` |
 | 4. Lowering | Scoped AST | Untyped IR | `E0202`, `E0206` |
-| 5. Elaboration | Untyped IR, or IR from a tool | Typed IR of `rules` | `E0003`, `E0004`, `E0201`, `E0203`, `E0207`, `E0208`, `E0209`, `E0302`, `E0303`, `E0801`, `E0805` |
+| 5. Elaboration | Untyped IR, or IR from a tool | Typed IR of `rules` | `E0003`, `E0004`, `E0201`, `E0203`, `E0204`, `E0207`, `E0208`, `E0209`, `E0302`, `E0303`, `E0801`, `E0805` |
 | 6. Call graph | Typed IR | Call graph, read sets | `E0501`, `E0109` |
 | 7. Event graph | Typed IR, call graph | Raise set per body, trigger graph | `W0602` |
 | 8. Context analysis | Typed IR, call graph, event graph | Context set per body | `E0301`, `E0305`, `E0402` |
 | 9. Intervals and sizes | Typed IR, context sets | Interval per integer expression, bound per collection and per decision | `W0205`, `W0304` |
 | 10. Information flow | Typed IR, context sets | Label per read, `public_options` on each `Ask` | `E0802`, `E0803`, `W0804` |
-| 11. View checks | Typed IR of `rules`, untyped IR of views | Typed IR of views, display table per view | `E0201`, `E0901`, `E0903`, `E0905`, `E0906`, `E0907`, `E0908`, `E0909`, `E0910`, `E0911`, `W0904` |
+| 11. View checks | Typed IR of `rules`, untyped IR of views | Typed IR of views, display table per view | `E0201`, `E0901`, `E0903`, `E0905`, `E0906`, `E0907`, `E0908`, `E0909`, `E0910`, `E0911`, `E0912`, `W0904` |
 | 12. Reachability | All of the above | Nothing | `W0701`, `W0702`, `W0902` |
 
-Stages 3 and 4 process views as well as rules. Stage 5 elaborates only `rules`. Views are elaborated in stage 11, because a view types a face field as optional when the field might be hidden from `me` ([SPEC.md section 15.2](SPEC.md#152-view-scope)), and that rule needs the origin analysis of stage 10.
+Stages 3 and 4 process views as well as rules. Stage 5 elaborates only `rules`. Views are elaborated in stage 11, because a view types a value as optional when it might be hidden from `me` ([SPEC.md section 15.2](SPEC.md#152-view-scope)), and that rule needs the origin analysis of stage 10.
 
 A tool that writes IR directly skips stages 1 to 4 ([ir-schema.md section 4](ir-schema.md#4-name-resolution)). Stage 5 then runs in check mode ([section 4.3](#43-bidirectional-checking-and-coercions)).
 
@@ -166,11 +166,11 @@ These names are built in. A declaration with one of these names, in a namespace 
 | Values | `players`, `player_count`, `current`, `turn_number`, `round_number`, `flow_done`, `it`, `me`, `timer`, `width`, `height` | The rules namespace, enum members, locals, and the view namespace |
 | Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `subsets`, `min`, `max`, `abs`, `others`, `left_of`, `right_of`, `adjacent`, `lines`, `groups`, `connected`, `distance`, `bottom` | The same |
 | Types | `bool`, `int`, `Player`, `Cell`, `text`, `color` | The same |
-| Parts and templates | Every name in [builtin-parts.md section 8](builtin-parts.md#8-summary), plus `Table`, `Column`, `Stack`, `Free`, `ActionBar` ([Q28](#q28-actionbar)), `CardFace`, `CardBack`, `Tile` | The view namespace |
+| Parts and templates | Every name in [builtin-parts.md section 8](builtin-parts.md#8-summary), plus `Table`, `Column`, `Stack`, `Free`, `CardFace`, `CardBack`, `Tile` | The view namespace |
 
 Fields, props, and events are never read as bare names, so they may use any of these names. A part or template name is a layout name only, so a component may share it. `lead_and_follow.kmj` declares `component Card`, and `Card` is also a built-in part.
 
-Provisional: a per-player declaration with the name of a built-in player member, a component field with the name of a built-in piece member, and a cell field with the name of a built-in cell member are also `E0103` ([Q4](#q4-names-of-built-in-members)).
+A per-player declaration with the name of a built-in player member, a component field with the name of a built-in piece member, and a cell field with the name of a built-in cell member are also `E0103`, because each would shadow a built-in name ([SPEC.md section 3.5](SPEC.md#35-keywords)).
 
 ### 2.6 Keywords (E0107)
 
@@ -183,7 +183,7 @@ The lexer produces every word as a word token ([SPEC.md section 3.5](SPEC.md#35-
 ### 2.7 Enum members (E0104)
 
 - A bare member name resolves when exactly one enum declares it ([SPEC.md section 4.2](SPEC.md#42-enums)). When two or more enums declare it, each bare use is `E0104`. The help suggests each qualified form, such as `Space.market`.
-- Provisional: a member whose name equals a name in the rules namespace is `E0104` at the member declaration ([Q3](#q3-enum-members-and-rules-names)). So a bare use never has two readings.
+- A member whose name equals a name in the rules namespace is `E0104` at the member declaration, because [SPEC.md section 5](SPEC.md#5-rules-declarations) states the rule on the member name. So a bare use never has two readings.
 - A `match` case names members of the subject's enum. The checker resolves case names in that enum only, so they are never ambiguous. A case name that is not a member of that enum is `E0102`.
 - An `EnumRef` in an event pattern follows the same rule as a bare name.
 
@@ -203,14 +203,14 @@ Each of these opens a scope. A name is visible from its binder to the end of the
 | Layout `for each` | The name | The children |
 | Look | The subject | The props |
 
-Provisional: a local name may not equal another local in an enclosing scope, a name in the rules namespace, or an enum member that resolves bare ([Q2](#q2-shadowing)). Such a name is `E0110`. A local with a built-in name is `E0103`. Two `let` statements with one name in one block are `E0110` too, because [SPEC.md section 7](SPEC.md#7-effects) says that locals cannot be reassigned.
+A local name may not equal another local in an enclosing scope, a name in the rules namespace, or an enum member ([SPEC.md section 6.3](SPEC.md#63-implicit-subject)). Such a name is `E0110`. A local with a built-in name is `E0103`. Two `let` statements with one name in one block are `E0110` too, because the second would hide the first.
 
 ### 2.9 Asks (E0108, E0601)
 
-The owner of an ask is the innermost enclosing action, procedure, or named trigger ([SPEC.md section 7.1](SPEC.md#71-ask)). The full name is `OWNER.NAME`, and the IR id is `ask:OWNER.NAME`.
+The owner of an ask is the innermost enclosing action, procedure, or named trigger. For an ask written directly in a flow `do` block, the owner is the innermost enclosing phase ([SPEC.md section 7.1](SPEC.md#71-ask)). The full name is `OWNER.NAME`, and the IR id is `ask:OWNER.NAME`.
 
-- An ask with no owner is `E0601`. That is an ask directly in the body of an unnamed trigger. Provisional: an ask directly in a flow `do` block also has no owner and is `E0601` ([Q1](#q1-asks-in-a-flow-do-block)). An ask in a procedure has the procedure as owner, wherever the procedure is called from.
-- Two asks with one full name are `E0108`. That happens when two branches of one action bind asks with one name. The help suggests distinct names, because a view refers to each ask by its full name.
+- An ask with no owner is `E0601`. That is an ask directly in the body of an unnamed trigger, or directly in a flow `do` block outside every phase. An ask in a procedure has the procedure as owner, wherever the procedure is called from.
+- Two asks with one full name are `E0108`. That happens when two branches of one action bind asks with one name, or when two `do` blocks of one phase do. The help suggests distinct names, because a view refers to each ask by its full name.
 - `prompt for O.N` in a view resolves `O.N` against the full names. An unknown name is `E0102`.
 
 ### 2.10 Event patterns
@@ -222,10 +222,13 @@ A trigger's event name must be one of the events in [SPEC.md section 10.1](SPEC.
 | `_` | Always | `PAny` |
 | `p.Z` | `Z` is a per-player zone. `p` must be a new name. | `PPlayerZone` with a new binder `p` |
 | `Z` | `Z` is a global zone | `PZone` |
-| `N` | `N` is a phase, an action, or an enum member | `PValue` |
+| `N` | `N` is a phase, an action, or an enum member | `PValue` with a `PhaseRef`, an `ActionRef`, or an `EnumRef` |
+| `3` | An integer literal ([SPEC.md section 10.2](SPEC.md#102-patterns)) | `PValue` with an `IntLit` |
 | `x` | Any other name | `PBind` with a new binder `x` |
 
-The parameter type decides which kinds fit. A `zone` parameter accepts `PZone` and `PPlayerZone`. A `name` parameter of `phase_start` or `phase_end` accepts a phase. The `name` parameter of `action_done` accepts an action. A pattern of a kind that the parameter does not accept is `E0201`. [Q5](#q5-names-in-patterns-and-prompts) notes that the grammar cannot write a phase named by a reserved keyword in a pattern.
+The parameter type decides which kinds fit ([ir-schema.md section 9](ir-schema.md#9-triggers-and-event-patterns)). A `zone` parameter accepts `PZone` and `PPlayerZone`. A `name` parameter of `phase_start` or `phase_end` accepts a phase. The `name` parameter of `action_done` accepts an action. The `n` parameter of `round_start` and `round_end` and the `total` parameter of `rolled` accept an integer literal. No event has an enum parameter, so an enum member pattern fits no parameter. A pattern of a kind that the parameter does not accept is `E0201`.
+
+A pattern is an `any_name` in [grammar.ebnf](grammar.ebnf), so `on phase_start(reveal)` names the `reveal` phase. A new binder whose name is a reserved keyword is `E0107`, because no expression could refer to it.
 
 ### 2.11 Mixed scripts (W0106)
 
@@ -267,7 +270,7 @@ The rule for a built-in call with a lambda position:
 1. Lower the collection argument in the current environment.
 2. Make a binder `b`. If the collection argument has `as x`, name `b` `x`, bind `x` in a new scope, and keep the current subject. Otherwise leave `b` without a name and set the subject to `b`.
 3. Lower each lambda argument in that environment, and wrap it in `Lambda(b, body)`.
-4. Lower the named argument `default:` of `max_of` and `min_of` in the current environment, as `BCall.default` ([Q7](#q7-scope-of-default)).
+4. Lower the named argument `default:` of `max_of` and `min_of` in the current environment, as `BCall.default`, because a named argument is evaluated once, in the enclosing scope ([SPEC.md section 6.3](SPEC.md#63-implicit-subject), rule 6).
 
 In a lambda body, `.m` becomes an access on `Local(subject)`, and `it` becomes `Local(subject)`. Where the subject is nothing, `.m` and `it` are `E0202`. The access node kind (`Field`, `Member`, `PlayerZone`, `PlayerVar`) is chosen in stage 5.
 
@@ -285,7 +288,7 @@ An action parameter `x in D` gives `x` a meaning inside `D` ([SPEC.md section 9]
 - A reference to a local becomes `Local(binder id)`. A reference to a declaration holds its id.
 - Constant defaults become explicit ([ir-schema.md section 4](ir-schema.md#4-name-resolution)): `"dir": "clockwise"`, a `for` of `players` on `Simultaneous`, and a count of 1 on `Put` and `Roll`.
 - Each `Ask` gets the id `ask:OWNER.NAME` ([section 2.9](#29-asks-e0108-e0601)). Declarations get the ids of [ir-schema.md section 2.2](ir-schema.md#22-ids).
-- A layout name with children stays unresolved. Stage 11 decides whether it is a `Slot` or a `PartNode` ([section 10.2](#102-layout-structure-e0901-e0906-e0908)).
+- A layout name with children stays unresolved. Stage 11 decides whether it is a `Slot` or a `PartNode` ([section 10.2](#102-layout-structure-e0901-e0906-e0907-e0908)).
 
 ### 3.4 Rewrites left to elaboration
 
@@ -371,9 +374,13 @@ fn check(&mut self, e: &mut Expr, want: &Expect) -> Ty; // may wrap e in a coerc
 | The same | `Cell(Z)` | Wrap in `Elements`. The element type is `Piece(of Z)`. |
 | `Exact(Set(T))` | `List(U)` with `U <: T` | Wrap in `ToSet`. |
 | `Exact(Map(K, V))` in an initializer | `a` checks against `V` | Wrap in `MapFill`. |
+| `Exact(Range(x, y))` | A literal, or a constant of [section 4.10](#410-declarations), with a value in `[x, y]` | Accept. |
+| `Exact(Range(x, y))` | A literal with a value outside `[x, y]` | `E0204`. |
 | `Exact(Range(x, y))` at a range entry ([section 4.9](#49-range-entry)) | `Int` or a range | Accept. Stage 9 decides `W0205`. |
 | `AnyInt` | `Int` or a range | Accept. |
 | Anything else | | `E0201` |
+
+A literal here is an `IntLit`, or a `Neg` whose operand is an `IntLit`, because the source writes `-3` as unary minus ([SPEC.md section 3.6](SPEC.md#36-literals)).
 
 Some expressions take their type from the expectation. `none` checks against `Exact(Opt(T))` and gets `Opt(T)`. `[]` checks against `Exact(List(T))` or `Exact(Set(T))`. A list literal checked against `Set(T)` gets `Set(T)` directly, without `ToSet`. Inferring `none` or `[]` without an expectation is `E0201`, with the help "add a type, for example `var xs: list of Card = []`".
 
@@ -395,7 +402,8 @@ The member rule comes before the collection rule ([SPEC.md section 4.8](SPEC.md#
 | `Local(b)` | None | The type of `b`, narrowed by [section 4.7](#47-narrowing) |
 | `Name` | The position allows the name ([ir-schema.md section 8.2](ir-schema.md#82-references)) | That table's type |
 | `ZoneRef(Z)` | `Z` is global | `Zone(Some(Z))` |
-| `VarRef(v)`, option reference ([Q29](#q29-options-in-the-ir)) | `v` is global | The declared type |
+| `VarRef(v)` | `v` is global | The declared type |
+| `OptionRef(o)` | None | The declared type of the option |
 | `PlayerZone(p, Z)` | `p ⇐ Player` | `Zone(Some(Z))` |
 | `PlayerVar(p, v)` | `p ⇐ Player` | The declared type |
 | `EnumRef(E.m)` | None | `Enum(E)` |
@@ -417,13 +425,13 @@ The member rule comes before the collection rule ([SPEC.md section 4.8](SPEC.md#
 | `Call(f, args)` | Argument count equals parameter count. Each argument is checked against its parameter type as a range entry. Named arguments are `E0201`. | The return type |
 | `BCall` | [Section 4.6](#46-built-in-functions) | [Section 4.6](#46-built-in-functions) |
 
-Provisional: the equality types are `Bool`, `Int`, ranges, enums, pieces, `Player`, cells, zones, `Phase`, `Action`, and optional forms of these ([Q9](#q9-operator-domains)). The ordering operators take only integers. A comparison with `none` on a type that is not optional is `E0201`, because it is always false.
+The equality types are `Bool`, `Int`, ranges, enums, pieces, `Player`, cells, zones, and optional forms of these ([SPEC.md section 6.1](SPEC.md#61-precedence)). Lists, sets, maps, `Phase`, and `Action` are not equality types. The ordering operators take only integers. Provisional: a comparison with `none` on a type that is not optional is `E0201`, because it is always false ([Q30](#q30-comparing-a-value-that-is-not-optional-with-none)).
 
-Provisional: `Is` does not narrow `v` ([Q8](#q8-narrowing-by-is)). A field of a piece of type `Piece(A)` must exist in every component of `A`, with one type and one field kind. Otherwise the field access is `E0201`.
+`Is` does not narrow `v` ([SPEC.md section 4.3](SPEC.md#43-components-and-pieces)). A field of a piece of type `Piece(A)` must exist in every component of `A`, with one type and one field kind. Otherwise the field access is `E0201`.
 
 ### 4.5 Member access
 
-`x.m` resolves by the type of `x` ([SPEC.md section 4.3](SPEC.md#43-components-and-pieces), [section 4.5](SPEC.md#45-cells), [section 4.8](SPEC.md#48-zones-as-collections)). Plain `.` on an optional type is `E0201`, with the help "write `?.`". Provisional: `?.` on a type that is not optional is `E0201`, with the help "write `.`" ([Q10](#q10-optional-access-on-a-value-that-is-not-optional)).
+`x.m` resolves by the type of `x` ([SPEC.md section 4.3](SPEC.md#43-components-and-pieces), [section 4.5](SPEC.md#45-cells), [section 4.8](SPEC.md#48-zones-as-collections)). Plain `.` on an optional type is `E0201`, with the help "write `?.`". `?.` on a type that is not optional is `E0201`, with the help "write `.`" ([SPEC.md section 6.1](SPEC.md#61-precedence)).
 
 | Type of `x` | `m` | IR | Type |
 | --- | --- | --- | --- |
@@ -527,11 +535,11 @@ Narrowing does not cross a statement boundary. After `if x == none: end turn`, t
 | Statement | Premises |
 | --- | --- |
 | `Let(x, e)` | `x` gets the inferred type of `e`. |
-| `Set(L, op, e)` | `L` is a place: a `VarRef` of a variable, a `PlayerVar`, a `Field` of a variable field or cell field, or an `Index` of mode `map` whose object is a place. Any other target, such as an option, a face field, a local, or a list element, is `E0208`. `op` follows [ir-schema.md section 7.1](ir-schema.md#71-set-operators). `=` and `+=`/`-=` on an integer place are range entries. `-=` on a list is `E0201`. |
+| `Set(L, op, e)` | `L` is a place: a `VarRef` of a variable, a `PlayerVar`, a `Field` of a variable field or cell field, or an `Index` of mode `map` whose object is a place. Any other target, such as an option, a face field, a local, or a list element, is `E0208`. `op` follows [ir-schema.md section 7.1](ir-schema.md#71-set-operators). On a range place, `=` checks `e` as a range entry. `+=` and `-=` check `e ⇐ Int`, and stage 9 treats the store as a range entry ([section 8.2](#82-range-stores-w0205)). `-=` on a list is `E0201`. |
 | `Move(X, D)` | `X` is a piece or `Coll<Piece(A)>`. `D` is a container zone, a cell, or `Position`. A spatial zone as `D` is `E0201`, with the help "name a cell". `A` is a subset of the components of the destination zone. |
 | `Put(C, n, fields, D)` | `n ⇐ Int`. `D` as for `Move`. `C` is a component of the destination zone. Each field name is a field of `C` (`E0102`), given once (`E0105`), and checked as a range entry. Every field without a default is given (`E0201`). |
 | `Draw(n, Z, D)` | `n ⇐ Int`. `Z` is a stack zone. `D` as for `Move`, with the components of `Z` a subset of those of the destination. |
-| `Shuffle(Z)` | `Z` is a container zone. Provisional: a spatial zone is `E0201` ([Q26](#q26-shuffle-of-a-spatial-zone)). |
+| `Shuffle(Z)` | `Z` is a container zone. A spatial zone is `E0201` ([SPEC.md section 7](SPEC.md#7-effects)). |
 | `Roll(x, n, K)` | The name after `roll` is `d` followed by decimal digits with a value of at least 1 (`E0201`). `n ⇐ Int`. `x` is `Int` when the count is absent or the literal `1`, and `List(Int)` otherwise. |
 | `Random(x, n, S)` | `n ⇐ Int`. `S: Coll<T>`. `x` is `T` when `n` is the literal `1`, and `List(T)` otherwise. |
 | `Ask(x, P, pick)` | `P ⇐ Player`. `from: Coll<T>`. The count is `one` for the literal `1`, and its expressions are `⇐ Int` otherwise. `x` is `T` for `one` and `List(T)` otherwise. |
@@ -539,23 +547,26 @@ Narrowing does not cross a statement boundary. After `if x == none: end turn`, t
 | `Remove(X)` | `X` as for `Move`. |
 | `If` | Each condition `⇐ Bool`. Narrowing as in [section 4.7](#47-narrowing). |
 | `ForEach(x, S, B)` | `S: Coll<T>`. `x: T`. |
-| `Match(e, cases)` | `e` has type `Enum(E)`. Each case member is a member of `E`. A member in two cases is `E0209`, provisional ([Q27](#q27-duplicate-match-members)). Without `else`, the cases must cover every member of `E` (`E0203`), and the help lists the missing members. |
+| `Match(e, cases)` | `e` has type `Enum(E)`. Each case member is a member of `E`. A member in two cases is `E0209`. Without `else`, the cases must cover every member of `E` (`E0203`), and the help lists the missing members. |
 | `CallProc(d, args)` | As `Call`, against the procedure's parameters. |
 
 ### 4.9 Range entry
 
-A range entry is a place where a value enters a range-typed slot. The checker accepts an `Int` there, and stage 9 decides whether it warns (`W0205`, [section 8.2](#82-range-stores-w0205)).
+A range entry is a store into a range-typed place. Every such store clamps ([SPEC.md section 4.1](SPEC.md#41-primitive-types)). The checker accepts an `Int` there, and stage 9 decides whether it warns (`W0205`, [section 8.2](#82-range-stores-w0205)).
 
 | Range entry | Source |
 | --- | --- |
 | `set L = e`, `set L += e`, `set L -= e` on a range place, including a map entry with a range value | [SPEC.md section 4.1](SPEC.md#41-primitive-types) |
 | A variable initializer | [SPEC.md section 5.4](SPEC.md#54-variables) |
 | A field value in `put` | [SPEC.md section 7](SPEC.md#7-effects) |
-| Provisional: an argument of a function or procedure, and the body of a function | [Q6](#q6-range-entry-outside-stores) |
 
-A constant that must fit a range does not clamp. An option default or an enum data value outside its range is `E0201`, because the lobby offers only values of the type.
+A literal stored into a range place must lie in the range. A literal outside it is `E0204` ([section 4.3](#43-bidirectional-checking-and-coercions)). So `set coins = 120` with `coins: 0..99` is `E0204`. In `set coins += 120`, the literal is not the stored value. The store always clamps, and stage 9 warns `W0205`.
 
-Provisional: an element added to a `list of` or `set of` a range type is not a range entry. `set xs += 12` with `xs: list of 0..9` is `E0201` ([Q6](#q6-range-entry-outside-stores)).
+A constant that must fit a range does not clamp. The checker evaluates an option default and an enum data value. A value outside the range is `E0204` for a literal and `E0201` for any other constant expression, because the lobby offers only values of the type.
+
+Provisional: an argument of a function or procedure and the body of a function are not range entries, because [SPEC.md section 4.1](SPEC.md#41-primitive-types) lists the stores and these are not among them. The engine clamps no argument and no result ([SEMANTICS.md section 4.6](SEMANTICS.md#46-stores-and-clamping)). So such a position checks against the range type by subtyping. A literal in the range is accepted, a literal outside it is `E0204`, and any other `Int` is `E0201` ([Q6](#q6-range-entry-outside-stores)).
+
+Provisional: an element added to a `list of` or `set of` a range type is not a range entry either. `set xs += 12` with `xs: list of 0..9` is `E0201` ([Q6](#q6-range-entry-outside-stores)).
 
 ### 4.10 Declarations
 
@@ -570,7 +581,7 @@ Provisional: an element added to a `list of` or `set of` a range type is not a r
 | Option | The type is well formed ([section 4.1](#41-well-formed-types)). The default is a constant expression (`E0207`) of the type. |
 | Flow | `rounds N` and `repeat N`: `N ⇐ Int`. `repeat until C` and `until C`: `C ⇐ Bool`. `turns from E`: `E ⇐ Player`. `skip when P`: `P ⇐ Bool` over the player. `actions: N`: `N ⇐ Int`. `allow` names turn actions. A simultaneous action in `allow` is `E0303`. `simultaneous A, B for S` names simultaneous actions, and a turn action there is `E0303`. `S: Coll<Player>`. |
 | Action | Each domain has a collection type: a zone, a cell, a list, a set, an enum type, a `Range`, or `subsets` ([SPEC.md section 9.1](SPEC.md#91-finite-domains)). Any other type is `E0302`. The parameter gets the element type. `when ⇐ Bool`. |
-| Function | The body checks against the return type as a range entry. |
+| Function | The body checks against the return type. It is not a range entry ([section 4.9](#49-range-entry)). |
 | Trigger | Patterns as in [section 2.10](#210-event-patterns). `when ⇐ Bool`. |
 | End clause | `when ⇐ Bool`. `winner E`: `E` is `Player` or `Coll<Player>`. `rank by K`: each key `⇐ Int` over the player. |
 
@@ -676,7 +687,7 @@ A body's context set `Ctx` is the set of kinds that it can run in.
 | Simultaneous action: domains, `when`, `do` | `{Simul}` |
 | `end when` and its outcome | `{End}` |
 | A view expression that calls a rules function | `{View}` for that call |
-| Trigger on `turn_start` or `turn_end` | `{Turn}`, provisional ([Q12](#q12-current-in-turn-start-and-turn-end)) |
+| Trigger on `turn_start` or `turn_end` | `{Turn}`. The turn's player is current ([SPEC.md section 8.3](SPEC.md#83-turns), [section 12.4](SPEC.md#124-resolving-a-move)). |
 | Trigger on `round_start`, `round_end`, `phase_start`, `phase_end` | `{FlowExpr}` |
 | Trigger on `action_done` | The seed of each matching action: `{Turn}` or `{Simul}`. A `PValue` pattern on the name limits it to that action. |
 
@@ -706,8 +717,8 @@ For each `(body, kind)` pair, the checker records the edge that first added `kin
 ### 7.4 Checks
 
 - **`E0301`.** A `Name(current)` in a rules body whose `Ctx` holds `Setup`, `Init`, `FlowDo`, `FlowExpr`, `End`, or `View` is `E0301` ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). The notes give the path, such as "`f` is called from the `end when` clause at line 112". A view expression itself is not checked, because `current` has type `Player?` in a view. A rules function called from a view is checked, because its body types `current` as `Player`.
-- **`E0402`.** An `Ask` in a body whose `Ctx` holds `Setup` is `E0402` ([SPEC.md section 5.5](SPEC.md#55-setup)). That covers an ask in a procedure called from `setup` and an ask in a trigger that a `setup` effect can fire.
-- **`E0305`.** Provisional: an `EndTurn` in a body whose `Ctx` holds any kind other than `Turn` is `E0305` ([Q11](#q11-end-turn-outside-a-turn)).
+- **`E0402`.** An `Ask` in a body whose `Ctx` holds `Setup` is `E0402` ([SPEC.md section 5.5](SPEC.md#55-setup)). That covers an ask in a procedure called from `setup` and an ask in a trigger that a `setup` effect can start.
+- **`E0305`.** An `EndTurn` in a body whose `Ctx` holds any kind other than `Turn` is `E0305` ([SPEC.md section 7](SPEC.md#7-effects)). That covers `setup`, a flow `do` block, a simultaneous action, and a trigger that such a body can fire. In a `turn_start` trigger, `end turn` is valid and ends the turn before its first decision.
 
 An ask may appear only in an action, a procedure, a trigger, or a flow `do` block. A function body and every other expression position are expressions, and the IR has no ask expression, so the grammar already rules them out.
 
@@ -724,7 +735,7 @@ Stage 9 gives every integer expression an interval `Iv`. Bounds are `i64` values
 | A read of type `int` | `TOP` |
 | `player_count` | `[pmin, pmax]` |
 | `p.seat` | `[0, pmax - 1]` |
-| `turn_number`, `round_number` | `[0, TOP.hi]` ([Q22](#q22-round-number-outside-rounds)) |
+| `turn_number`, `round_number` | `[0, TOP.hi]`. Both are 0 before the first turn or outside every `rounds` node ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). |
 | `.count`, `count(S)`, `count(S, P)` | `[0, bound(S)]` ([section 8.4](#84-collection-bounds)) |
 | `.x`, `.y` of a cell of a `W` by `H` grid | `[0, W - 1]`, `[0, H - 1]` |
 | `.q`, `.r` of a cell of a hex zone of radius `R` | `[-R, R]` |
@@ -754,7 +765,7 @@ At each range entry of [section 4.9](#49-range-entry) with target type `a..b`, t
 
 | Entry | `v` |
 | --- | --- |
-| `set L = e`, an initializer, a field value, an argument, a function body | The interval of `e` |
+| `set L = e`, an initializer, a field value | The interval of `e` |
 | `set L += e` | `[a, b] + iv(e)` |
 | `set L -= e` | `[a, b] - iv(e)` |
 
@@ -825,7 +836,7 @@ Each `ni` is `bound(Di)`, with the earlier parameters bound to their intervals a
 | Each `Simultaneous` node, per participant | Its action list | `1 + Σ nodes(A)` |
 | Each `Ask` with `n = bound(from)` | None | `1 + Σ C(n, k)` over the allowed counts `k`: `{1}` for `one`, `[iv(N).lo, iv(N).hi]` for `exact`, `[lo.lo, hi.hi]` for `range`, `[0, N.hi]` for `up_to`, each clipped to `[0, n]` |
 
-When `nodes` exceeds the move budget of 50,000 ([SPEC.md section 18](SPEC.md#18-limits)), the checker warns `W0304` at the decision. The message gives `nodes` and `Σ leaves`, and names the action or the ask with the largest share. [Q16](#q16-the-unit-of-the-move-budget) asks whether the budget counts nodes or legal moves.
+When `nodes` exceeds the move budget of 50,000 ([SPEC.md section 18](SPEC.md#18-limits)), the checker warns `W0304` at the decision. The message gives `nodes` and `Σ leaves`, and names the action or the ask with the largest share. The budget counts move tree nodes, not legal moves ([SPEC.md section 18](SPEC.md#18-limits)).
 
 ### 8.6 Worked examples
 
@@ -838,11 +849,9 @@ When `nodes` exceeds the move budget of 50,000 ([SPEC.md section 18](SPEC.md#18-
 
 The turn decision has `1 + 17 + 137 = 155` nodes and 152 legal moves at most. The asks have `1 + 4` nodes (`play.gem`), `1 + 3` (`play.victim`), `1 + 20` (`play.loot`), `1 + 16` (`play.spare`), and `1 + 2` (`set_bonus.bonus`). No `W0304`. No `W0205`, because `coins` has type `int`.
 
-**`sealed_bids.kmj`.** `bid(amount in 0..current.coins)` has `bound = 20 - 0 + 1 = 21`, because `coins` is `0..20`. `set current.bid = amount` stores `[0, 20]` into `0..20`, so it cannot clamp. `set buyer.coins -= top` stores `[0, 20] - [0, 20] = [-20, 20]`, since `top = max_of(players, .bid)` is `[0, 20]`. The checker warns `W0205` at line 46.
+**`sealed_bids.kmj`.** `coins` and `bid` have type `int`, so no store can clamp and the game has no `W0205`. The domain `0..current.coins` of `bid` has the upper interval `TOP`, so its bound is `Unbounded`, and so is `nodes` of the simultaneous decision. The checker warns `W0304` at the `simultaneous bid` node on line 31. A range type such as `coins: 0..20` would bound the domain at 21 values, but `set buyer.coins -= top` would then warn `W0205`.
 
-**`lead_and_follow.kmj`.** `pieces(Card) = 4 × 10 = 40`, so `play(c in current.hand where follows(c))` has `bound = 40`, and the turn decision has `1 + 41 = 42` nodes. `set taker.tricks += 1` stores `[0, 13] + [1, 1] = [1, 14]` into `0..13`, so the checker warns `W0205` at line 71. A variant that adds `action discard(cards in subsets(current.hand, 1..4))` has `40 + 780 + 9,880 + 91,390 = 102,090` subsets. The turn decision then has `1 + 41 + 102,091 = 102,133` nodes, and the checker warns `W0304` at the `turns` node.
-
-[Q18](#q18-warnings-in-the-reference-examples) asks whether the two `W0205` warnings in the reference examples are intended.
+**`lead_and_follow.kmj`.** `pieces(Card) = 4 × 10 = 40`, so `play(c in current.hand where follows(c))` has `bound = 40`, and the turn decision has `1 + 41 = 42` nodes. `tricks` has type `int`, so `set taker.tricks += 1` cannot clamp, and the game has no `W0205`. A variant that adds `action discard(cards in subsets(current.hand, 1..4))` has `40 + 780 + 9,880 + 91,390 = 102,090` subsets. The turn decision then has `1 + 41 + 102,091 = 102,133` nodes, and the checker warns `W0304` at the `turns` node.
 
 ## 9. Information flow
 
@@ -936,7 +945,7 @@ A read is a leaf of the IR that takes data from the state. Each read has a label
 | A public field or public variable field of `x` | `Public`, or `Secret` when the origin of `x` holds a `count_only` zone |
 | A face field or variable field of `x` | `face(x)` |
 | `x.owner == t` or `t == x.owner`, where `owner` is a face field and the origin of `x` is a global `owner_only` zone | `Owner(canon(t))` |
-| A cell field of a cell of `Z` | Provisional: `Public` for a field declared `public` or a field of a `public` zone, otherwise `Secret` ([Q13](#q13-cell-field-visibility)) |
+| A cell field of a cell of `Z` | `Public`, or `Secret` when `Z` is `count_only` ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)) |
 | `x is C`, `x.location`, `x.position` | `Public` |
 | An enum data field | `Public` |
 
@@ -1018,13 +1027,13 @@ An ask's options are evaluated with the knowledge state of [section 9.6](#96-kno
 
 ### 9.8 Public options
 
-When the option set of an ask has a label of `Public`, the checker sets `"public_options": true` on the `Ask` node. Without it, the field is absent. The engine may answer an ask automatically only when the flag is set and exactly one answer exists ([SPEC.md section 7.1](SPEC.md#71-ask)). This field is an addition to [ir-schema.md section 7.2](ir-schema.md#72-ask).
+When the option set of an ask has a label of `Public`, the checker sets `"public_options": true` on the `Ask` node. Without it, the field is absent. The engine may answer an ask automatically only when the flag is set and exactly one answer exists ([SPEC.md section 7.1](SPEC.md#71-ask)). [ir-schema.md section 7.2](ir-schema.md#72-ask) defines the field. In check mode, the checker writes the field itself and ignores a value that a tool wrote.
 
 The elements of a `hidden` or `owner_only` zone are `Public`, because every player sees their count and their handles. So `pick 1 from current.hand` has public options, and an automatic answer for a one-card hand shows nothing new.
 
 ### 9.9 Observable facts (W0804)
 
-Every player can see three facts ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)). The checker warns `W0804` when one of them can depend on a label other than `Public`. Flow conditions are not covered ([Q15](#q15-flow-conditions-on-hidden-data)).
+Every player can see four facts ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections), [section 17](SPEC.md#17-static-checks-and-error-messages)). The checker warns `W0804` when one of them can depend on a label other than `Public`.
 
 **Fact 1: an ask happens.** For each `Ask`, the checker computes:
 
@@ -1037,8 +1046,7 @@ W(ask) = base(body) ⊔ path(ask) ⊔ label(P)
 | Body | `base(body)` |
 | --- | --- |
 | Turn action, simultaneous action, flow `do` | `Public`. Every player sees that the move or the block runs. |
-| Trigger on any event except `revealed` | `label(when)`. Every player sees the event, as a handle or a count change at least ([SPEC.md section 14.4](SPEC.md#144-events-and-log-in-projections)). |
-| Trigger on `revealed` | `Secret`, provisional ([Q14](#q14-audience-of-revealed-events)) |
+| Trigger | `label(when)`. Every player sees the event, as a handle or a count change at least ([SPEC.md section 14.4](SPEC.md#144-events-and-log-in-projections)). A `revealed` event reaches every viewer too ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)). |
 | Procedure | The join over its call sites of the mapped `W(call site)`, computed as for an ask |
 
 When `W(ask)` is not `Public`, the checker warns at the ask, with the witness read in a note.
@@ -1092,6 +1100,8 @@ Atoms are equal when their collection expressions are alpha-equivalent: the same
 
 If some element satisfies `Q`, that element satisfies `P`. If none does, `not any(S', Q')` is true for every element. Either way the filter is not empty when `S` is not empty. The checker stops inlining at 1,000 IR nodes and then does not apply the lemma, which keeps the result sound.
 
+**Fact 4: a flow condition.** The flow position is public: phase labels, turn order, round numbers, and the end of the game. The checker computes the label of each flow condition with the reads of [section 9.4](#94-read-labels) and warns at the condition when the label is not `Public`. The flow conditions are `repeat until C`, `turns ... until C`, `skip when P` for each player, and the condition of each `end when` clause. Provisional: `rounds N`, `repeat N`, `turns from E`, `actions: N`, and `simultaneous ... for S` are checked the same way, because their values are as visible as a condition ([Q31](#q31-flow-expressions-that-are-not-conditions)). The outcome of an end clause, `winner E` or `rank by`, is not checked, because players see it only when the match is over.
+
 ### 9.10 Functions called from views (E0803)
 
 A view may call a rules function only when every read in it is public ([SPEC.md section 15.2](SPEC.md#152-view-scope)). For each `Call` in a view expression, the checker evaluates the body of the function with each parameter bound to a `Public` value of `Unknown` origin. A read with a label other than `Public` is `E0803`. The diagnostic points at the call and names the read in a note. A function that reads `current` is `E0301` from stage 8 instead ([section 7.4](#74-checks)).
@@ -1138,15 +1148,17 @@ If the body ran `match o.effect` before the move, `know(o)` would still be `Owne
 
 ### 10.1 Views and extends (E0903, E0909)
 
+[SPEC.md section 15.10](SPEC.md#1510-views-for-screen-sizes) defines `extends` and the view `when`.
+
 - Two views with one name are `E0105`.
-- `extends P` names a view (`E0102`). A view with `extends` declares a `layout` and nothing else. A missing layout, or a `look`, `on`, or `prompt` line, is `E0903` ([SPEC.md section 15.10](SPEC.md#1510-views-for-screen-sizes)).
-- Provisional: `P` itself has no `extends` (`E0909`). That also rules out cycles ([Q21](#q21-extends-chains)).
-- Provisional: a view `when` reads only `width`, `height`, literals, and integer operators. Anything else is `E0911` ([Q20](#q20-what-a-view-when-may-read)).
+- `extends P` names a view (`E0102`). A view with `extends` declares a `layout` and nothing else. A missing layout, or a `look`, `on`, or `prompt` line, is `E0903`.
+- `P` itself has no `extends` (`E0909`). That also rules out cycles.
+- A view `when` reads only `width`, `height`, and literals, which operators may combine. Any other read, such as state, an option, `me`, or a function call, is `E0911`.
 - `width` and `height` outside a view `when` are `E0102`.
 
 The effective view of a child is the child's layout with the parent's looks, bindings, and prompts. The checks below run on effective views. A diagnostic in an inherited item points at the parent's line and names the child in a note.
 
-### 10.2 Layout structure (E0901, E0906, E0908)
+### 10.2 Layout structure (E0901, E0906, E0907, E0908)
 
 The checker resolves each layout node from the top.
 
@@ -1154,17 +1166,18 @@ The checker resolves each layout node from the top.
 2. A name with children and no argument list is a slot when the parent is a container that declares slots. Only `Table` declares slots: `top`, `bottom`, `left`, `right`, and `center`. Every child of `Table` must be one of these slots. Any other child of `Table`, including a known part, is `E0901`, with the help listing the slots.
 3. Outside `Table`, a name with children is a container (`Row`, `Column`, `Stack`, `Free`) or a part with children. `Row:` with children is the container. `Row(zone)` is the zone part and takes no children.
 4. Children of a part are allowed only for `PlayerArea` ([builtin-parts.md section 4](builtin-parts.md#4-value-and-status-parts)). Children of any other part, custom parts included, are `E0906`.
-5. `as NAME` names an instance. Two instances with one name in one layout are `E0908`. Provisional: `as` inside a layout `for each` is `E0908`, because it would name several instances ([Q23](#q23-custom-part-props-and-instance-names)).
+5. `as NAME` names an instance. Two instances with one name in one layout are `E0908`, and so is `as` inside a layout `for each`, because it would name several instances.
+6. A layout with more than one `Prompt` or more than one `ActionBar` is `E0907`. Provisional: the checker counts nodes in the layout tree. So a `Prompt` in each branch of an `if` is `E0907`, and so is a `Prompt` inside a layout `for each` ([Q32](#q32-prompt-and-actionbar-under-if-and-for-each)).
 
-### 10.3 Part calls (E0905, E0907)
+### 10.3 Part calls (E0905, E0912)
 
 The props of a built-in part come from [builtin-parts.md](builtin-parts.md). The props of a custom part come from its declaration ([SPEC.md section 16.1](SPEC.md#161-declaration)).
 
 - A part takes at most one positional argument, and it comes first. A positional argument to a part without one, including every custom part, is `E0905`.
 - A named argument that is not a prop of the part is `E0905`. The help names the closest prop.
-- A prop without a default that the call leaves out is `E0907`. Provisional: every prop of a custom part is required ([Q23](#q23-custom-part-props-and-instance-names)).
+- A prop without a default that the call leaves out is `E0912`. Every prop of a custom part is required ([SPEC.md section 16.1](SPEC.md#161-declaration)).
 - Each argument checks against the prop type ([section 10.5](#105-view-expressions)). A mismatch is `E0201`.
-- A child of `Free` also accepts `x`, `y`, `w`, and `h` of type `int` ([SPEC.md section 15.3](SPEC.md#153-layout)). Outside `Free`, these are `E0905` unless the part declares them ([Q25](#q25-free-children)).
+- A child of `Free` also accepts `x`, `y`, `w`, and `h` of type `int` ([SPEC.md section 15.3](SPEC.md#153-layout)). Outside `Free`, these are `E0905` unless the part declares them ([builtin-parts.md](builtin-parts.md#free)).
 
 A custom part declaration is checked once. Prop and event parameter types are Komaji types, `text`, or `color` (`E0201`). `fallback` names a built-in part that takes no children (`E0201`), and its arguments read only props and literals (`E0102`).
 
@@ -1176,7 +1189,7 @@ A custom part declaration is checked once. Prop and event parameter types are Ko
 | `look T back as` | The same subject. A face field or variable field that is not public is `E0201`, with the label "only public fields can appear in a `back` look". |
 | `look Cell of Z as` | `Z` is a spatial zone (`E0201`). The subject has type `Cell(Some(Z))`. |
 
-The template must draw the target, by the table in [builtin-parts.md section 6](builtin-parts.md#6-look-templates). A custom part can draw every target. A template that cannot draw the target is `E0910`, and so is a second look for one target in one effective view. The props follow [section 10.3](#103-part-calls-e0905-e0907).
+The template must draw the target, by the table in [builtin-parts.md section 6](builtin-parts.md#6-look-templates). A custom part can draw every target. A template that cannot draw the target is `E0910`, and so is a second look for one target in one effective view. The props follow [section 10.3](#103-part-calls-e0905-e0912).
 
 ### 10.5 View expressions
 
@@ -1185,7 +1198,7 @@ The checker types view expressions with the rules of [section 4](#4-typing-rules
 - `me` has type `Player`. `current` has type `Opt(Player)`. `timer` has type `Timer`.
 - The view members of `Player` are available ([section 4.5](#45-member-access)).
 - A string literal has type `Str`. In a `text` or `display` position it checks as `Text`. A `{expr}` part makes an `Interp`, whose mode is `asset` when the prop type is `string` and `text` otherwise.
-- A `display` prop accepts `Text`, `Int`, or an enum. A `color` prop accepts `Color` or a string literal. A string that starts with `#` must have the form `#rrggbb` (`E0201`). Theme color names are not checked ([Q24](#q24-theme-color-names)).
+- A `display` prop accepts `Text`, `Int`, or an enum. A `color` prop accepts `Color` or a string literal. The string is `#rrggbb` or one of the theme color names of [builtin-parts.md section 1.2](builtin-parts.md#12-prop-types). Any other string is `E0201`.
 - A call to a rules function is checked by [section 9.10](#910-functions-called-from-views-e0803).
 
 **Fields that may be hidden from `me`.** For a field read `x.f` in a view, where `f` is a face field or a variable field that is not public, the checker computes `face(x)` with the origins of [section 9.3](#93-origins-of-pieces) and the facts of [section 9.2](#92-player-terms). When `face(x)` is not visible to `me`, the field reads as `Opt(T)`. A face look is the exception, as [section 10.4](#104-looks-e0910) says.
@@ -1197,7 +1210,7 @@ The checker types view expressions with the rules of [section 4](#4-typing-rules
 | `market[0]?.color` with a public `market` | `Public` | `Color?`, from `?.` only |
 | `deck.top?.suit` with a hidden `deck` | `Secret` | `Suit?` |
 
-Provisional: another player's `owner_only` variable and a `hidden` variable also read as `Opt(T)` in a view ([Q19](#q19-hidden-variables-in-views)).
+Variables follow the same rule ([SPEC.md section 15.2](SPEC.md#152-view-scope)). `PlayerVar(p, v)` for an `owner_only` variable `v` reads as `Opt(T)` unless the term of `p` is `me`. A `hidden` variable always reads as `Opt(T)`.
 
 ### 10.6 Gesture bindings and prompts (W0904)
 
@@ -1245,7 +1258,7 @@ The checker warns `W0701` when the flow can finish while no end clause holds ([S
 
 An end clause `E` holds at the finish when its condition, in negation normal form, has a top-level disjunct that is `flow_done` or `true`, or that is alpha-equivalent to `C`. For `NoMoveAll`, the checker also accepts this pattern: the node allows exactly one action, the action has one parameter, no `when`, and the domain `Z where P` with `Z` an expression that does not read `current`, and `E` has a disjunct `all(Z, ¬P)` or `not any(Z, P)` after negation normal form. `F` with two cases, such as `C ∨ NoMoveAll`, needs a clause for each case. When no clause holds at the finish, the checker warns at the `flow` line and names the formula it could not match.
 
-In `tic_tac_toe.kmj`, `place(c in board where .empty)` and `end when all(board, not .empty): draw` match the pattern. In `honeycomb.kmj`, `not (.empty and not .blocked)` normalizes to `not .empty or .blocked`, which matches `end when all(board, not .empty or .blocked)`. `gem_market.kmj` has two allowed actions, so the checker warns `W0701` there ([Q17](#q17-w0701-in-gem-market)).
+In `tic_tac_toe.kmj`, `place(c in board where .empty)` and `end when all(board, not .empty): draw` match the pattern. In `honeycomb.kmj`, `not (.empty and not .blocked)` normalizes to `not .empty or .blocked`, which matches `end when all(board, not .empty or .blocked)`. `gem_market.kmj` has two allowed actions, so the pattern does not apply. Its clause `end when flow_done` holds at the finish, so the game has no `W0701`.
 
 ### 11.2 Actions never allowed (W0702)
 
@@ -1265,178 +1278,113 @@ When `A` is not reached, the checker warns `W0902` at the action, and names the 
 
 ## 12. Error codes
 
-[SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages) defines the codes without the mark "new". This document adds the codes marked "new". Codes marked "provisional" depend on a question in [section 13](#13-questions-for-spec).
+This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages), in the same order and with the same wording. The stage column refers to [section 1.1](#11-stages).
 
 | Code | Stage | Check | Section |
 | --- | --- | --- | --- |
-| `E0001` new | 1 | A lexical error: a tab in indentation, a dedent to an unknown level, an unterminated string, an unknown escape, or a character that starts no token. | [1.1](#11-stages) |
-| `E0002` new | 2 | A syntax error. | [1.1](#11-stages) |
-| `E0003` new | 5 | An IR document breaks the schema, or a recorded `t` differs from the computed type. | [4.3](#43-bidirectional-checking-and-coercions) |
-| `E0004` new | 2, 5 | The header or the file structure is wrong: a missing, repeated, or unknown header key, a bad header value, or not exactly one `flow` and at most one `setup`. | [4.10](#410-declarations) |
+| `E0001` | 1 | A lexical error, such as a tab in indentation or an unclosed string. | [1.1](#11-stages) |
+| `E0002` | 2 | A syntax error. | [1.1](#11-stages) |
+| `E0003` | 5 | An IR document does not match the schema, or a recorded type differs from the computed one. | [4.3](#43-bidirectional-checking-and-coercions) |
+| `E0004` | 2, 5 | The header or the file structure is wrong: a missing or unknown header key, a bad value, no `flow` or two, or two `setup` blocks. | [4.10](#410-declarations) |
 | `E0101` | 3 | `rules` names something that only views can see. | [2.3](#23-lookup-of-a-bare-name) |
 | `E0102` | 3, 5, 11 | A name is unknown. | [2.3](#23-lookup-of-a-bare-name) |
 | `E0103` | 3 | A declaration shadows a built-in name. | [2.5](#25-built-in-names-e0103) |
+| `W0106` | 3 | An identifier mixes scripts. | [2.11](#211-mixed-scripts-w0106) |
 | `E0104` | 3 | A bare enum member name is ambiguous. | [2.7](#27-enum-members-e0104) |
 | `E0105` | 3, 5 | Two declarations in one namespace have the same name. | [2.1](#21-namespaces) |
-| `W0106` | 3 | An identifier mixes scripts. | [2.11](#211-mixed-scripts-w0106) |
-| `E0107` | 2 | A reserved keyword is used as a name that expressions or statements refer to. | [2.6](#26-keywords-e0107) |
-| `E0108` new | 3 | Two asks in one owner have the same name. | [2.9](#29-asks-e0108-e0601) |
-| `E0109` new | 6 | A variable initializer reads a variable declared after it, directly or through a function. | [5.3](#53-initializer-order-e0109) |
-| `E0110` new, provisional | 3 | A local name hides another local, a rules declaration, or an enum member. | [2.8](#28-local-scopes-e0110) |
+| `E0107` | 2, 3 | A reserved keyword is used as a name that expressions or statements refer to. | [2.6](#26-keywords-e0107) |
+| `E0108` | 3 | Two asks have the same full name. | [2.9](#29-asks-e0108-e0601) |
+| `E0109` | 6 | A variable initializer reads a variable declared after it, directly or through a function. | [5.3](#53-initializer-order-e0109) |
+| `E0110` | 3 | A local name hides another local name, a `rules` declaration, or an enum member. | [2.8](#28-local-scopes-e0110) |
 | `E0201` | 5, 11 | A type mismatch, including `.` on an optional value. | [4](#4-typing-rules) |
 | `E0202` | 4 | `.name` or `it` is used where no subject exists. | [3.1](#31-implicit-subject) |
 | `E0203` | 5 | A `match` does not cover every member. | [4.8](#48-statements) |
+| `E0204` | 5 | A literal is outside the range type it is stored into. | [4.9](#49-range-entry) |
+| `E0206` | 4 | `as` is written outside the collection argument of a built-in with per-element arguments. | [3.1](#31-implicit-subject) |
+| `E0207` | 5 | A value that must be constant reads state: enum data, a field default, or an option default. | [4.10](#410-declarations) |
+| `E0208` | 5 | The target of `set` is not a place that can be set, such as an option, a face field, a local name, or a list element. | [4.8](#48-statements) |
+| `E0209` | 5 | Two `match` cases name the same member. | [4.8](#48-statements) |
 | `W0205` | 9 | A store into a range-typed place can clamp. | [8.2](#82-range-stores-w0205) |
-| `E0206` new | 4 | `as` is used on an argument that is not the collection argument of a built-in with a per-element argument. | [3.1](#31-implicit-subject) |
-| `E0207` new | 5 | A value that must be constant reads state or calls a function: enum data, a field default, or an option default. | [4.10](#410-declarations) |
-| `E0208` new | 5 | `set` targets something that is not a variable place. | [4.8](#48-statements) |
-| `E0209` new, provisional | 5 | A `match` lists a member in two cases. | [4.8](#48-statements) |
 | `E0301` | 8 | `current` is used where no player is current. | [7.4](#74-checks) |
 | `E0302` | 5 | An action parameter has no finite domain. | [4.10](#410-declarations) |
 | `E0303` | 5 | A simultaneous action is in `allow`, or a turn action is in a `simultaneous` node. | [4.10](#410-declarations) |
-| `W0304` | 9 | A decision can have more move tree nodes than the move budget. | [8.5](#85-decision-bounds-w0304) |
-| `E0305` new, provisional | 8 | `end turn` can run where no turn is running. | [7.4](#74-checks) |
-| `E0402` | 8 | `setup` contains an `ask`, directly, through a procedure, or through a trigger it fires. | [7.4](#74-checks) |
+| `E0305` | 8 | `end turn` can run where no turn is running. | [7.4](#74-checks) |
+| `W0304` | 9 | A decision can have more legal moves than the move budget. | [8.5](#85-decision-bounds-w0304) |
+| `E0402` | 8 | `setup` contains an `ask`, or can start a trigger that contains one. | [7.4](#74-checks) |
 | `E0501` | 6 | A function or procedure calls itself, directly or indirectly. | [5.1](#51-call-graph-e0501) |
-| `E0601` | 3 | An `ask` has no owner: it is inside an unnamed trigger, or, provisionally, directly in a flow `do` block. | [2.9](#29-asks-e0108-e0601) |
+| `E0601` | 3 | An `ask` is inside an unnamed trigger, or directly in a `do` block outside every phase. | [2.9](#29-asks-e0108-e0601) |
 | `W0602` | 7 | Triggers can raise each other in a cycle. | [6.3](#63-trigger-cycles-w0602) |
 | `W0701` | 12 | The flow can finish while no end clause holds. | [11.1](#111-unfinished-flows-w0701) |
-| `W0702` | 12 | An action is never allowed. | [11.2](#112-actions-never-allowed-w0702) |
+| `W0702` | 12 | An action is never allowed: no `turns` node allows it and no `simultaneous` node lists it. | [11.2](#112-actions-never-allowed-w0702) |
 | `E0801` | 5 | An `owner_only` global zone holds a component without an `owner` field. | [4.10](#410-declarations) |
 | `E0802` | 10 | An action's or ask's options depend on information the deciding player cannot see. | [9.7](#97-the-option-rule-e0802) |
 | `E0803` | 10 | A view calls a rules function that reads non-public state. | [9.10](#910-functions-called-from-views-e0803) |
-| `W0804` | 10 | Hidden information decides whether an ask happens, whether a turn ends for lack of a legal move, or whether a player is left out of a simultaneous node. | [9.9](#99-observable-facts-w0804) |
-| `E0805` new | 5 | A global variable is declared `owner_only`. | [4.10](#410-declarations) |
-| `E0901` | 11 | A layout uses an unknown slot. | [10.2](#102-layout-structure-e0901-e0906-e0908) |
+| `E0805` | 5 | A global variable is declared `owner_only`. | [4.10](#410-declarations) |
+| `W0804` | 10 | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move, whether a player is left out of a simultaneous node, or a flow condition such as `repeat until`, `skip when`, or `end when`. Other players can see each of these. | [9.9](#99-observable-facts-w0804) |
+| `E0901` | 11 | A layout uses an unknown slot. | [10.2](#102-layout-structure-e0901-e0906-e0907-e0908) |
 | `W0902` | 12 | An action has no gesture binding and no generated binding can reach it. | [11.3](#113-unreachable-actions-w0902) |
-| `E0903` | 11 | A view with `extends` declares something other than `layout`, or no `layout`. | [10.1](#101-views-and-extends-e0903-e0909) |
+| `E0903` | 11 | A view with `extends` declares something other than `layout`. | [10.1](#101-views-and-extends-e0903-e0909) |
+| `E0905` | 11 | A part call passes a prop that the part does not declare. | [10.3](#103-part-calls-e0905-e0912) |
+| `E0906` | 11 | A layout gives children to a part that takes none. | [10.2](#102-layout-structure-e0901-e0906-e0907-e0908) |
+| `E0907` | 11 | A layout has more than one `Prompt` or more than one `ActionBar`. | [10.2](#102-layout-structure-e0901-e0906-e0907-e0908) |
+| `E0908` | 11 | Two instances in one layout share an `as` name, or `as` appears inside a layout `for each`. | [10.2](#102-layout-structure-e0901-e0906-e0907-e0908) |
+| `E0909` | 11 | A view extends a view that itself extends another. | [10.1](#101-views-and-extends-e0903-e0909) |
+| `E0910` | 11 | A look template cannot draw its target, or one target has two looks. | [10.4](#104-looks-e0910) |
+| `E0911` | 11 | A view `when` condition reads something other than `width`, `height`, and literals. | [10.1](#101-views-and-extends-e0903-e0909) |
+| `E0912` | 11 | A part call leaves out a required prop. | [10.3](#103-part-calls-e0905-e0912) |
 | `W0904` | 11 | An inherited binding names an instance the child layout does not have. | [10.6](#106-gesture-bindings-and-prompts-w0904) |
-| `E0905` | 11 | A part call passes a prop that the part does not declare, or a positional argument that it does not take. | [10.3](#103-part-calls-e0905-e0907) |
-| `E0906` | 11 | A layout gives children to a part that takes none. | [10.2](#102-layout-structure-e0901-e0906-e0908) |
-| `E0907` new | 11 | A part call leaves out a required prop. | [10.3](#103-part-calls-e0905-e0907) |
-| `E0908` new | 11 | Two instances in one layout have the same `as` name, or `as` names an instance inside a layout `for each`. | [10.2](#102-layout-structure-e0901-e0906-e0908) |
-| `E0909` new, provisional | 11 | A view extends a view that itself has `extends`. | [10.1](#101-views-and-extends-e0903-e0909) |
-| `E0910` new | 11 | A look uses a template that cannot draw its target, or a second look draws the same target. | [10.4](#104-looks-e0910) |
-| `E0911` new, provisional | 11 | A view `when` reads something other than `width`, `height`, and constants. | [10.1](#101-views-and-extends-e0903-e0909) |
-
-`E0105` covers every namespace of [section 2.1](#21-namespaces), not only the rules namespace. [SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages) words it for `rules` only.
 
 ## 13. Questions for SPEC
 
-Each question names a point that SPEC.md does not decide, or where SPEC.md, the grammar, and the IR schema disagree. Each gives the provisional rule of this document.
+The first draft of this document asked SPEC.md 29 questions. SPEC.md, [grammar.ebnf](grammar.ebnf), the examples, and the companion documents now answer most of them, and the body of this document follows the answers. The questions that remain open keep a provisional rule, which the body marks.
 
-### Q1. Asks in a flow do block
+### 13.1 Resolved
 
-[SPEC.md section 7.1](SPEC.md#71-ask) names the owner of an ask as the enclosing action, procedure, or named trigger. A flow `do` block is none of these, yet [SPEC.md section 8.1](SPEC.md#81-nodes) says that its effects may `ask`. Provisional: an ask directly in a `do` block is `E0601`, and the creator moves it into a procedure, as `harvest_hall.kmj` does. Alternative: name such asks by the enclosing phase.
+| # | Question | Answer | Where |
+| --- | --- | --- | --- |
+| Q1 | Who owns an ask written directly in a flow `do` block? | The enclosing phase. Outside every phase it is `E0601`. | [SPEC.md 7.1](SPEC.md#71-ask) |
+| Q2 | May a local reuse an outer local, a rules name, or an enum member? | No, `E0110`. | [SPEC.md 6.3](SPEC.md#63-implicit-subject) |
+| Q3 | Is the `E0104` rule for a member named like a rules name checked at the use or at the declaration? | At the declaration, because the rule is stated on the member name. | [SPEC.md 5](SPEC.md#5-rules-declarations) |
+| Q4 | May a declaration take the name of a built-in member, such as `seat` or `top`? | No, `E0103`. | [SPEC.md 3.5](SPEC.md#35-keywords) |
+| Q5 | Can a pattern or a `prompt for` line name a reserved keyword, and can a pattern be an integer? | Both take `any_name`, and a pattern can be an integer literal. | [SPEC.md 10.2](SPEC.md#102-patterns), [grammar.ebnf](grammar.ebnf) |
+| Q7 | Is `default:` evaluated per element? | No. A named argument is evaluated once, in the enclosing scope. | [SPEC.md 6.3](SPEC.md#63-implicit-subject) |
+| Q8 | Does `is` narrow? | No. | [SPEC.md 4.3](SPEC.md#43-components-and-pieces) |
+| Q9 | Which types do `==` and `<` take? | `==` and `!=` take one scalar type, optional or not. The ordering operators take integers only. | [SPEC.md 6.1](SPEC.md#61-precedence) |
+| Q10 | Is `?.` valid on a value that is not optional? | No, `E0201`. | [SPEC.md 6.1](SPEC.md#61-precedence) |
+| Q11 | What does `end turn` do outside a turn? | It is `E0305`. In a `turn_start` trigger it ends the turn before the first decision. | [SPEC.md 7](SPEC.md#7-effects) |
+| Q12 | Who is current in a `turn_start` or `turn_end` trigger? | The player of that turn. | [SPEC.md 8.3](SPEC.md#83-turns), [12.4](SPEC.md#124-resolving-a-move) |
+| Q13 | Who sees a cell field? | Every viewer, unless the zone is `count_only`. | [SPEC.md 14.1](SPEC.md#141-zone-visibility) |
+| Q14 | Who receives a `revealed` event? | Every viewer. Only the players in the reveal set see the piece. | [SPEC.md 14.1](SPEC.md#141-zone-visibility) |
+| Q15 | Does `W0804` cover flow conditions? | Yes. | [SPEC.md 17](SPEC.md#17-static-checks-and-error-messages) |
+| Q16 | Does the move budget count tree nodes or legal moves? | Tree nodes. | [SPEC.md 18](SPEC.md#18-limits) |
+| Q17 | Is `W0701` in `gem_market.kmj` intended? | No. The example adds `end when flow_done`. | [gem_market.kmj](../examples/gem_market.kmj) |
+| Q18 | Are the `W0205` warnings in the examples intended? | No. `tricks`, `coins`, and `bid` have type `int` now. `sealed_bids.kmj` gets `W0304` instead ([section 8.6](#86-worked-examples)). | [SPEC.md 19](SPEC.md#19-reference-examples) |
+| Q19 | How does a view type a variable hidden from `me`? | As `T?`. | [SPEC.md 15.2](SPEC.md#152-view-scope) |
+| Q20 | What may a view `when` read? | Only `width`, `height`, and literals (`E0911`). | [SPEC.md 15.10](SPEC.md#1510-views-for-screen-sizes) |
+| Q21 | May `extends` chain? | No, one level (`E0909`). | [SPEC.md 15.10](SPEC.md#1510-views-for-screen-sizes) |
+| Q22 | What is `round_number` outside `rounds`? | 0. | [SPEC.md 6.4](SPEC.md#64-built-in-names) |
+| Q23 | Are all props of a custom part required, and may `as` appear in a layout `for each`? | Every prop is required (`E0912`). `as` in a layout `for each` is `E0908`. | [SPEC.md 16.1](SPEC.md#161-declaration), [17](SPEC.md#17-static-checks-and-error-messages) |
+| Q24 | Which theme color names exist? | Seven names, listed with the prop types. | [builtin-parts.md 1.2](builtin-parts.md#12-prop-types) |
+| Q25 | Do children of `Free` take `w` and `h`? | Yes. | [builtin-parts.md](builtin-parts.md#free) |
+| Q26 | May `shuffle` take a spatial zone? | No, `E0201`. | [SPEC.md 7](SPEC.md#7-effects) |
+| Q27 | Is a member in two `match` cases an error? | Yes, `E0209`. | [SPEC.md 17](SPEC.md#17-static-checks-and-error-messages) |
+| Q28 | Where is `ActionBar` defined? | With the decision parts. | [builtin-parts.md 5](builtin-parts.md#5-decision-parts) |
+| Q29 | How does the IR hold options and `public_options`? | `rules.options`, `OptionRef`, and `Ask.public_options`. | [ir-schema.md 1.2](ir-schema.md#12-rules), [7.2](ir-schema.md#72-ask) |
 
-### Q2. Shadowing
+### 13.2 Open
 
-SPEC.md says that locals cannot be reassigned, but not whether a local may reuse the name of an outer local, a rules declaration, or an enum member. Provisional: all three are `E0110`, and so is a second `let` of one name in one block.
+#### Q6. Range entry outside stores
 
-### Q3. Enum members and rules names
+[SPEC.md section 4.1](SPEC.md#41-primitive-types) clamps every store into a range-typed place and lists the stores: `set`, a field value in `put`, and an initializer. It does not say what happens when a function argument, a procedure argument, or a function result has a range type, or when an element is added to a `list of a..b`. [SEMANTICS.md section 4.6](SEMANTICS.md#46-stores-and-clamping) clamps no argument and no result. Provisional: these positions are not range entries. A literal in the range is accepted, a literal outside it is `E0204`, and any other `Int` is `E0201`. A later decision could let them clamp with `W0205` instead.
 
-[SPEC.md section 5](SPEC.md#5-rules-declarations) says that a bare member name must not equal a name in the rules namespace (`E0104`), and [SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages) describes `E0104` as an ambiguous use. If the check were at the use, a zone named like a member could never be named, because rules names have no qualified form. Provisional: the check is at the member declaration.
+#### Q30. Comparing a value that is not optional with none
 
-### Q4. Names of built-in members
+[SPEC.md section 6.1](SPEC.md#61-precedence) says that either side of `==` may be optional, so `x == none` works. It does not say whether `x == none` is valid when `x` is not optional, for example after narrowing. Provisional: `E0201`, because the comparison is always false.
 
-May a per-player variable be named `seat` or `color`, a component field `location`, or a cell field `top`? Each would hide a built-in member. Provisional: `E0103`.
+#### Q31. Flow expressions that are not conditions
 
-### Q5. Names in patterns and prompts
+[SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages) extends `W0804` to "a flow condition such as `repeat until`, `skip when`, or `end when`". `rounds N`, `repeat N`, `turns from E`, `actions: N`, and `simultaneous ... for S` are not conditions, but every player sees their values too. Provisional: the checker warns for them as for conditions.
 
-[grammar.ebnf](grammar.ebnf) declares phase and trigger names as `any_name`, but `pattern` and `prompt_decl` accept only `name`. So `on phase_start(reveal)` for the `reveal` phase of `sealed_bids.kmj`, and `prompt for T.x` for a trigger named by a reserved keyword, cannot be written. Also, no event in [SPEC.md section 10.1](SPEC.md#101-events) has an enum parameter, so the enum member pattern of [SPEC.md section 10.2](SPEC.md#102-patterns) matches nothing, and no pattern can name an integer for `round_start(n)`.
+#### Q32. Prompt and ActionBar under if and for each
 
-### Q6. Range entry outside stores
-
-[SPEC.md section 4.1](SPEC.md#41-primitive-types) defines clamping for stores. It does not say whether a function argument, a procedure argument, a function result, or an element added to a `list of a..b` clamps, faults, or is a type error. Literal arguments such as `f(3)` for a parameter of type `0..5` must be accepted somehow, because a literal has type `int` in the IR. Provisional: arguments and function results are range entries with `W0205`, and collection elements must already have the element type (`E0201`). The engine behavior for arguments and results needs a decision.
-
-### Q7. Scope of default
-
-[SPEC.md section 6.3](SPEC.md#63-implicit-subject) rule 2 says that every argument after the collection is evaluated per element. That would include `default:` of `max_of` and `min_of`, which makes no sense for an empty collection. [ir-schema.md](ir-schema.md#86-calls-and-lambdas) stores `default` as a plain expression. Provisional: `default:` is evaluated once, in the enclosing scope.
-
-### Q8. Narrowing by is
-
-Does `if x is Card:` narrow `x` to `Card` inside the block? Without it, a zone `of Stone or Rock` can read only the fields that both components share. Provisional: no narrowing.
-
-### Q9. Operator domains
-
-SPEC.md does not say which types `==` and `<` accept. Provisional: `==` and `!=` accept scalar types and their optional forms, not lists, sets, or maps. `<`, `<=`, `>`, and `>=` accept only integers, not enum members in declaration order.
-
-### Q10. Optional access on a value that is not optional
-
-Is `x?.f` valid when `x` is not optional, for example after narrowing? Provisional: `E0201`.
-
-### Q11. End turn outside a turn
-
-What does `end turn` do in `setup`, in a flow `do` block, in a simultaneous action, or in a trigger raised outside a turn? Provisional: `E0305` wherever the body can run outside a turn.
-
-### Q12. Current in turn start and turn end
-
-[SPEC.md section 8.3](SPEC.md#83-turns) says that the turn's player is current during the turn, and lists the `turn_start` and `turn_end` events as steps of the turn. Provisional: triggers on these events have `current` set to that player.
-
-### Q13. Cell field visibility
-
-A spatial zone can be `hidden` or `owner_only`, and the grammar accepts `cell public var`. SPEC.md does not say who sees a cell field. Provisional: a cell field declared `public`, or any cell field of a `public` zone, is public. Every other cell field is hidden from every player.
-
-### Q14. Audience of revealed events
-
-[SPEC.md section 14.4](SPEC.md#144-events-and-log-in-projections) does not say which viewers receive a projected `revealed` event. If other players see it, a trigger on `revealed` shows nothing new by firing. Provisional: the firing of such a trigger is `Secret` for `W0804`.
-
-### Q15. Flow conditions on hidden data
-
-The flow position is public: phase labels, turn order, and the end of the game. So `repeat until C`, `turns ... until C`, `skip when P`, `actions: N`, `rounds N`, `simultaneous ... for S`, and `end when C` show their values when they read hidden data. [SPEC.md section 14.6](SPEC.md#146-the-option-visibility-rule) and `W0804` do not cover them. Provisional: the checker does not check them.
-
-### Q16. The unit of the move budget
-
-[SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages) describes `W0304` as more legal moves than the budget, and [SPEC.md section 18](SPEC.md#18-limits) defines the budget as move tree nodes. Provisional: the checker compares tree nodes with 50,000 and reports both numbers.
-
-### Q17. W0701 in gem market
-
-The analysis of [section 11.1](#111-unfinished-flows-w0701) warns `W0701` for `gem_market.kmj`, because its `turns` node can finish when no player has a legal move and no end clause covers that case. Is the warning intended, or should the example add an `end when flow_done` clause?
-
-### Q18. Warnings in the reference examples
-
-The interval analysis warns `W0205` at `lead_and_follow.kmj` line 71, `set taker.tricks += 1` with `tricks: 0..13`, and at `sealed_bids.kmj` line 46, `set buyer.coins -= top`. Neither store can clamp in play, but the checker cannot prove it. Keep the warnings, or change the examples?
-
-### Q19. Hidden variables in views
-
-[SPEC.md section 15.2](SPEC.md#152-view-scope) makes face fields optional where they might be hidden from `me`. It does not say how a view types another player's `owner_only` variable or a `hidden` variable, which are not in the projection. Provisional: both read as `T?`.
-
-### Q20. What a view when may read
-
-[SPEC.md section 15.10](SPEC.md#1510-views-for-screen-sizes) evaluates a view `when` for the viewport and again when the viewport changes. May the condition read game state? Provisional: only `width`, `height`, and constants (`E0911`).
-
-### Q21. Extends chains
-
-May a view extend a view that itself extends another? Provisional: no (`E0909`).
-
-### Q22. Round number outside rounds
-
-`round_number` is the count of the innermost running `rounds` node ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). Its value in `setup`, or in a game without `rounds`, is not defined. Provisional: no check, interval `[0, TOP.hi]`.
-
-### Q23. Custom part props and instance names
-
-A custom part declaration has no syntax for defaults. Are all its props required? And may `as NAME` appear inside a layout `for each`, which makes one instance per element? Provisional: all props are required (`E0907`), and `as` inside a layout `for each` is `E0908`.
-
-### Q24. Theme color names
-
-[SPEC.md section 15.2](SPEC.md#152-view-scope) allows a theme color name such as `"accent"` as a `color`, but no document lists the names. Provisional: the checker validates only strings that start with `#`.
-
-### Q25. Free children
-
-[SPEC.md section 15.3](SPEC.md#153-layout) gives children of `Free` the props `x`, `y`, `w`, and `h`. [builtin-parts.md](builtin-parts.md#free) lists only `x` and `y`. Provisional: all four.
-
-### Q26. Shuffle of a spatial zone
-
-May `shuffle` take a `grid`, `hex`, or `graph` zone? Provisional: no (`E0201`).
-
-### Q27. Duplicate match members
-
-Is a member that appears in two cases of one `match` an error, or does the first case win? Provisional: `E0209`.
-
-### Q28. ActionBar
-
-[SPEC.md section 15.5](SPEC.md#155-gesture-bindings) names an `ActionBar` part, but [builtin-parts.md](builtin-parts.md) does not define it. The checker reserves the name ([section 2.5](#25-built-in-names-e0103)) but has no props to check.
-
-### Q29. Options in the IR
-
-[SPEC.md section 5.8](SPEC.md#58-options) adds options in draft 0.2. [ir-schema.md](ir-schema.md#12-rules) has no option declaration and no option reference node. This document assumes an `options` array of `OptionDecl` nodes in `rules` and an `OptionRef` node, and the `public_options` field on `Ask` from [section 9.8](#98-public-options).
+[SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages) makes more than one `Prompt` or `ActionBar` in a layout `E0907`. A layout `if` can hold one in each branch, of which only one shows, and a layout `for each` can repeat one. Provisional: the checker counts nodes in the layout tree, so both cases are `E0907`.
