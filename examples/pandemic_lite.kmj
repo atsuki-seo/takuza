@@ -1,0 +1,407 @@
+game pandemic_lite:
+  label en: "Pandemic (simplified)", ja: "パンデミック (簡略版)"
+  version: "0.1.0"
+  players: 2..4
+
+rules:
+  enum Disease:
+    blue label en: "Blue", ja: "青"
+    yellow label en: "Yellow", ja: "黄"
+    black label en: "Black", ja: "黒"
+
+  enum City(color: Disease):
+    atlanta(blue) label en: "Atlanta", ja: "アトランタ"
+    chicago(blue) label en: "Chicago", ja: "シカゴ"
+    washington(blue) label en: "Washington", ja: "ワシントン"
+    madrid(blue) label en: "Madrid", ja: "マドリード"
+    miami(yellow) label en: "Miami", ja: "マイアミ"
+    mexico_city(yellow) label en: "Mexico City", ja: "メキシコシティ"
+    bogota(yellow) label en: "Bogota", ja: "ボゴタ"
+    sao_paulo(yellow) label en: "Sao Paulo", ja: "サンパウロ"
+    algiers(black) label en: "Algiers", ja: "アルジェ"
+    cairo(black) label en: "Cairo", ja: "カイロ"
+    istanbul(black) label en: "Istanbul", ja: "イスタンブール"
+    baghdad(black) label en: "Baghdad", ja: "バグダッド"
+
+  enum Role:
+    medic label en: "Medic", ja: "衛生兵"
+    scientist label en: "Scientist", ja: "科学者"
+    researcher label en: "Researcher", ja: "研究員"
+    operations_expert label en: "Operations Expert", ja: "通信司令員"
+
+  enum Kind:
+    city_card label en: "City", ja: "都市"
+    event_card label en: "Event", ja: "イベント"
+    epidemic label en: "Epidemic", ja: "エピデミック"
+
+  enum Event:
+    airlift label en: "Airlift", ja: "空輸"
+    government_grant label en: "Government Grant", ja: "政府の援助"
+    one_quiet_night label en: "One Quiet Night", ja: "静かな夜"
+    resilient_population label en: "Resilient Population", ja: "抵抗力のある人々"
+    forecast label en: "Forecast", ja: "予測"
+
+  enum Consent:
+    accept label en: "Accept", ja: "受け入れる"
+    decline label en: "Decline", ja: "断る"
+
+  component Cube:
+    color: Disease
+
+  component Pawn:
+    owner: Player
+
+  component InfectionCard:
+    city: City
+
+  component PlayerCard:
+    kind: Kind
+    city: City? = none
+    event: Event? = none
+
+  component Outbreak:
+    city: City
+    disease: Disease
+
+  option epidemics: 3..5 = 4
+    label en: "Epidemic cards", ja: "エピデミックの枚数"
+
+  zone world: graph City of Cube or Pawn, public:
+    cell var station: bool = false
+    edge atlanta, chicago
+    edge atlanta, washington
+    edge atlanta, miami
+    edge chicago, mexico_city
+    edge washington, miami
+    edge washington, madrid
+    edge miami, mexico_city
+    edge miami, bogota
+    edge mexico_city, bogota
+    edge bogota, sao_paulo
+    edge sao_paulo, madrid
+    edge madrid, algiers
+    edge algiers, cairo
+    edge algiers, istanbul
+    edge cairo, istanbul
+    edge cairo, baghdad
+    edge istanbul, baghdad
+  zone supply: set of Cube, public
+  zone outbreaks: stack of Outbreak, public
+  zone infection_deck: stack of InfectionCard, hidden, refill from infection_discard
+  zone infection_discard: stack of InfectionCard, public
+  zone forecast_row: stack of InfectionCard, hidden
+  zone stock: stack of PlayerCard, hidden
+  zone pile: stack of PlayerCard, hidden
+  zone player_deck: stack of PlayerCard, hidden
+  zone player_discard: stack of PlayerCard, public
+
+  per player:
+    zone hand: set of PlayerCard, public
+    var role: Role? = none
+
+  var active: Player = players[0]
+  var epidemics_drawn: int = 0
+  var quiet: bool = false
+  var out_of_cubes: bool = false
+  var deck_out: bool = false
+  var cured: set of Disease = []
+  var outbroken: set of City = []
+
+  setup:
+    for each c in City:
+      put InfectionCard(city: c) to infection_deck
+      put 2 PlayerCard(kind: city_card, city: c) to stock
+    for each d in Disease:
+      put 12 Cube(color: d) to supply
+    for each e in Event:
+      put PlayerCard(kind: event_card, event: e) to stock
+    set world[atlanta].station = true
+    for each p in players:
+      put Pawn(owner: p) to world[atlanta]
+      let r = random 1 from Role where not any(players as q, q.role == it)
+      set p.role = r
+    shuffle infection_deck
+    for each n in [3, 3, 2, 2, 1, 1]:
+      draw 1 from infection_deck to infection_discard
+      let card = infection_discard.top
+      if card != none:
+        for each k in 1..n:
+          move first(supply where .color == card.city.color) to world[card.city]
+    shuffle stock
+    for each p in players:
+      draw 6 - player_count from stock to p.hand
+    for each i in 1..epidemics:
+      draw stock.count // (epidemics - i + 1) from stock to pile
+      put PlayerCard(kind: epidemic) to pile
+      shuffle pile
+      move pile to player_deck
+
+  flow:
+    repeat until won() or lost():
+      phase actions:
+        turn active:
+          allow: drive, direct_flight, charter_flight, shuttle_flight, build_station, treat, give, take, discover_cure
+          actions: 4
+          free: play_event
+      phase draw:
+        do:
+          if player_deck.count < 2:
+            set deck_out = true
+          else:
+            draw_card()
+            draw_card()
+            enforce_limit(active)
+      phase infect:
+        do:
+          event_window()
+          if quiet:
+            set quiet = false
+          else:
+            for each k in 1..rate():
+              infect_card()
+          set active = left_of(active)
+
+  fn pawn_of(p: Player) -> Pawn = first(world.pieces where it is Pawn and .owner == p)
+  fn here(p: Player) -> City? = pawn_of(p).position?.node
+  fn has_station(c: City?) -> bool = c != none and world[c].station
+  fn cubes(c: City?, d: Disease) -> int = 0 if c == none else count(world[c] where it is Cube, .color == d)
+  fn cubes_here(p: Player, d: Disease) -> list of Cube = world.pieces where it is Cube and .color == d and .position?.node == here(p)
+  fn eradicated(d: Disease) -> bool = d in cured and not any(world.pieces where it is Cube, .color == d)
+  fn protected(c: City, d: Disease) -> bool = d in cured and any(world[c] where it is Pawn, .owner.role == medic)
+  fn holds(p: Player, c: City?) -> bool = c != none and any(p.hand, .city == c)
+  fn can_give(p: Player, card: PlayerCard) -> bool = card.city == here(p) or (p.role == researcher and card.city != none)
+  fn need(p: Player) -> int = 3 if p.role == scientist else 4
+  fn cure_color(cs: list of PlayerCard) -> Disease? = first(cs).city?.color
+  fn cure_ok(cs: list of PlayerCard) -> bool = all(cs, .city?.color == cure_color(cs)) and not any(cured, it == cure_color(cs))
+  fn rate() -> int = [2, 2, 2, 3, 3, 4, 4][epidemics_drawn]
+  fn won() -> bool = all(Disease, it in cured)
+  fn lost() -> bool = outbreaks.count >= 8 or out_of_cubes or deck_out
+
+  action drive(dest in world where any(adjacent(it), .node == here(current))):
+    label en: "Drive or ferry", ja: "車・フェリーで移動"
+    do:
+      move pawn_of(current) to dest
+
+  action direct_flight(card in current.hand where .city != none and .city != here(current)):
+    label en: "Direct flight", ja: "直行便"
+    do:
+      move card to player_discard
+      let c = card.city
+      if c != none:
+        move pawn_of(current) to world[c]
+
+  action charter_flight(card in current.hand where .city == here(current), dest in world where .node != here(current)):
+    label en: "Charter flight", ja: "チャーター便"
+    do:
+      move card to player_discard
+      move pawn_of(current) to dest
+
+  action shuttle_flight(dest in world where .station and .node != here(current)):
+    label en: "Shuttle flight", ja: "シャトル便"
+    when has_station(here(current))
+    do:
+      move pawn_of(current) to dest
+
+  action build_station():
+    label en: "Build a research station", ja: "研究所を建てる"
+    when not has_station(here(current)) and (current.role == operations_expert or holds(current, here(current)))
+    do:
+      if current.role != operations_expert:
+        move first(current.hand where .city == here(current)) to player_discard
+      let c = here(current)
+      if c != none:
+        set world[c].station = true
+
+  action treat(d in Disease where cubes(here(current), d) > 0):
+    label en: "Treat disease", ja: "治療する"
+    do:
+      let found = cubes_here(current, d)
+      if current.role == medic or d in cured:
+        move found to supply
+      else:
+        move first(found) to supply
+
+  action give(card in current.hand where can_give(current, card), taker in others(current) where here(it) == here(current)):
+    label en: "Give a card", ja: "カードを渡す"
+    do:
+      let ok = ask taker: pick 1 from Consent
+        label en: "Accept this card?", ja: "このカードを受け取る?"
+      if ok == accept:
+        move card to taker.hand
+        enforce_limit(taker)
+
+  action take(giver in others(current) where here(it) == here(current), card in giver.hand where can_give(giver, card)):
+    label en: "Take a card", ja: "カードを受け取る"
+    do:
+      let ok = ask giver: pick 1 from Consent
+        label en: "Hand over this card?", ja: "このカードを渡す?"
+      if ok == accept:
+        move card to current.hand
+        enforce_limit(current)
+
+  action discover_cure(cards in subsets(current.hand where .kind == city_card, need(current)..need(current)) where cure_ok(cards)):
+    label en: "Discover a cure", ja: "治療薬を開発する"
+    when has_station(here(current))
+    do:
+      let d = cure_color(cards)
+      move cards to player_discard
+      if d != none:
+        set cured += d
+        for each p in players:
+          if p.role == medic:
+            let found = cubes_here(p, d)
+            move found to supply
+
+  action play_event(card in current.hand where .kind == event_card):
+    label en: "Play an event", ja: "イベントを使う"
+    do:
+      resolve_event(card, current)
+
+  def resolve_event(card: PlayerCard, p: Player):
+    move card to player_discard
+    let e = card.event
+    if e != none:
+      match e:
+        airlift:
+          let mover = ask p: pick 1 from world.pieces where it is Pawn
+            label en: "Airlift which pawn?", ja: "どの駒を空輸する?"
+          let dest = ask p: pick 1 from world where mover not in it
+            label en: "Airlift to which city?", ja: "どの都市へ空輸する?"
+          move mover to dest
+        government_grant:
+          let site = ask p: pick 1 from world where not .station
+            label en: "Build a station where?", ja: "どこに研究所を建てる?"
+          set site.station = true
+        one_quiet_night:
+          set quiet = true
+        resilient_population:
+          if infection_discard.count > 0:
+            let gone = ask p: pick 1 from infection_discard
+              label en: "Remove which infection card?", ja: "どの感染カードを除く?"
+            remove gone
+        forecast:
+          draw 4 from infection_deck to forecast_row
+          reveal forecast_row to p
+          let back = ask p: pick order from forecast_row
+            label en: "Put the cards back in order. The last one ends on top.", ja: "戻す順に並べる。最後のものが一番上になる。"
+          move back to infection_deck
+
+  def event_window():
+    if not lost():
+      let chosen = ask each p in players where any(p.hand, .kind == event_card): pick up to 1 from p.hand where .kind == event_card
+        label en: "Play an event card now?", ja: "今イベントカードを使う?"
+      for each p in players:
+        for each card in chosen[p]:
+          resolve_event(card, p)
+
+  def enforce_limit(p: Player):
+    if p.hand.count > 7 and not lost():
+      let extra = ask p: pick p.hand.count - 7 from p.hand
+        label en: "Discard down to 7 cards", ja: "手札を7枚まで捨てる"
+      move extra to player_discard
+
+  def draw_card():
+    let card = player_deck.top
+    if card != none:
+      move card to active.hand
+      if card.kind == epidemic:
+        move card to player_discard
+        run_epidemic()
+
+  def run_epidemic():
+    set epidemics_drawn += 1
+    if infection_deck.empty:
+      move infection_discard to infection_deck
+      shuffle infection_deck
+    let card = first(infection_deck)
+    move card to infection_discard
+    set outbroken = []
+    for each k in 1..3:
+      infect_one(card.city, card.city.color)
+    event_window()
+    shuffle infection_discard
+    move infection_discard to infection_deck
+
+  def infect_card():
+    draw 1 from infection_deck to infection_discard
+    let card = infection_discard.top
+    if card != none:
+      set outbroken = []
+      infect_one(card.city, card.city.color)
+
+  def infect_one(c: City, d: Disease):
+    if c not in outbroken and not eradicated(d) and not protected(c, d):
+      if cubes(c, d) >= 3:
+        set outbroken += c
+        put Outbreak(city: c, disease: d) to outbreaks
+      elif any(supply, .color == d):
+        move first(supply where .color == d) to world[c]
+      else:
+        set out_of_cubes = true
+
+  on action_done(_, _) when not lost() and not won():
+    event_window()
+
+  on enter(o, outbreaks):
+    for each n in adjacent(world[o.city]):
+      infect_one(n.node, o.disease)
+
+  on enter(m, world):
+    if m is Pawn and m.owner.role == medic:
+      for each d in cured:
+        let found = cubes_here(m.owner, d)
+        move found to supply
+
+  end when won(): winner players
+  end when lost(): winner []
+
+view:
+  layout:
+    Table:
+      top:
+        Row:
+          for each p in others(me):
+            PlayerArea(p):
+              Token(shape: "seal", title: p.role)
+              Hand(p.hand)
+      center:
+        Graph(world, background: "art/map.png", layout: "layouts/map.json")
+        Row:
+          Deck(player_deck)
+          Pile(player_discard)
+          Deck(infection_deck)
+          Pile(infection_discard)
+          Row(forecast_row)
+        Row:
+          Track(outbreaks.count, length: 9, title: {en: "Outbreaks", ja: "アウトブレイク"})
+          Counter(rate(), title: {en: "Infection rate", ja: "感染率"})
+          for each d in Disease:
+            if d in cured:
+              Token(shape: "seal", title: d)
+      bottom:
+        PlayerArea(me):
+          Token(shape: "seal", title: me.role)
+          Hand(me.hand)
+      right:
+        Log()
+  look Cube as Token(shape: "square", title: .color)
+  look Pawn as Meeple(color: .owner.color)
+  look Cell of world as Tile(image: "art/station_{.node}.png" if .station else "art/city_{.node}.png")
+  look PlayerCard as CardFace(title: .kind, corner: .city, badge: .event, image: "art/card_{.kind}.png")
+  look PlayerCard back as CardBack(image: "art/player_back.png")
+  look InfectionCard as CardFace(title: .city, image: "art/infection.png")
+  look InfectionCard back as CardBack(image: "art/infection_back.png")
+  look Outbreak as Token(shape: "cross", title: .city)
+  on tap c in world -> drive(c)
+  on tap card in me.hand -> direct_flight(card)
+  on drag card in me.hand to c in world -> charter_flight(card, c)
+  on drag card in me.hand to player_discard -> play_event(card)
+  on select cards in me.hand, confirm {en: "Discover a cure", ja: "治療薬を開発する"} -> discover_cure(cards)
+  on button {en: "Shuttle flight", ja: "シャトル便"} -> shuttle_flight()
+  on button {en: "Build a station", ja: "研究所を建てる"} -> build_station()
+  on button {en: "Treat", ja: "治療"} -> treat()
+  on button {en: "Give a card", ja: "カードを渡す"} -> give()
+  on button {en: "Take a card", ja: "カードを受け取る"} -> take()
+  prompt for give.ok: {en: "A player offers you a card", ja: "カードを渡されようとしている"}
+  prompt for take.ok: {en: "A player asks for your card", ja: "カードを求められている"}
+  prompt for event_window.chosen: {en: "Play an event card, or confirm none", ja: "イベントカードを使うか、使わずに確定する"}

@@ -1,5 +1,5 @@
 /*
-  Komaji surface grammar, draft 0.2.
+  Komaji surface grammar, draft 0.3.
 
   Notation: W3C EBNF. "x" is a keyword or symbol, [ x ] is optional,
   x* is zero or more, x+ is one or more, ( ) groups, | separates choices.
@@ -34,17 +34,18 @@ hard_kw         ::= "and" | "as" | "ask" | "draw" | "elif" | "else" | "end"
 soft_kw         ::= gesture_kw
                   | other_soft_kw
 gesture_kw      ::= "button" | "drag" | "select" | "tap"
-other_soft_kw   ::= "action" | "actions" | "allow" | "back" | "by" | "cell"
-                  | "clockwise" | "component" | "confirm" | "count_only"
+other_soft_kw   ::= "action" | "actions" | "after" | "allow" | "back" | "by" | "cell"
+                  | "clockwise" | "component" | "confirm" | "corners"
+                  | "count_only"
                   | "counterclockwise" | "def" | "do" | "each" | "edge"
                   | "enum" | "events" | "extends" | "fallback" | "flow" | "fn"
-                  | "from" | "game" | "graph" | "grid" | "hex" | "hidden"
-                  | "label" | "layout" | "list" | "look" | "map" | "of" | "on"
-                  | "once" | "option" | "owner_only" | "part" | "per"
+                  | "free" | "from" | "game" | "graph" | "grid" | "hex" | "hidden"
+                  | "label" | "layout" | "list" | "lobby" | "look" | "map" | "of" | "on"
+                  | "once" | "option" | "owner_only" | "part" | "pass" | "per"
                   | "phase" | "pick" | "player" | "prompt" | "props"
                   | "public" | "radius" | "rank" | "refill" | "repeat"
-                  | "rounds" | "rules" | "setup" | "simultaneous" | "skip"
-                  | "slots" | "stack" | "to" | "turn" | "turns" | "up" | "var"
+                  | "rounds" | "rules" | "score" | "setup" | "shown" | "sides" | "simultaneous" | "skip"
+                  | "slots" | "stack" | "strict" | "to" | "turn" | "turns" | "up" | "var"
                   | "view" | "when" | "winner" | "zone"
 name_list       ::= name ( "," name )*
 
@@ -72,6 +73,7 @@ rules_item      ::= enum_decl
                   | var_decl
                   | option_decl
                   | per_player_decl
+                  | lobby_decl
                   | setup_decl
                   | flow_decl
                   | action_decl
@@ -107,24 +109,34 @@ visibility      ::= "public"
                   | "hidden"
                   | "owner_only"
                   | "count_only"
+                  | "shown" "to" where_expr
 zone_item       ::= "cell" field_decl
-                  | "edge" name "," name NEWLINE
+                  | "edge" name "," name [ "in" name ] NEWLINE
+                  | "corners" "of" type_union zone_tail
+                  | "sides" "of" type_union zone_tail
                   | label_line
 
 var_decl        ::= "var" name ":" type "=" expr [ "," visibility ] NEWLINE
 option_decl     ::= "option" name ":" type "=" expr NEWLINE [ label_block ]
-per_player_decl ::= "per" "player" ":" NEWLINE INDENT ( zone_decl | var_decl )+ DEDENT
+per_player_decl ::= "per" "player" ":" NEWLINE INDENT ( zone_decl | var_decl | option_decl )+ DEDENT
+lobby_decl      ::= "lobby" expr NEWLINE [ label_block ]
 
 setup_decl      ::= "setup" ":" block
 
-/* ---------------------------------------------------------------- Types */
+/* ---------------------------------------------------------------- Types
+
+  "Cell of Z" names the cells of one zone (SPEC.md section 4.5). Its first
+  word is a NAME, not a keyword, so "list of T" has one reading.
+*/
 
 type            ::= atom_type [ "?" ]
                   | "list" "of" type
                   | "set" "of" type
                   | "map" atom_type "to" type
 atom_type       ::= name
+                  | NAME "of" name
                   | int_lit ".." int_lit
+                  | "strict" int_lit ".." int_lit
                   | "(" type ")"
 int_lit         ::= [ "-" ] INT
 
@@ -139,6 +151,7 @@ flow_node       ::= phase_node
                   | rounds_node
                   | repeat_node
                   | turns_node
+                  | turn_node
                   | do_node
                   | simultaneous_node
 phase_node      ::= "phase" any_name ":" NEWLINE INDENT ( label_line | flow_node )+ DEDENT
@@ -146,12 +159,14 @@ rounds_node     ::= "rounds" expr ":" flow_block
 repeat_node     ::= "repeat" expr ":" flow_block
                   | "repeat" "until" expr ":" flow_block
 turns_node      ::= "turns" "from" or_expr [ direction ] [ "once" ] [ "until" or_expr ] [ "skip" "when" or_expr ] ":" NEWLINE INDENT turn_item+ DEDENT
+turn_node       ::= "turn" or_expr ":" NEWLINE INDENT turn_item+ DEDENT
 direction       ::= "clockwise"
                   | "counterclockwise"
 turn_item       ::= "allow" ":" name_list NEWLINE
                   | "actions" ":" expr NEWLINE
+                  | "free" ":" name_list NEWLINE
 do_node         ::= "do" ":" block
-simultaneous_node ::= "simultaneous" name_list [ "for" expr ] NEWLINE
+simultaneous_node ::= "simultaneous" name_list [ "per" expr ] [ "for" expr ] NEWLINE
 
 /* ---------------------------------------------------------------- Actions, functions, triggers, end */
 
@@ -160,9 +175,12 @@ param_binds     ::= param_bind ( "," param_bind )*
 param_bind      ::= name "in" expr
 action_item     ::= label_line
                   | "when" expr NEWLINE
+                  | "after" expr NEWLINE
                   | "do" ":" block
 
-fn_decl         ::= "fn" name "(" [ typed_params ] ")" "->" type "=" expr NEWLINE
+fn_decl         ::= "fn" name "(" [ typed_params ] ")" "->" type fn_body
+fn_body         ::= "=" expr NEWLINE
+                  | ":" NEWLINE INDENT let_stmt* expr NEWLINE DEDENT
 def_decl        ::= "def" name "(" [ typed_params ] ")" ":" block
 
 trigger_decl    ::= "on" any_name "(" [ pattern ( "," pattern )* ] ")" [ "as" any_name ] [ "when" expr ] ":" block
@@ -170,10 +188,11 @@ pattern         ::= any_name
                   | INT
                   | name "." any_name
 
-end_decl        ::= "end" "when" expr ":" outcome NEWLINE
+end_decl        ::= "end" [ "after" any_name ] "when" expr ":" outcome NEWLINE
 outcome         ::= "winner" expr
                   | "draw"
                   | "rank" "by" expr ( "," expr )*
+                  | "score" expr
 
 /* ---------------------------------------------------------------- Statements */
 
@@ -194,9 +213,18 @@ stmt            ::= let_stmt
                   | for_stmt
                   | match_stmt
                   | call_stmt
+                  | pass_stmt
 
 let_stmt        ::= "let" name "=" expr NEWLINE
-ask_stmt        ::= "let" name "=" "ask" or_expr ":" pick_spec NEWLINE [ label_block ]
+ask_stmt        ::= "let" name "=" "ask" ask_target ":" pick_spec NEWLINE [ label_block ]
+/* "ask each p in S" asks every player of S at once (SPEC.md section 7.2).
+   "each" followed by "in" is no binder, so "ask each in S" reads "each in S"
+   as an expression and has one reading. */
+ask_target      ::= or_expr
+                  | "each" name "in" where_expr
+/* A count that is the bare word "order" asks for an ordering (SPEC.md
+   section 7.1). The parser reads it as a name, so it has one reading, and the
+   checker gives it that meaning. */
 pick_spec       ::= "pick" pick_count "from" expr
 pick_count      ::= range_expr
                   | "up" "to" add_expr
@@ -219,11 +247,12 @@ match_stmt      ::= "match" expr ":" NEWLINE INDENT match_case+ DEDENT
 match_case      ::= name_list ":" block
                   | "else" ":" block
 call_stmt       ::= name "(" [ arg_list ] ")" NEWLINE
+pass_stmt       ::= "pass" NEWLINE
 
 /* ---------------------------------------------------------------- Expressions */
 
 expr            ::= where_expr [ "if" where_expr "else" expr ]
-where_expr      ::= or_expr [ "where" or_expr ]
+where_expr      ::= or_expr [ [ "as" name ] "where" or_expr ]
 or_expr         ::= and_expr ( "or" and_expr )*
 and_expr        ::= not_expr ( "and" not_expr )*
 not_expr        ::= "not" not_expr

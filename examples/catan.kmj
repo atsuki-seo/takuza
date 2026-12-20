@@ -1,0 +1,426 @@
+game catan:
+  label en: "Catan", ja: "カタン"
+  version: "0.1.0"
+  players: 3..4
+
+rules:
+  enum Harbor:
+    no_harbor label en: "No harbor", ja: "港なし"
+    any_harbor label en: "3:1 harbor", ja: "3:1の港"
+    brick_harbor label en: "Brick harbor", ja: "レンガの港"
+    lumber_harbor label en: "Lumber harbor", ja: "木材の港"
+    wool_harbor label en: "Wool harbor", ja: "羊毛の港"
+    grain_harbor label en: "Grain harbor", ja: "小麦の港"
+    ore_harbor label en: "Ore harbor", ja: "鉱石の港"
+
+  enum Resource(port: Harbor):
+    brick(brick_harbor) label en: "Brick", ja: "レンガ"
+    lumber(lumber_harbor) label en: "Lumber", ja: "木材"
+    wool(wool_harbor) label en: "Wool", ja: "羊毛"
+    grain(grain_harbor) label en: "Grain", ja: "小麦"
+    ore(ore_harbor) label en: "Ore", ja: "鉱石"
+
+  enum Terrain(tiles: int):
+    hills(3) label en: "Hills", ja: "丘陵"
+    forest(4) label en: "Forest", ja: "森林"
+    pasture(4) label en: "Pasture", ja: "牧草地"
+    fields(4) label en: "Fields", ja: "畑"
+    mountains(3) label en: "Mountains", ja: "山地"
+    desert(1) label en: "Desert", ja: "砂漠"
+
+  enum Build(brick: int, lumber: int, wool: int, grain: int, ore: int):
+    road(1, 1, 0, 0, 0) label en: "Road", ja: "街道"
+    settlement(1, 1, 1, 1, 0) label en: "Settlement", ja: "開拓地"
+    city(0, 0, 0, 2, 3) label en: "City", ja: "都市"
+    development(0, 0, 1, 1, 1) label en: "Development card", ja: "発展カード"
+
+  enum DevKind(copies: int):
+    knight(14) label en: "Knight", ja: "騎士"
+    victory_point(5) label en: "Victory point", ja: "勝利点"
+    road_building(2) label en: "Road building", ja: "街道建設"
+    year_of_plenty(2) label en: "Year of plenty", ja: "収穫"
+    monopoly(2) label en: "Monopoly", ja: "独占"
+
+  enum Reply:
+    decline label en: "Decline", ja: "断る"
+    accept label en: "Accept", ja: "受ける"
+
+  component Land:
+    terrain: Terrain
+
+  component Card:
+    kind: Resource
+
+  component DevCard:
+    kind: DevKind
+    var bought: int = 0
+
+  component Settlement:
+    owner: Player
+
+  component City:
+    owner: Player
+
+  component Road:
+    owner: Player
+
+  component Robber
+
+  zone land: hex radius 2 of Robber, public:
+    cell var terrain: Terrain = desert
+    cell var number: 0..12 = 0
+    corners of Settlement or City:
+      cell var harbor: Harbor = no_harbor
+    sides of Road
+  zone land_bag: stack of Land, hidden
+  zone bank: set of Card, public
+  zone dev_deck: stack of DevCard, hidden
+
+  per player:
+    zone hand: set of Card, owner_only
+    zone devs: set of DevCard, owner_only
+    zone played: set of DevCard, public
+    zone settlement_supply: set of Settlement, public
+    zone city_supply: set of City, public
+    zone road_supply: set of Road, public
+
+  var first_player: Player = players[0]
+  var second_pass: bool = false
+  var rolled: bool = false
+  var dev_played: bool = false
+  var dealt: 0..18 = 0
+  var road_holder: Player? = none
+  var army_holder: Player? = none
+
+  setup:
+    for each t in Terrain:
+      put (t.tiles) Land(terrain: t) to land_bag
+    shuffle land_bag
+    for each c in spiral():
+      let tile = land_bag.top
+      if tile != none:
+        set c.terrain = tile.terrain
+        remove tile
+      if c.terrain != desert:
+        set c.number = token(dealt)
+        set dealt += 1
+    set corners(land[0, -2])[1].harbor = grain_harbor
+    set corners(land[0, -2])[2].harbor = grain_harbor
+    set corners(land[1, -2])[0].harbor = ore_harbor
+    set corners(land[1, -2])[1].harbor = ore_harbor
+    set corners(land[2, -2])[5].harbor = any_harbor
+    set corners(land[-1, -1])[2].harbor = any_harbor
+    set corners(land[-1, -1])[3].harbor = any_harbor
+    set corners(land[2, -1])[0].harbor = any_harbor
+    set corners(land[-2, 0])[4].harbor = lumber_harbor
+    set corners(land[2, 0])[0].harbor = wool_harbor
+    set corners(land[2, 0])[5].harbor = wool_harbor
+    set corners(land[-2, 1])[3].harbor = lumber_harbor
+    set corners(land[1, 1])[4].harbor = any_harbor
+    set corners(land[1, 1])[5].harbor = any_harbor
+    set corners(land[-2, 2])[3].harbor = brick_harbor
+    set corners(land[-2, 2])[4].harbor = brick_harbor
+    set corners(land[-1, 2])[4].harbor = any_harbor
+    set corners(land[-1, 2])[5].harbor = any_harbor
+    put Robber to first(land where .terrain == desert)
+    for each k in DevKind:
+      put (k.copies) DevCard(kind: k) to dev_deck
+    shuffle dev_deck
+    for each res in Resource:
+      put 19 Card(kind: res) to bank
+    for each p in players:
+      put 5 Settlement(owner: p) to p.settlement_supply
+      put 4 City(owner: p) to p.city_supply
+      put 15 Road(owner: p) to p.road_supply
+    let f = random 1 from players
+    set first_player = f
+
+  flow:
+    phase founding:
+      label en: "Founding", ja: "初期配置"
+      turns from first_player clockwise once:
+        allow: found
+        actions: 1
+      do:
+        set second_pass = true
+      turns from right_of(first_player) counterclockwise once:
+        allow: found
+        actions: 1
+    phase play:
+      label en: "Play", ja: "本戦"
+      turns from first_player clockwise:
+        allow: roll_dice, play_dev, build_road, build_settlement, build_city, buy_dev, trade_bank, offer, pass
+
+  fn token(i: int) -> int = [5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11][i]
+
+  fn spiral() -> list of Cell of land = [
+    land[-2, 2], land[-1, 2], land[0, 2], land[1, 1], land[2, 0], land[2, -1], land[2, -2], land[1, -2], land[0, -2], land[-1, -1],
+    land[-2, 0], land[-2, 1], land[-1, 1], land[0, 1], land[1, 0], land[1, -1], land[0, -1], land[-1, 0], land[0, 0]]
+
+  fn open_spot(k: Corner of land) -> bool = k.empty and all(adjacent(k), .empty)
+
+  fn reach(p: Player, k: Corner of land) -> bool = k.top?.owner == p or (k.empty and any(sides(k), .top?.owner == p))
+
+  fn road_ok(p: Player, e: Side of land) -> bool = any(corners(e), reach(p, it))
+
+  fn yields(t: Terrain, res: Resource) -> bool = t == hills and res == brick or t == forest and res == lumber or t == pasture and res == wool or t == fields and res == grain or t == mountains and res == ore
+
+  fn held(p: Player, k: Corner of land) -> int = sum(k.pieces where .owner == p, 2 if it is City else 1)
+
+  fn producing(h: Cell of land, res: Resource, n: int) -> bool = h.number == n and h.empty and yields(h.terrain, res)
+
+  fn gain(p: Player, res: Resource, n: int) -> int = sum(land where producing(it, res, n), sum(corners(it), held(p, it)))
+
+  fn on_hex(p: Player, c: Cell of land) -> bool = any(corners(c), .top?.owner == p)
+
+  fn has(p: Player, res: Resource, n: int) -> bool = count(p.hand, .kind == res) >= n
+  fn holds(p: Player, b: list of Resource) -> bool = all(Resource as r, count(b, it == r) <= count(p.hand, .kind == r))
+  fn disjoint(a: list of Resource, b: list of Resource) -> bool = not any(a, it in b)
+
+  fn cost(b: Build, res: Resource) -> int = b.brick if res == brick else b.lumber if res == lumber else b.wool if res == wool else b.grain if res == grain else b.ore
+
+  fn affords(p: Player, b: Build) -> bool = all(Resource, has(p, it, cost(b, it)))
+
+  fn owns_harbor(p: Player, k: Harbor) -> bool = any(land.corners where .harbor == k, .top?.owner == p)
+
+  fn rate(p: Player, res: Resource) -> int = 2 if owns_harbor(p, res.port) else 3 if owns_harbor(p, any_harbor) else 4
+
+  fn road_len(p: Player) -> int = longest_trail(land.sides where .top?.owner == p, .empty or .top?.owner == p)
+
+  fn knights(p: Player) -> int = count(p.played, .kind == knight)
+
+  fn shown_vp(p: Player) -> int = 5 - p.settlement_supply.count + 2 * (4 - p.city_supply.count) + (2 if road_holder == p else 0) + (2 if army_holder == p else 0)
+
+  fn vp(p: Player) -> int = shown_vp(p) + count(p.devs, .kind == victory_point)
+
+  action found(c in land.corners where open_spot(c), e in land.sides where .empty and c in corners(e)):
+    label en: "Place a settlement and a road", ja: "開拓地と街道を置く"
+    do:
+      move first(current.settlement_supply) to c
+      move first(current.road_supply) to e
+      if second_pass:
+        for each h in land where c in corners(it):
+          for each res in Resource where yields(h.terrain, it):
+            grant(current, res, 1)
+
+  action roll_dice():
+    label en: "Roll the dice", ja: "サイコロを振る"
+    when not rolled
+    do:
+      set rolled = true
+      let dice = roll 2d6
+      if dice[0] + dice[1] == 7:
+        let lost = ask each p in players where .hand.count > 7: pick p.hand.count // 2 from p.hand
+          label en: "Discard half of your cards", ja: "手札の半分を捨てる"
+        for each p in players:
+          move lost[p] to bank
+        rob()
+      else:
+        produce(dice[0] + dice[1])
+
+  action play_dev(d in current.devs where .kind != victory_point and .bought < turn_number):
+    label en: "Play a development card", ja: "発展カードを使う"
+    when not dev_played
+    do:
+      set dev_played = true
+      move d to current.played
+      match d.kind:
+        knight:
+          rob()
+          update_army(current)
+        road_building:
+          free_road()
+          free_road()
+        year_of_plenty:
+          take_any()
+          take_any()
+        else:
+          let res = ask current: pick 1 from Resource
+            label en: "Take every card of which resource?", ja: "どの資源を独占する?"
+          for each p in others(current):
+            move p.hand where .kind == res to current.hand
+
+  action build_road(e in land.sides where .empty and road_ok(current, e)):
+    label en: "Build a road", ja: "街道を建設する"
+    when rolled and affords(current, road) and current.road_supply.count > 0
+    do:
+      pay(current, road)
+      move first(current.road_supply) to e
+      update_road()
+
+  action build_settlement(c in land.corners where open_spot(c) and any(sides(c), .top?.owner == current)):
+    label en: "Build a settlement", ja: "開拓地を建設する"
+    when rolled and affords(current, settlement) and current.settlement_supply.count > 0
+    do:
+      pay(current, settlement)
+      move first(current.settlement_supply) to c
+      update_road()
+
+  action build_city(c in land.corners where .top?.owner == current and any(it, it is Settlement)):
+    label en: "Build a city", ja: "都市を建設する"
+    when rolled and affords(current, city) and current.city_supply.count > 0
+    do:
+      pay(current, city)
+      let s = first(c)
+      if s is Settlement:
+        move s to current.settlement_supply
+      move first(current.city_supply) to c
+
+  action buy_dev():
+    label en: "Buy a development card", ja: "発展カードを買う"
+    when rolled and affords(current, development) and dev_deck.count > 0
+    do:
+      pay(current, development)
+      let d = dev_deck.top
+      if d != none:
+        move d to current.devs
+        set d.bought = turn_number
+
+  action trade_bank(give_res in Resource where has(current, give_res, rate(current, give_res)), get_res in Resource where get_res != give_res and any(bank, .kind == get_res)):
+    label en: "Trade with the bank", ja: "銀行と交易する"
+    when rolled
+    do:
+      hand_over(current, give_res, rate(current, give_res))
+      grant(current, get_res, 1)
+
+  action offer(give in bags(Resource, 1..4) where holds(current, give), get in bags(Resource, 1..4) where disjoint(get, give)):
+    label en: "Offer a trade", ja: "交易を申し出る"
+    when rolled
+    do:
+      let replies = ask each p in others(current): pick 1 from Reply where it == decline or holds(p, get)
+        label en: "Accept the trade?", ja: "交易を受ける?"
+      let takers = others(current) where accept in replies[it]
+      if takers.count > 0:
+        let partner = ask current: pick 1 from takers
+          label en: "Trade with whom?", ja: "誰と交易する?"
+        for each r in Resource:
+          swap(current, partner, r, count(give, it == r))
+          swap(partner, current, r, count(get, it == r))
+
+  action pass():
+    label en: "End the turn", ja: "手番を終える"
+    when rolled
+    do:
+      end turn
+
+  def grant(p: Player, res: Resource, n: int):
+    for each i in 1..n:
+      if any(bank, .kind == res):
+        move first(bank where .kind == res) to p.hand
+
+  def hand_over(p: Player, res: Resource, n: int):
+    for each i in 1..n:
+      move first(p.hand where .kind == res) to bank
+
+  def swap(from_p: Player, to_p: Player, res: Resource, n: int):
+    for each i in 1..n:
+      move first(from_p.hand where .kind == res) to to_p.hand
+
+  def pay(p: Player, b: Build):
+    for each res in Resource:
+      hand_over(p, res, cost(b, res))
+
+  def produce(n: int):
+    for each res in Resource:
+      let owed = players where gain(it, res, n) > 0
+      let total = sum(players, gain(it, res, n))
+      if total <= count(bank, .kind == res):
+        for each p in owed:
+          grant(p, res, gain(p, res, n))
+      elif owed.count == 1:
+        grant(first(owed), res, total)
+
+  def rob():
+    let spot = ask current: pick 1 from land where .empty
+      label en: "Move the robber", ja: "盗賊を動かす"
+    move land.pieces where it is Robber to spot
+    let marks = others(current) where .hand.count > 0 and on_hex(it, spot)
+    if marks.count > 0:
+      let victim = ask current: pick 1 from marks
+        label en: "Steal from whom?", ja: "誰から奪う?"
+      let loot = random 1 from victim.hand
+      move loot to current.hand
+
+  def free_road():
+    let open = land.sides where .empty and road_ok(current, it)
+    if open.count > 0 and current.road_supply.count > 0:
+      let spot = ask current: pick 1 from open
+        label en: "Place a free road", ja: "無料の街道を置く"
+      move first(current.road_supply) to spot
+      update_road()
+
+  def take_any():
+    let stocked = Resource as res where any(bank, .kind == res)
+    if stocked.count > 0:
+      let res = ask current: pick 1 from stocked
+        label en: "Take which resource?", ja: "どの資源を受け取る?"
+      grant(current, res, 1)
+
+  def update_road():
+    let best = max_of(players, road_len(it))
+    let holder = road_holder
+    if best < 5:
+      set road_holder = none
+    elif holder == none or road_len(holder) < best:
+      let top = players where road_len(it) == best
+      set road_holder = first(top) if top.count == 1 else none
+
+  def update_army(p: Player):
+    let holder = army_holder
+    if knights(p) >= 3 and (holder == none or knights(p) > knights(holder)):
+      set army_holder = p
+
+  on turn_start(p):
+    set rolled = false
+    set dev_played = false
+
+  end when vp(current) >= 10: winner current
+  end when flow_done: rank by vp(it)
+
+view:
+  layout:
+    Table:
+      top:
+        Row:
+          for each p in others(me):
+            PlayerArea(p):
+              Hand(p.hand)
+              Hand(p.devs)
+              Row(p.played)
+              Counter(shown_vp(p), title: {en: "Points", ja: "得点"})
+      center:
+        HexGrid(land, orientation: "pointy", background: "art/sea.png")
+      left:
+        Column:
+          Die()
+          Deck(dev_deck)
+          Row(bank)
+      bottom:
+        PlayerArea(me):
+          Row(me.played)
+          Counter(shown_vp(me), title: {en: "Points", ja: "得点"})
+          Hand(me.devs)
+          Hand(me.hand)
+      right:
+        Log()
+  look Card as CardFace(title: .kind, image: "art/card_{.kind}.png")
+  look Card back as CardBack(image: "art/card_back.png")
+  look DevCard as CardFace(title: .kind, image: "art/dev_{.kind}.png")
+  look DevCard back as CardBack(image: "art/dev_back.png")
+  look Settlement as Token(color: .owner.color, shape: "square")
+  look City as Token(color: .owner.color, shape: "hex")
+  look Road as Token(color: .owner.color, shape: "ring")
+  look Robber as Meeple(color: "#333333")
+  look Cell of land as Tile(image: "art/{.terrain}_{.number}.png")
+  on tap c in land.corners -> found(c)
+  on tap c in land.corners -> build_settlement(c)
+  on tap c in land.corners -> build_city(c)
+  on tap e in land.sides -> build_road(e)
+  on drag d in me.devs to me.played -> play_dev(d)
+  on button {en: "Roll", ja: "振る"} -> roll_dice()
+  on button {en: "Buy a card", ja: "カードを買う"} -> buy_dev()
+  on button {en: "Bank trade", ja: "銀行と交易"} -> trade_bank()
+  on button {en: "Offer", ja: "申し出"} -> offer()
+  on button {en: "End turn", ja: "手番終了"} -> pass()
+  prompt for rob.spot: {en: "Tap a hex for the robber", ja: "盗賊を置く土地を選ぶ"}
+  prompt for roll_dice.lost: {en: "Seven! Discard half", ja: "7が出た!半分を捨てる"}

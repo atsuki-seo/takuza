@@ -1,0 +1,23 @@
+game per_sheet:
+  version: "0.1.0"
+  players: 2..4
+
+rules:
+  zone market: set of Gem, public
+  component Gem
+  per player:
+    zone hand: set of Gem, owner_only
+
+  flow:
+    simultaneous keep, pass per .hand for players where .hand.count > 0
+    simultaneous keep per per(it) if per(it).count > 1 else .hand
+
+  fn per(p: Player) -> list of Gem = p.hand
+
+  simultaneous action keep(g in current.hand):
+    do:
+      move g to market
+
+  simultaneous action pass(g in current.hand, p in others(current)):
+    do:
+      move g to p.hand

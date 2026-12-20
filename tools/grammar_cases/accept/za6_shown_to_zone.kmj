@@ -1,0 +1,26 @@
+game shown_to_zone:
+  version: "0.1.0"
+  players: 2..5
+
+rules:
+  enum Role: lead, member
+
+  component Card:
+    rank: 1..5
+
+  per player:
+    option role: Role = member
+      label en: "Role", ja: "役割"
+    zone hand: stack of Card, shown to others(owner)
+    zone pile: stack of Card, shown to [owner, left_of(owner)], refill from hand
+
+  zone deck: stack of Card, hidden
+  zone key: grid 2 by 2 of Card, shown to players where .role == lead:
+    cell var marked: bool = false
+
+  lobby count(players, .role == lead) == 1
+    label en: "One lead", ja: "リーダーは1人"
+
+  flow:
+    turns from players[0]:
+      actions: 1

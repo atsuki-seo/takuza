@@ -1,0 +1,153 @@
+game go:
+  label en: "Go", ja: "囲碁"
+  version: "0.1.0"
+  players: 2
+
+rules:
+  enum Scoring:
+    area label en: "Area (Chinese)", ja: "中国ルール（地と石）"
+    territory label en: "Territory (Japanese)", ja: "日本ルール（地とアゲハマ）"
+
+  option scoring: Scoring = area
+    label en: "Scoring", ja: "計算方法"
+
+  option komi: 0..19 = 13
+    label en: "Komi in half points", ja: "コミ（半目単位）"
+
+  option handicap: 0..5 = 0
+    label en: "Handicap stones", ja: "置き石"
+
+  component Stone:
+    owner: Player
+    var dead: bool = false
+
+  zone board: grid 9 by 9 of Stone, public
+
+  per player:
+    zone prisoners: set of Stone, public
+    var agreed: bool = false
+    var resigned: bool = false
+
+  var passes: int = 0
+  var to_move: Player = players[1] if handicap >= 2 else players[0]
+  var seen: list of list of int = []
+
+  setup:
+    let stars = [board[6, 2], board[2, 6], board[6, 6], board[2, 2], board[4, 4]]
+    if handicap >= 2:
+      for each i in 0..handicap - 1:
+        put Stone(owner: players[0]) to stars[i]
+    set seen += position()
+
+  flow:
+    repeat until all(players, .agreed):
+      phase play:
+        label en: "Play", ja: "対局"
+        turns from to_move clockwise until passes >= 2:
+          allow: place, pass, resign
+          actions: 1
+      phase counting:
+        label en: "Counting", ja: "整地"
+        turns from to_move clockwise until passes < 2:
+          allow: toggle_dead, accept, resume, resign
+          actions: 1
+
+  fn chains(p: Player) -> list of list of Cell of board = groups(board where .top?.owner == p)
+
+  fn chain_at(n: Cell of board) -> list of Cell of board = group_of(n, board where .top?.owner == n.top?.owner)
+
+  fn liberties(g: list of Cell of board) -> int = count(neighbors(g), .empty)
+
+  fn libs_at(n: Cell of board) -> int = count(neighbors(chain_at(n)), .empty)
+
+  fn position() -> list of int = values(board, sum(it, 1 + .owner.seat))
+
+  fn fresh() -> bool:
+    let key = position()
+    not any(seen, it == key)
+
+  action place(c in board where .empty):
+    label en: "Place a stone", ja: "石を置く"
+    after libs_at(c) > 0 and fresh()
+    do:
+      put Stone(owner: current) to c
+      let caught = chains(left_of(current)) where liberties(it) == 0
+      for each g in caught:
+        for each x in g:
+          move x.pieces to current.prisoners
+      set passes = 0
+
+  on action_done(place, _):
+    set seen += position()
+
+  action pass():
+    label en: "Pass", ja: "パス"
+    do:
+      set passes += 1
+
+  action resign():
+    label en: "Resign", ja: "投了"
+    do:
+      set current.resigned = true
+
+  action toggle_dead(c in board where not c.empty):
+    label en: "Mark a chain dead or alive", ja: "死石を指定する"
+    do:
+      for each x in chain_at(c):
+        for each s in x.pieces:
+          set s.dead = not s.dead
+      for each p in players:
+        set p.agreed = false
+
+  action accept():
+    label en: "Accept the count", ja: "計算に合意する"
+    when not current.agreed
+    do:
+      set current.agreed = true
+
+  action resume():
+    label en: "Resume play", ja: "対局を再開する"
+    do:
+      for each s in board.pieces:
+        set s.dead = false
+      for each p in players:
+        set p.agreed = false
+      set passes = 0
+      set to_move = left_of(current)
+
+  fn border(r: list of Cell of board) -> list of Cell of board = neighbors(r) where .top?.dead == false
+
+  fn owns(p: Player, r: list of Cell of board) -> bool = border(r).count > 0 and all(border(r), .top?.owner == p)
+
+  fn surrounded(p: Player) -> int = sum(groups(board where .empty or .top?.dead == true), .count if owns(p, it) else 0)
+
+  fn alive(p: Player) -> int = count(board, .top?.owner == p and .top?.dead == false)
+
+  fn dead_stones(p: Player) -> int = count(board, .top?.owner == p and .top?.dead == true)
+
+  fn points(p: Player) -> int = surrounded(p) + (alive(p) if scoring == area else p.prisoners.count + dead_stones(left_of(p)))
+
+  fn score(p: Player) -> int = 2 * points(p) + (komi if p == players[1] else 0)
+
+  end when any(players, .resigned): winner players where not .resigned
+  end when all(players, .agreed): rank by score(it)
+
+view:
+  layout:
+    Table:
+      center:
+        Grid(board, background: "art/goban9.png")
+      right:
+        Column:
+          for each p in players:
+            PlayerArea(p):
+              Counter(p.prisoners.count, title: {en: "Prisoners", ja: "アゲハマ"})
+              Counter(score(p), title: {en: "Score in half points", ja: "得点（半目単位）"})
+          Log()
+  look Stone as Token(color: "#1a1a1a" if .owner == players[0] else "#f4f4f4", shape: "ring" if .dead else "circle")
+  on tap c in board -> place(c)
+  on tap c in board -> toggle_dead(c)
+  on button {en: "Pass", ja: "パス"} -> pass()
+  on button {en: "Resign", ja: "投了"} -> resign()
+  on button {en: "Accept", ja: "合意"} -> accept()
+  on button {en: "Resume play", ja: "再開"} -> resume()

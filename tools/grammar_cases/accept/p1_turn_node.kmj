@@ -1,0 +1,21 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  var active: Player = players[0]
+  var turn: int = 0
+
+  flow:
+    repeat until turn > 3:
+      turn active:
+        allow: play
+        actions: 1
+      turn left_of(active):
+        allow: play
+      do:
+        set turn += 1
+
+  action play():
+    do:
+      set active = left_of(current)

@@ -1,0 +1,10 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  var total: int = 0
+
+  fn bad() -> int:
+    set total = 1
+    total

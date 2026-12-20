@@ -22,6 +22,8 @@ def headings(path):
             n = seen.get(a, 0)
             seen[a] = n + 1
             out.add(a if n == 0 else f'{a}-{n}')
+        if not in_code:
+            out.update(re.findall(r'<a id="([^"]+)"></a>', line))
     return out
 
 
@@ -123,8 +125,73 @@ def check_ir_json(root):
     return problems, len(blocks)
 
 
+def check_examples_table(root):
+    spec = open(os.path.join(root, 'specs/komaji/SPEC.md'), encoding='utf-8').read()
+    sec = spec.split('\n## 19. Reference examples')[1].split('\n## ')[0]
+    listed = set(re.findall(r'^\| \[[^\]]+\]\(\.\./\.\./examples/([^)]+\.kmj)\)', sec, flags=re.M))
+    files = {f for f in os.listdir(os.path.join(root, 'examples')) if f.endswith('.kmj')}
+    return [f'examples/{f} has no row in SPEC.md section 19' for f in sorted(files - listed)] + \
+           [f'SPEC.md section 19 lists {f}, which is not in examples/' for f in sorted(listed - files)]
+
+
+def check_open_questions(root):
+    path = 'docs/decisions/open-questions.md'
+    text = open(os.path.join(root, path), encoding='utf-8').read()
+    problems = []
+    for entry in re.split(r'(?m)^### ', text)[1:]:
+        status = re.search(r'(?m)^- \*\*Status\.\*\* (.*)$', entry)
+        if not status or '0.3' not in status.group(1):
+            continue
+        for key in ('Choice', 'Alternatives'):
+            if not re.search(rf'(?m)^- \*\*{key}\.\*\* ', entry):
+                problems.append(f'{path}: entry "{entry.splitlines()[0]}" has a 0.3 Status but no {key} line')
+    return problems
+
+
+LABEL = re.compile(r'^ +label en: ".*", ja: "')
+
+
+def check_example_style(root):
+    """The style rules of .claude/skills/komaji-port-game/SKILL.md, section 2."""
+    problems = []
+    for name in sorted(f for f in os.listdir(os.path.join(root, 'examples')) if f.endswith('.kmj')):
+        path = f'examples/{name}'
+        lines = open(os.path.join(root, path), encoding='utf-8').read().splitlines()
+        code = [re.sub(r'"(\\.|[^"\\\n])*"', '""', line) for line in lines]
+        for i, line in enumerate(code):
+            indent = len(line) - len(line.lstrip(' '))
+            if '#' in line:
+                problems.append(f'{path}:{i + 1}: comment')
+            if line.strip() and (indent % 2 or line[indent] == '\t'):
+                problems.append(f'{path}:{i + 1}: indentation is not a multiple of two spaces')
+        game = next((i for i, line in enumerate(code) if line.startswith('game ')), None)
+        header = []
+        if game is not None:
+            for line in lines[game + 1:]:
+                if line.strip() and not line.startswith(' '):
+                    break
+                header.append(line)
+        if not any(LABEL.match(line) for line in header):
+            problems.append(f'{path}: the game header has no label line with en and ja')
+        for i, line in enumerate(code):
+            if not re.match(r'^ *(simultaneous )?action \w', line):
+                continue
+            end, depth = i, 0
+            while True:
+                depth += code[end].count('(') - code[end].count(')')
+                if depth == 0 and code[end].rstrip().endswith(':') or end + 1 == len(code):
+                    break
+                end += 1
+            if end + 1 == len(lines) or not LABEL.match(lines[end + 1]):
+                problems.append(f'{path}:{i + 1}: the action has no label line with en and ja after its header')
+        if not any(re.match(r'^view\b', line) for line in code):
+            problems.append(f'{path}: no view section')
+    return problems
+
+
 def main(root):
-    problems = check_links(root) + check_keywords(root) + check_error_tables(root)
+    problems = check_links(root) + check_keywords(root) + check_error_tables(root) + check_examples_table(root) + \
+        check_open_questions(root) + check_example_style(root)
     ir_problems, n = check_ir_json(root)
     problems += ir_problems
     for p in problems:

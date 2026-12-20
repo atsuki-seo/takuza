@@ -1,0 +1,218 @@
+game chess:
+  label en: "Chess", ja: "チェス"
+  version: "0.1.0"
+  players: 2
+  max_moves: 60000
+  max_steps: 1000000
+
+rules:
+  enum Kind(straight: bool, diagonal: bool, code: int):
+    pawn(false, false, 1) label en: "Pawn", ja: "ポーン"
+    knight(false, false, 2) label en: "Knight", ja: "ナイト"
+    bishop(false, true, 3) label en: "Bishop", ja: "ビショップ"
+    rook(true, false, 4) label en: "Rook", ja: "ルーク"
+    queen(true, true, 5) label en: "Queen", ja: "クイーン"
+    king(false, false, 6) label en: "King", ja: "キング"
+
+  enum Reply:
+    decline label en: "Decline", ja: "断る"
+    accept label en: "Accept", ja: "受ける"
+
+  component Chessman:
+    owner: Player
+    var kind: Kind
+    var moved: bool = false
+
+  zone board: grid 8 by 8 of Chessman, public
+
+  per player:
+    zone captured: set of Chessman, public
+
+  var to_move: Player = players[0]
+  var ep_x: int = -1
+  var ep_y: int = -1
+  var halfmoves: int = 0
+  var history: list of list of int = []
+  var reps: int = 0
+  var stuck: bool = false
+  var checked: bool = false
+  var ep_probe: bool = false
+  var drawn: bool = false
+  var offered: int = 0
+  var resigned: Player? = none
+
+  setup:
+    let order = [rook, knight, bishop, queen, king, bishop, knight, rook]
+    for each p in players:
+      for each x in 0..7:
+        put Chessman(owner: p, kind: order[x]) to board[x, home(p)]
+        put Chessman(owner: p, kind: pawn) to board[x, home(p) + fwd(p)]
+    record()
+
+  flow:
+    turns from players[0] clockwise:
+      allow: step, offer_draw, claim_draw, resign
+
+  fn fwd(p: Player) -> int = -1 if p == players[0] else 1
+  fn home(p: Player) -> int = 7 if p == players[0] else 0
+  fn cheb(dx: int, dy: int) -> int = max(abs(dx), abs(dy))
+  fn slides(k: Kind) -> bool = k.straight or k.diagonal
+  fn kind_at(c: Cell of board, k: Kind) -> bool = any(c, .kind == k)
+  fn owned(c: Cell of board, p: Player) -> bool = any(c, .owner == p)
+  fn king_sq(p: Player) -> Cell of board = first(board where any(it, .kind == king and .owner == p))
+
+  fn reach(k: Kind, p: Player, dx: int, dy: int) -> bool = (
+    (dx != 0 or dy != 0)
+    and ((k == knight and abs(dx) * abs(dy) == 2)
+      or (k == king and cheb(dx, dy) == 1)
+      or (k == pawn and dy == fwd(p) and abs(dx) == 1)
+      or (k.straight and (dx == 0 or dy == 0))
+      or (k.diagonal and abs(dx) == abs(dy))))
+
+  fn attacked(c: Cell of board, by: Player) -> bool = (
+    any(board as s, any(s, .owner == by
+      and reach(.kind, by, c.x - s.x, c.y - s.y)
+      and (not slides(.kind) or all(between(s, c), .empty)))))
+
+  fn in_check(p: Player) -> bool = attacked(king_sq(p), left_of(p))
+
+  fn ep_hit(src: Cell of board, dst: Cell of board) -> bool = kind_at(src, pawn) and dst.x != src.x and dst.x == ep_x and dst.y == ep_y
+
+  fn pawn_move(p: Player, src: Cell of board, dst: Cell of board) -> bool = (
+    (dst.x == src.x and dst.y == src.y + fwd(p) and dst.empty)
+    or (dst.x == src.x and src.y == home(p) + fwd(p) and dst.y == src.y + 2 * fwd(p)
+      and board[src.x, src.y + fwd(p)].empty and dst.empty)
+    or (abs(dst.x - src.x) == 1 and dst.y == src.y + fwd(p)
+      and (owned(dst, left_of(p)) or (dst.x == ep_x and dst.y == ep_y))))
+
+  fn piece_move(p: Player, src: Cell of board, dst: Cell of board) -> bool = (
+    any(src, .kind != pawn
+      and reach(.kind, p, dst.x - src.x, dst.y - src.y)
+      and (not slides(.kind) or all(between(src, dst), .empty))))
+
+  fn rook_ready(c: Cell of board, p: Player) -> bool = any(c, .kind == rook and .owner == p and not .moved)
+
+  fn castle(p: Player, src: Cell of board, dst: Cell of board) -> bool = (
+    any(src, .kind == king and not .moved)
+    and src.y == home(p) and dst.y == src.y and abs(dst.x - src.x) == 2
+    and rook_ready(board[7 if dst.x > src.x else 0, src.y], p)
+    and all(min(src.x, 7 if dst.x > src.x else 0) + 1..max(src.x, 7 if dst.x > src.x else 0) - 1 as i, board[i, src.y].empty)
+    and not attacked(src, left_of(p))
+    and not attacked(board[(src.x + dst.x) // 2, src.y], left_of(p)))
+
+  fn pseudo(p: Player, src: Cell of board?, dst: Cell of board) -> bool = (
+    src != none
+    and not owned(dst, p)
+    and ((kind_at(src, pawn) and pawn_move(p, src, dst))
+      or piece_move(p, src, dst)
+      or castle(p, src, dst)))
+
+  fn promotions(man: Chessman, dst: Cell of board) -> list of Kind = (
+    [queen, rook, bishop, knight] if man.kind == pawn and dst.y == home(left_of(man.owner)) else [man.kind])
+
+  fn castle_right(p: Player, rx: int) -> bool = any(board[4, home(p)], .kind == king and .owner == p and not .moved) and rook_ready(board[rx, home(p)], p)
+
+  fn rights() -> int = (
+    (1 if castle_right(players[0], 7) else 0)
+    + (2 if castle_right(players[0], 0) else 0)
+    + (4 if castle_right(players[1], 7) else 0)
+    + (8 if castle_right(players[1], 0) else 0))
+
+  fn dead() -> bool = (
+    board.count == 2
+    or (board.count == 3 and any(board.pieces, .kind == bishop or .kind == knight))
+    or (board.count == 4
+      and count(board, any(it, .kind == bishop and .owner == players[0])) == 1
+      and count(board, any(it, .kind == bishop and .owner == players[1])) == 1
+      and sum(board where any(it, .kind == bishop), (.x + .y) % 2) != 1))
+
+  fn position_key(passant: bool) -> list of int = concat(values(board, sum(it, .kind.code + 6 * .owner.seat)), [to_move.seat, ep_x if passant else -1, rights()])
+
+  def record():
+    set ep_probe = true
+    let passant = ep_x >= 0 and can_act(step, to_move)
+    set ep_probe = false
+    let key = position_key(passant)
+    set history += key
+    set reps = count(history, it == key)
+
+  on action_done(step, p):
+    record()
+    set stuck = not can_act(step, to_move)
+    set checked = in_check(to_move)
+
+  action step(
+      man in board.pieces where .owner == current and (not ep_probe or .kind == pawn),
+      dst in board where (not ep_probe or (.x == ep_x and .y == ep_y)) and pseudo(current, man.position, it),
+      promo in promotions(man, dst)):
+    label en: "Move a piece", ja: "駒を動かす"
+    after not in_check(current)
+    do:
+      let src = man.position
+      if src != none:
+        let passant = ep_hit(src, dst)
+        let irreversible = man.kind == pawn or not dst.empty
+        let double = man.kind == pawn and abs(dst.y - src.y) == 2
+        if passant:
+          move board[dst.x, src.y].pieces to current.captured
+        move dst.pieces to current.captured
+        if man.kind == king and abs(dst.x - src.x) == 2:
+          move board[7 if dst.x > src.x else 0, src.y].pieces to board[(src.x + dst.x) // 2, src.y]
+        move man to dst
+        set man.moved = true
+        set man.kind = promo
+        set ep_x = dst.x if double else -1
+        set ep_y = (src.y + dst.y) // 2 if double else -1
+        set halfmoves = 0 if irreversible else halfmoves + 1
+        set to_move = left_of(current)
+        if irreversible:
+          set history = []
+        end turn
+
+  action offer_draw():
+    label en: "Offer a draw", ja: "引き分けを提案する"
+    when offered != turn_number
+    do:
+      set offered = turn_number
+      let reply = ask left_of(current): pick 1 from Reply
+        label en: "Accept a draw?", ja: "引き分けに応じる?"
+      if reply == accept:
+        set drawn = true
+
+  action claim_draw():
+    label en: "Claim a draw", ja: "引き分けを申請する"
+    when reps >= 3 or halfmoves >= 100
+    do:
+      set drawn = true
+
+  action resign():
+    label en: "Resign", ja: "投了する"
+    do:
+      set resigned = current
+
+  end when resigned != none: winner players where it != resigned
+  end when stuck and checked: winner left_of(to_move)
+  end when stuck or drawn or reps >= 5 or halfmoves >= 150 or dead(): draw
+  end when flow_done: draw
+
+view:
+  layout:
+    Table:
+      top:
+        PlayerArea(left_of(me)):
+          Row(left_of(me).captured)
+      center:
+        Grid(board, flip: me == players[1])
+      bottom:
+        PlayerArea(me):
+          Row(me.captured)
+      right:
+        Log()
+  look Chessman as Tile(image: "art/{.kind}_{.owner.seat}.png")
+  look Cell of board as Tile(image: "art/light.png" if (.x + .y) % 2 == 0 else "art/dark.png")
+  on drag m in board.pieces to c in board -> step(m, c)
+  on tap m in board.pieces -> step(m)
+  on button {en: "Offer a draw", ja: "引き分けを提案"} -> offer_draw
+  on button {en: "Claim a draw", ja: "引き分けを申請"} -> claim_draw
+  on button {en: "Resign", ja: "投了"} -> resign
+  prompt for step: {en: "Move a piece, or choose its promotion", ja: "駒を動かす、または昇格先を選ぶ"}

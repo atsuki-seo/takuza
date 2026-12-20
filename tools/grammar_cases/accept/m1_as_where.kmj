@@ -1,0 +1,21 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  enum Resource: brick, ore
+
+  component Card:
+    kind: Resource
+
+  zone bank: set of Card, public
+
+  per player:
+    zone hand: set of Card, owner_only
+
+  action take():
+    do:
+      let ok = Resource as res where any(bank, .kind == res)
+      let both = count(Resource as res where any(bank, .kind == res) as r, any(current.hand, .kind == r))
+      for each x in Resource as res where any(bank, .kind == res):
+        let n = count(bank where .kind == x)

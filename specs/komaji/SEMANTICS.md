@@ -1,6 +1,6 @@
 # Komaji execution semantics
 
-Draft 0.2. Status: proposal. This document defines how the Takuza engine runs the IR of a Komaji game. [SPEC.md](SPEC.md) says what each construct means. This document fixes each procedure step by step, so that two engines written independently from it produce the same state bytes, the same state hashes, and the same step counts for every history.
+Draft 0.3. Status: proposal. This document defines how the Takuza engine runs the IR of a Komaji game. [SPEC.md](SPEC.md) says what each construct means. This document fixes each procedure step by step, so that two engines written independently from it produce the same state bytes, the same state hashes, and the same step counts for every history.
 
 Where this document and SPEC.md disagree, SPEC.md decides, and the difference is a bug in this document. [Section 14](#14-questions-for-spec) lists the questions that this document asked SPEC.md, with their answers, and the questions that are still open.
 
@@ -67,6 +67,13 @@ A cell is a zone instance and a cell index. The cell index counts cells in canon
 | `hex radius R` | `(q, r)` with `abs(q) <= R`, `abs(r) <= R`, `abs(q + r) <= R` | Rows by ascending `r` from `-R` to `R`. In each row, `q` ascends from `max(-R, -R - r)` to `min(R, R - r)`. The index counts cells in that order from 0. |
 | `graph E` | One per member of `E` | The member index |
 
+**Corners and sides.** A hex zone that declares `corners` or `sides` has more cells after its hex cells: its corners, then its sides. The six directions of a hex position, in order, are `d0 = (1, 0)`, `d1 = (1, -1)`, `d2 = (0, -1)`, `d3 = (-1, 0)`, `d4 = (-1, 1)`, and `d5 = (0, 1)`. Corner `i` of position `h` is the point where `h`, `h + d(i)`, and `h + d(i + 1)` meet, with `i + 1` taken mod 6. Side `i` of `h` is where `h` and `h + d(i)` meet. A corner or side exists when at least one of its positions is a cell of the zone. So a zone of radius `R` has `6(R + 1)²` corners and `3(R + 1)(3R + 2)` sides. The engine numbers them by visiting the hex cells in canonical order, and for each its corners, or its sides, `0` to `5`. Each one not yet numbered takes the next index. The first corner takes the index after the last hex cell, and the first side the index after the last corner.
+
+- Side `i` of `h` has the ends corner `i - 1` and corner `i` of `h`, with `i - 1` taken mod 6. Two corners are adjacent when they are the two ends of one side. Two sides are adjacent when they share an end.
+- `corners(c)` of a hex cell lists its corners `0` to `5`, and `sides(c)` its sides `0` to `5`, in that order. `corners(s)` of a side lists its two ends, and `sides(k)` of a corner lists the two or three sides that end at it, by ascending index.
+
+**Edge sets.** An `edge A, B in E` line also puts the edge in edge set `E`. `adjacent(c, E)` uses only the edges of `E`. Every other adjacency of a graph zone uses every edge.
+
 Adjacency is the adjacency of [SPEC.md section 5.3](SPEC.md#53-zones). Grid cell `(x, y)` is adjacent to `(x ± 1, y)` and `(x, y ± 1)`. Hex cell `(q, r)` is adjacent to `(q + 1, r)`, `(q - 1, r)`, `(q, r + 1)`, `(q, r - 1)`, `(q + 1, r - 1)`, and `(q - 1, r + 1)`. Only cells inside the zone count. A graph node is adjacent to the nodes that share an `edge` line with it, as `ZoneDecl.edges` lists them ([ir-schema.md section 5](ir-schema.md#5-declarations)). The adjacency list of a cell is sorted by cell index and has no duplicates.
 
 ## 2. State
@@ -108,7 +115,7 @@ The state is one record. [Section 3](#3-canonical-bytes-and-the-state-hash) enco
 struct State {
     format: u32,                 // the state format version, 1 in this document
     player_count: u32,
-    options: Vec<Value>,         // one per option, in rules.options order
+    options: Vec<Value>,         // one per option, in rules.options order, a Map from Player for a per-player option
     status: Status,
     rng: Rng,
     last_seq: u32,               // the sequence number of the newest decision, 0 before the first
@@ -118,6 +125,7 @@ struct State {
     pieces: Vec<Piece>,          // index = piece id
     zones: Vec<Zone>,            // canonical zone instance order
     vars: Vec<Value>,            // canonical variable slot order
+    var_stores: Vec<u32>,        // the store count of each variable slot, section 4.6
     cursor: Vec<FlowFrame>,      // the flow cursor, outermost first
     exec: Exec,                  // the statement machine and the continuation
 }
@@ -130,6 +138,7 @@ enum OutcomeKind {
     Winners(Vec<u32>),           // seats, ascending
     Draw(DrawReason),
     Ranks(Vec<u32>),             // the rank of each seat, in seat order, 1 = first
+    Score(i32),                  // the shared score, every seat ranked 1
 }
 enum DrawReason { Clause, FlowFinished, MoveLimit }
 
@@ -137,6 +146,7 @@ struct Piece {
     comp: u32,
     removed: bool,
     fields: Vec<Value>,          // every field, in ComponentDecl.fields order
+    stores: Vec<u32>,            // the store count of each field, in the same order
     reveal: Vec<u32>,            // the reveal set, seats ascending
     epoch: u32,                  // handle epoch, section 11.3
 }
@@ -145,9 +155,9 @@ enum Zone {
     Stack(Vec<u32>),             // piece ids, bottom first
     Set(Vec<u32>),               // piece ids, arrival order
     Slots(Vec<Option<u32>>),     // exactly N entries, slot 0 first
-    Spatial(Vec<Cell>),          // every cell, canonical order
+    Spatial(Vec<Cell>),          // every cell, canonical order, then the corners and the sides of a hex zone
 }
-struct Cell { pieces: Vec<u32>, fields: Vec<Value> }   // pieces bottom first, fields in cell_fields order
+struct Cell { pieces: Vec<u32>, fields: Vec<Value>, stores: Vec<u32> }   // pieces bottom first, fields and their store counts in cell_fields order
 ```
 
 The flow cursor is a stack of frames, one per running flow node. [Section 7](#7-flow) defines each stage.
@@ -161,8 +171,9 @@ enum FlowFrame {
     RepeatUntil { node: String, stage: UntilStage, next: u32 },
     Turns { node: String, stage: TurnsStage, seat: u32, idle: u32, positions: u32, turn: Option<Turn> },
     Do { node: String, stage: DoStage },
-    Simultaneous { node: String, stage: SimStage, participants: Vec<u32>,
-                   subs: Vec<Option<Submission>>, replacements: Vec<u32>, counters: Vec<u32>, i: u32 },
+    Simultaneous { node: String, stage: SimStage, participants: Vec<u32>, elems: Vec<Vec<Value>>,
+                   subs: Vec<Option<Submission>>, replacements: Vec<u32>, counters: Vec<u32>, i: u32, j: u32 },
+    Single { node: String, stage: TurnsStage, seat: u32, turn: Option<Turn> },   // turn E:
 }
 enum PhaseStage { Start, Body, End }
 enum LoopStage { Start, Next, Body }
@@ -171,12 +182,13 @@ enum DoStage { Start, After }
 enum TurnsStage { Start, Position, Started, Choose, Await { seq: u32 }, Body { action: u32 }, Done, End, Ended }
 struct Turn { limit: Option<i32>, done: i32, end_turn: bool, moved: bool }
 enum SimStage { Start, Collect { seq: u32 }, Resolve, Body, Done }
-struct Submission { action: u32, args: Vec<Value> }
+struct Submission { orders: Vec<Order> }
+struct Order { action: u32, args: Vec<Value> }
 ```
 
 A new flow frame starts with stage `Start` (or `Check` for `RepeatUntil`), every number at 0, every list empty, and `turn` absent.
 
-In a `Simultaneous` frame, `counters` holds the last accepted submit counter of each participant, 0 before the first ([SPEC.md section 12.2](SPEC.md#122-decision-points)).
+In a `Simultaneous` frame, `counters` holds the last accepted submit counter of each participant, 0 before the first ([SPEC.md section 12.2](SPEC.md#122-decision-points)). In a `per` node, `elems` holds the element list of each participant ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Without `per`, it is empty, and each submission holds exactly one order. `i` is the index of the sheet that resolves, and `j` the index of the order within it.
 
 The statement machine holds the running blocks, the trigger queue, and the waiting ask. Together they are the continuation of [SPEC.md section 12.5](SPEC.md#125-ask-suspension-and-resumption).
 
@@ -196,15 +208,18 @@ struct Each { stmt: String, remaining: Vec<Value> }   // stmt = ForEach id
 
 struct Queued { trigger: u32, bindings: Vec<Local>, current: Option<u32> }
 
-struct Waiting { ask: String, seq: u32, player: u32, options: Vec<Value>, count: Count }
-enum Count { One, Sizes { lo: u32, hi: u32 } }
+struct Waiting { ask: String, seq: u32, each: bool, asks: Vec<Pending> }
+struct Pending { player: u32, options: Vec<Value>, count: Count, answer: Option<Value>, auto: bool }
+enum Count { One, Sizes { lo: u32, hi: u32 }, Order }
 ```
+
+A plain `ask` waits with one `Pending` and `each = false`. An `ask each` has one `Pending` for each player of `S`, in the order of `S` ([SPEC.md section 7.2](SPEC.md#72-asks-to-several-players)). `answer` holds the answer of that player once it is given, and `auto` is true for an automatic answer.
 
 The continuation JSON of [ir-schema.md section 14.3](ir-schema.md#143-continuation-frames) is a view of `Exec` for logs and traces. The state record above is the form that engines store and hash.
 
 ### 2.3 Piece ids
 
-Piece ids count from 0 in the order of creation. `put` creates pieces ([section 5.3](#53-statements)). Ids are never reused. A removed piece keeps its record with `removed = true`, its fields, and its epoch, and leaves its container. Its reveal set is cleared.
+Piece ids count from 0 in the order of creation. `put` creates pieces ([section 5.3](#53-statements)). Ids are never reused. A removed piece keeps its record with `removed = true`, its fields, their store counts, and its epoch, and leaves its container. Its reveal set is cleared.
 
 The piece limit of [SPEC.md section 18](SPEC.md#18-limits) counts created pieces, removed ones included. So creating the piece with id 10,000 is a rule fault.
 
@@ -213,10 +228,11 @@ The piece limit of [SPEC.md section 18](SPEC.md#18-limits) counts created pieces
 These values are functions of the state. They are not stored.
 
 - **The container of a piece** is the zone instance that lists its id, together with the cell for a spatial zone. Engines may keep an index from id to container. The index is not part of the state.
-- **`current`** is `current_of(state)`: the `current` of the top frame of `exec` when a frame exists. Otherwise it is the seat of the running turn when the top cursor frame is a `Turns` frame with a turn. Otherwise it is absent.
+- **`current`** is `current_of(state)`: the `current` of the top frame of `exec` when a frame exists. Otherwise it is the seat of the running turn when the top cursor frame is a `Turns` or `Single` frame with a turn. Otherwise it is absent.
 - **`round_number`** is `i` of the innermost `Rounds` frame on the cursor. With no such frame it is 0 ([SPEC.md section 6.4](SPEC.md#64-built-in-names)).
 - **The decision** is `decision(state)` ([section 8.1](#81-the-current-decision)).
 - **The seed hash** is the SHA-256 of `rng.key`.
+- **The seat sets** are `seat_sets`: for each `shown to` declaration, the evaluated set `S` of each owner seat, or one set when the declaration has no owner and `S` does not read `owner`. They depend only on `player_count` and `options`, so they never change during the match. `init` evaluates them ([section 9.3](#93-init)), and an engine keeps them beside the state.
 
 ### 2.5 Data outside the state
 
@@ -225,7 +241,7 @@ These belong to one call of `init` or `apply` and are not part of the state:
 - the step counter,
 - the output records ([section 11.5](#115-records-and-projected-events)),
 - the diagnostics, such as clamp records ([section 4.6](#46-stores-and-clamping)) and candidate faults ([section 8.2](#82-domains-and-the-canonical-search)),
-- the flag `resumed`, which is true during an `apply` of an answer ([section 7.2](#72-advance)).
+- the flag `resumed`, which is true during an `apply` of the answer that closes an ask ([section 7.2](#72-advance)).
 
 The handle key belongs to the match host and never enters the state ([contracts.md section 1](../takuza/contracts.md#1-the-engine-library)).
 
@@ -276,17 +292,17 @@ The initial state of `tic_tac_toe.kmj` for 2 players, with the IR ids of [ir-sch
 
 - `format` 1, `player_count` 2, no options, `Running`, the key, position 0,
 - `last_seq` 1, `move_count` 0, `turn_number` 1, `flow_done` false, no pieces,
-- one zone, `Spatial` with 9 empty cells without fields, no variables,
+- one zone, `Spatial` with 9 empty cells without fields or store counts, no variables and no variable store counts,
 - cursor `[Root { next: 1 }, Turns { node: "f1", stage: Await { seq: 1 }, seat: 0, idle: 0, positions: 0, turn: Some(Turn { limit: Some(1), done: 0, end_turn: false, moved: false }) }]`,
 - an empty `exec`.
 
-Its canonical bytes are 213 bytes long, and its state hash is:
+Its canonical bytes are 253 bytes long, and its state hash is:
 
 ```
-8146b010785bd240cbbc448b418d21e17de90f9242be77fae7121795def74d29
+5206723f8afb91315ced0fcf4d0dfe91eeaaa8cff4f08cadd42734e2696de9bb
 ```
 
-The bytes come from a Python encoder that follows [section 3.1](#31-encoding-rules) field by field. After the key, they read `0000000000000000` (position), `00000001` (`last_seq`), `00000000`, `00000001`, `00`, `00000000` (no pieces), `00000001 03 00000009` and nine empty cells of 8 zero bytes each, `00000000` (no variables), then the cursor `00000002 00 00000001 05 00000002 6631 04 00000001 00000000 00000000 00000000 01 01 00000001 00000000 00 00`, then `00000000 00000000 00` for `exec`.
+The bytes come from a Python encoder that follows [section 3.1](#31-encoding-rules) field by field. After the key, they read `0000000000000000` (position), `00000001` (`last_seq`), `00000000`, `00000001`, `00`, `00000000` (no pieces), `00000001 03 00000009` and nine empty cells of 12 zero bytes each, `00000000` (no variables), `00000000` (no variable store counts), then the cursor `00000002 00 00000001 05 00000002 6631 04 00000001 00000000 00000000 00000000 01 01 00000001 00000000 00 00`, then `00000000 00000000 00` for `exec`.
 
 `init` charged 19 steps for it ([section 4.2](#42-steps)). Three steps evaluate `players[0]`, one evaluates `actions: 1`, and fifteen run the search for the first legal move of `place`: the `Filter` node, the `ZoneRef` and `Elements` nodes with 9 produced cells, one tested element, and the `Member` and `Local` nodes of `.empty`.
 
@@ -308,25 +324,30 @@ Children evaluate in the order of their fields in [ir-schema.md section 8](ir-sc
 
 ### 4.2 Steps
 
-Each call of `init` and `apply` has one step counter that starts at 0. It is one resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit). The counter grows in three ways.
+Each call of `init` and `apply` has one step counter that starts at 0. It is one resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit). In `apply`, the resolution starts when the move is accepted. The check of the move comes before that, on counters of its own ([section 8.4](#84-validating-a-move)). The counter grows in four ways.
 
 1. **Node charge.** 1 step each time the evaluator starts an expression node, and 1 step each time the statement machine starts a statement ([section 5.2](#52-the-statement-loop)). A `Lambda` is not an expression and costs nothing itself. Its body costs its nodes each time it runs. A `Block` costs nothing.
-2. **Element charge.** The nodes and statements in the tables below charge for each element they produce, test, or process. [SPEC.md section 12.8](SPEC.md#128-step-limit) counts each element that a built-in, a range, a filter, or a collection store visits. This document counts every other operation over a collection that the engine provides in the same way.
-3. **Search charge.** The search for a legal move and the validation of a move charge as [section 8.2](#82-domains-and-the-canonical-search) defines.
+2. **Element charge.** The nodes and statements in the tables below charge for each element they produce, test, or process. [SPEC.md section 12.8](SPEC.md#128-step-limit) counts each item of a list literal, each element that a built-in, a range, or a filter visits, and each element of a value that a store writes, nested ones included ([section 4.6](#46-stores-and-clamping)). This document counts every other operation over a collection that the engine provides in the same way.
+3. **Nesting charge.** The deep count of a value is 0 for a scalar, and for a list, set, or map the number of its elements plus the deep count of each element. A node or statement that builds a list, set, or map charges the deep count of each value that it puts into it and did not build itself: an item of a list literal, an element of a source collection or of an argument, the value of `MapFill`, or the result of a lambda. It charges each value just before it puts the value in. So a result of scalars costs nothing more, and `values(a, i => b)` charges the deep count of `b` for each element of `a`.
+4. **Search charge.** The search for a legal move charges as [section 8.2](#82-domains-and-the-canonical-search) defines. The check of a move charges in the same way on a counter of its own ([section 8.4](#84-validating-a-move)).
 
-After every charge, if the counter exceeds the limit (the header's `max_steps`, or 100,000), the call raises the fault `StepLimit`. The engine adds an element charge before it builds the collection, so a huge range faults before it is built.
+The nesting charge and the store charge of [section 4.6](#46-stores-and-clamping) pay for different work. The nesting charge pays once for each value that a new collection takes in, so every list, set, or map that a local, an ask, or a flow frame holds was paid for when it was built. A store writes one more copy into the state and charges its deep count again, because one built value can be stored in many places. Binding a local is not a store and charges nothing more.
+
+After every charge, if the counter exceeds the limit (the header's `max_steps`, or 100,000), the call raises the fault `StepLimit`. The engine adds an element charge before it builds the collection, so a huge range faults before it is built. A statement adds its element charge one element at a time, before the work on each element ([section 5.3](#53-statements)).
 
 Element charges of expression nodes:
 
 | Node | Extra steps |
 | --- | --- |
+| `ListLit` | The number of items. |
 | `Range` | The number of integers in the result. |
 | `Elements` | The number of elements in the result. |
 | `Filter` | The number of source elements tested. |
 | `ToSet` | The number of source elements. |
 | `MapFill` | The number of keys. |
 | `Member` `pieces`, `cells` | The number of elements in the result. |
-| `Bin` `in`, `not_in` | The number of elements compared ([section 4.3](#43-expression-nodes)). |
+| `Bin` `==`, `!=` on lists | The number of element pairs compared ([section 4.3](#43-expression-nodes)). |
+| `Bin` `in`, `not_in` | The number of elements compared ([section 4.3](#43-expression-nodes)), plus the element pairs of each comparison of two lists. |
 | `BCall` | The visits in [section 4.4](#44-built-in-functions). |
 
 Element charges of statements are in [section 5.3](#53-statements). Raising an event and testing trigger patterns cost nothing. The nodes of a trigger's `when` condition cost their node charges.
@@ -338,11 +359,12 @@ Element charges of statements are in [section 5.3](#53-statements). Raising an e
 | `IntLit`, `BoolLit`, `NoneLit` | The literal. |
 | `ListLit` | Each item in order. The result is a `List`, or a `Set` built by adding each item in order when the node type is a set. |
 | `Local` | The bound value ([section 4.1](#41-the-evaluator)). |
-| `Name` | `players`: `List` of `Player(0)` to `Player(n - 1)`. `player_count`: `Int`. `current`: `current_of(state)`, and the fault `NoCurrent` when it is absent, which a checked document never reaches. `turn_number`, `round_number`, `flow_done`: the values of [section 2.4](#24-values-derived-from-the-state). |
+| `Name` | `players`: `List` of `Player(0)` to `Player(n - 1)`. `player_count`: `Int`. `owner`: the owner seat that `init` binds while it evaluates a seat set. `current`: `current_of(state)`, and the fault `NoCurrent` when it is absent, which a checked document never reaches. `turn_number`, `round_number`, `flow_done`: the values of [section 2.4](#24-values-derived-from-the-state). |
 | `ZoneRef` | `Zone` of the global instance. |
 | `VarRef` | The value of the global variable slot. |
 | `OptionRef` | The value of the option in `options`. |
 | `PlayerZone`, `PlayerVar` | Evaluate `player`. With `opt` and a `None` player, the result is `None`. Otherwise the zone instance or the variable slot of that seat. |
+| `PlayerOption` | Evaluate `player`. With `opt` and a `None` player, the result is `None`. Otherwise the entry of that seat in the `Map` of the option in `options`. |
 | `EnumRef` | `Enum` of the member. |
 | `EnumAll` | `List` of every member in order. |
 | `PhaseRef` | `Phase` of the name. |
@@ -352,7 +374,7 @@ Element charges of statements are in [section 5.3](#53-statements). Raising an e
 | `Index` | Evaluate `obj`, then `args` in order. See the index table below. |
 | `Bin` `and` | Evaluate `l`. If it is false, the result is false and `r` is not evaluated. Otherwise the result is `r`. |
 | `Bin` `or` | Evaluate `l`. If it is true, the result is true and `r` is not evaluated. Otherwise the result is `r`. |
-| `Bin` `==`, `!=` | Evaluate `l`, then `r`. Equality of [section 2.1](#21-values). The operands are scalars or `None` ([SPEC.md section 6.1](SPEC.md#61-precedence)). |
+| `Bin` `==`, `!=` | Evaluate `l`, then `r`. Equality of [section 2.1](#21-values). The operands are scalars, `None`, or lists ([SPEC.md section 6.1](SPEC.md#61-precedence)). Two lists of different lengths are unequal with no element charge. Otherwise the elements are compared in order, and the comparison stops at the first unequal pair. Each pair compared is one element charge, and a pair of lists inside charges its own pairs too. |
 | `Bin` `<`, `<=`, `>`, `>=` | Integer comparison. |
 | `Bin` `in`, `not_in` | Evaluate `l`, then `r`. Compare `l` with each element of `r` in collection order and stop at the first equal one. The number of comparisons is the element charge. |
 | `Bin` `+`, `-`, `*`, `//`, `%` | Checked `i32` arithmetic ([section 4.5](#45-integers)). |
@@ -362,10 +384,10 @@ Element charges of statements are in [section 5.3](#53-statements). Raising an e
 | `Range` | Evaluate `lo`, then `hi`. The `List` of integers from `lo` to `hi` ascending, empty when `hi < lo`. |
 | `Cond` | Evaluate `cond`, then only the chosen branch. |
 | `Filter` | Evaluate `src`. For each element in order, charge 1, bind the lambda parameter to it, and evaluate the body. The result is the `List` of the elements whose body gave true. |
-| `Elements` | A container zone gives its pieces in zone order: a stack bottom first, a set in arrival order, slots in slot order without empty slots. A spatial zone gives its cells in canonical order. A cell gives its pieces bottom first. The result is a `List`. |
+| `Elements` | A container zone gives its pieces in zone order: a stack bottom first, a set in arrival order, slots in slot order without empty slots. A spatial zone gives its cells in canonical order, without the corners and sides of a hex zone. A cell gives its pieces bottom first. The result is a `List`. |
 | `ToSet` | A `Set` built by adding each element in order. Duplicates after the first are dropped. |
 | `MapFill` | Evaluate `value` once. A `Map` with that value at every key. |
-| `Call` | Evaluate the arguments in order. Push one lambda binding per parameter, evaluate the body, and pop them. The current player stays the same. |
+| `Call` | Evaluate the arguments in order. Push one lambda binding per parameter. For each `Let` of `lets`, when present, in order, evaluate its value and push one lambda binding for its binder. A `Let` here is not a statement and has no statement charge. Evaluate the body, and pop every binding the call pushed. The current player stays the same. |
 | `BCall` | [Section 4.4](#44-built-in-functions). |
 
 Members:
@@ -380,7 +402,8 @@ Members:
 | cell | `x`, `y`, `q`, `r`, `node` | The coordinates of [section 1.4](#14-seats-zone-instances-and-cells). `node` is an `Enum`. |
 | zone | `count`, `empty` | The number of pieces, on all cells for a spatial zone, and whether it is 0. |
 | zone | `pieces` | `List` of all pieces in zone order. For a spatial zone, the pieces of each cell in cell order. |
-| zone | `cells` | `List` of all cells in canonical order. |
+| zone | `cells` | `List` of all cells in canonical order. On a hex zone, the hex cells only. |
+| zone | `corners`, `sides` | `List` of the corner cells or the side cells, by ascending index. |
 | zone | `top` | The top piece of a stack, or `None`. |
 | list, set, map | `count` | The number of elements. A map has one per key. |
 | player | `seat` | `Int` of the seat. |
@@ -408,24 +431,43 @@ The collection argument of a built-in is evaluated first, in the enclosing scope
 | `all(S, P)` | Stops at the first element for which `P` is false. True for an empty `S`. | Elements up to and including that one, or `S.count` |
 | `sum(S, f)` | Checked sum in order, starting at 0. Any overflow of a partial sum is the fault `Overflow`. | `S.count` |
 | `max_of(S, f)`, `min_of(S, f)` | The largest or smallest `f`. Empty `S`: `default`, or the fault `Empty` without one. | `S.count` |
-| `max_by(S, f)`, `min_by(S, f)` | The first element with the largest or smallest `f`. Empty `S`: the fault `Empty`. | `S.count` |
+| `max_by(S, f1, ...)`, `min_by(S, f1, ...)` | The first element with the largest or smallest keys, compared by the first key, then each next key on a tie. Each visit evaluates every key in order. Empty `S`: the fault `Empty`. | `S.count` |
 | `first(S)`, `last(S)` | The first or last element. Empty `S`: the fault `Empty`. | 0 |
-| `sort_by(S, f)` | Evaluates `f` once per element in order, then sorts stably by ascending key. | `S.count` |
+| `sort_by(S, f1, ...)` | Evaluates every key once per element in order, then sorts stably by ascending keys, compared as for `max_by`. Comparisons cost nothing. | `S.count` |
+| `values(S, f)` | The `List` of `f` for each element, in order. | `S.count` |
+| `distinct(S)` | A `Set` built by adding each element in order, as `ToSet` does. | `S.count`, as `ToSet` charges, so an engine that hashes and one that scans agree |
+| `concat(a, b, ...)` | The `List` of the elements of each argument in turn. The arguments are evaluated in order. | The sum of the element counts of the arguments |
+| `reduce(S, init, f)` | Evaluates `S`, then `init`. Binds the accumulator to `init`. For each element in order, pushes the element binding and the accumulator binding, evaluates `f`, pops both, and binds the accumulator to the result. The result is the last accumulator. | `S.count` |
 | `subsets(S, a..b)` | Every sub-list with a size from `max(a, 0)` to `min(b, S.count)`. By ascending size, then by the positions in `S` in lexicographic order. The second argument is a `Range` node. The engine evaluates its bounds and charges the node, but builds no list. | The sum of the sizes of the produced sub-lists |
+| `bags(S, a..b)` | Drops repeated elements of `S`, keeping the first of each. Then every multiset with a size from `max(a, 0)` to `b`, each a list in the order of `S`, by ascending size, then by the positions in `S` in lexicographic order. The second argument is a `Range` node, as for `subsets`. | `S.count` plus the sum of the sizes of the produced lists |
 | `min(a, b)`, `max(a, b)` | Integer minimum and maximum. | 0 |
 | `abs(a)` | Checked absolute value. `abs` of `-2147483648` is the fault `Overflow`. | 0 |
+| `can_act(A, p)` | Runs `search` of [section 8.2](#82-domains-and-the-canonical-search) for action `A` with `p` as the current player, and is true when it finds a legal move. Candidate faults remove candidates as in that section. | The steps that the search charges |
 | `others(p)` | Seats `p + 1` to `n - 1`, then `0` to `p - 1`. | `n - 1` |
 | `left_of(p)`, `right_of(p)` | Seat `(p + 1) mod n` and seat `(p + n - 1) mod n`. | 0 |
-| `adjacent(c)` | The adjacency list of `c` ([section 1.4](#14-seats-zone-instances-and-cells)). | The number of cells returned |
+| `adjacent(c)`, `adjacent(c, E)` | The adjacency list of `c`, or of `c` in edge set `E` ([section 1.4](#14-seats-zone-instances-and-cells)). | The number of cells returned |
+| `corners(x)`, `sides(x)` | The lists of [section 1.4](#14-seats-zone-instances-and-cells). | The number of cells returned |
 | `lines(z, n)` | See below. | `n` times the number of lines |
 | `groups(S)` | See below. | `S.count` plus the sum of the adjacency list sizes of the cells of `S` |
 | `connected(a, b, S)` | Whether `a` and `b` are in one group of `groups(S)`. The fault `CellArgs` when `a` or `b` is not in `S`. | As `groups(S)` |
-| `distance(a, b)` | Grid: `abs(dx) + abs(dy)`. Hex: `(abs(dq) + abs(dr) + abs(dq + dr)) / 2`. The fault `CellArgs` when the cells are in different zone instances. | 0 |
+| `group_of(c, S)` | See below. | `S.count` plus the sum of the adjacency list sizes of the cells of the result |
+| `neighbors(S)` | Drops duplicate cells of `S`. Every cell that is adjacent to a cell of `S` and not in `S`, by ascending index. Cells of more than one zone instance are the fault `CellArgs`. | `S.count` plus the sum of the adjacency list sizes of the cells of `S` |
+| `between(a, b)` | See below. | The number of cells returned |
+| `distance(a, b)` | Grid: `abs(dx) + abs(dy)`. Hex: `(abs(dq) + abs(dr) + abs(dq + dr)) / 2`. Graph: see below. The fault `CellArgs` when the cells are in different zone instances. | 0 on a grid or hex zone. On a graph, the sum of the adjacency list sizes of the cells that the search takes from its queue |
+| `longest_trail(S, P)` | See below. | One per cell that the search adds to a trail, plus the size of each adjacency list that it reads |
 | `bottom(z)` | `Bottom` of the zone instance. | 0 |
 
 `lines(z, n)` lists lines by start cell in canonical order. For each start cell, it tries the directions in this order and emits the line when all `n` cells exist. Grid directions as `(dx, dy)`: `(1, 0)`, `(0, 1)`, `(1, 1)`, `(-1, 1)`. Hex directions as `(dq, dr)`: `(1, 0)`, `(0, 1)`, `(-1, 1)`. Each line lists its cells from the start cell along the direction. Each direction moves forward in canonical order, so every line appears once. `n < 1` gives an empty list. [SPEC.md section 6.5](SPEC.md#65-built-in-functions) gives no order, so this document fixes it.
 
 `groups(S)` drops duplicate cells, then splits the cells into groups that are connected through adjacent cells of `S`. Each group lists its cells by ascending index. Groups are ordered by the index of their first cell. Cells of more than one zone instance are the fault `CellArgs`.
+
+`group_of(c, S)` is the group of `groups(S)` that holds `c`, with its cells by ascending index. The engine may find it from `c` alone, so it visits only that group. The fault `CellArgs` when `c` is not in `S`, or when the cells are of more than one zone instance.
+
+`between(a, b)` takes the steps `d = b - a`, as `(dx, dy)` on a grid or `(dq, dr)` on a hex zone. On a grid, `a` and `b` share a line when `dx == 0`, `dy == 0`, or `abs(dx) == abs(dy)`. On a hex zone, they share an axis when `dq == 0`, `dr == 0`, or `dq == -dr`. Then the result is the cells `a + k * (sgn(dx), sgn(dy))`, or the same with `dq` and `dr`, for `k` from 1 to `n - 1`, where `n` is the larger of the absolute steps. Otherwise, and when `a == b`, the result is empty. Cells of different zone instances are the fault `CellArgs`. A graph zone is `E0201`, so no rule reaches one.
+
+`distance(a, b)` on a graph zone, and between two corners or two sides, runs a breadth-first search from `a`. It takes cells from a first-in, first-out queue, and adds each cell of the adjacency list that it has not seen. The result is the number of edges from `a` to `b` on the path it finds, which is a shortest path. When the queue empties before it reaches `b`, the result is the fault `CellArgs`.
+
+`longest_trail(S, P)` drops duplicate cells of `S`, keeping the first, and returns 0 when `S` is empty. Otherwise it runs a depth-first search. It starts a trail at each cell of `S` in order. At each trail it reaches, it takes three steps in order. First, when the trail has two or more cells, it evaluates `P` with the last cell as the subject, because that cell would lie between the ends of any longer trail. It does so before it looks at the adjacency list, also when no cell can extend the trail, and the trail ends there when `P` is false. Second, it reads the adjacency list of the last cell and charges its size. Each read is charged, also when no cell of the list extends the trail. Third, it extends the trail by each cell of that list that is in `S` and not on the trail, in adjacency order. On sides, the search tracks the corner by which the trail entered its last side. It extends only by sides at the other end of that side, the joint. It reads the list of the sides at the joint in place of the adjacency list, and evaluates `P` on the joint instead. A trail of one side may leave by either end, so the search reads the list at each end, the corner of lower index first. The result is the largest number of cells on any trail. Cells of more than one zone instance are the fault `CellArgs`.
 
 ### 4.5 Integers
 
@@ -442,23 +484,29 @@ A store writes a value into a place with a declared type. These are the stores:
 - the field values and defaults of `put`,
 - a cell field initializer.
 
-Every store passes the value through `coerce` with the declared type of the place.
+Every store passes the value through `coerce` with the declared type of the place. `coerce` charges 1 for each element of each list, set, and map that it walks, before it walks them. So a store charges the deep count of the value it writes ([section 4.2](#42-steps)), and a scalar costs nothing more.
+
+Each variable slot, piece field, and cell field has a store count. It is 0 when the place is created, by `init` for a slot or a cell field and by `put` for a piece field. Each `Set` statement adds 1 to the count of the place it writes, also when the value does not change. A store into a map entry adds 1 to the count of the slot or field that holds the map. Initializers, defaults, and the field values of `put` set no count. The count decides the token of a piece in the place ([section 11.4](#114-project)).
 
 ```rust
-fn coerce(t: &Type, v: Value, node: &str, out: &mut Diagnostics) -> Value {
-    match (t, v) {
+fn coerce(t: &Type, v: Value, node: &str, cx: &mut Cx) -> Result<Value, Fault> {
+    Ok(match (t, v) {
         (Type::Range(a, b), Value::Int(x)) => {
             let y = x.clamp(*a, *b);
-            if y != x { out.push(Clamp { node: node.into(), value: x, stored: y }) }
+            if y != x { cx.diagnostics.push(Clamp { node: node.into(), value: x, stored: y }) }
             Value::Int(y)
         }
+        (Type::Strict(a, b), Value::Int(x)) => {
+            if x < *a || x > *b { return fault(Strict) }
+            Value::Int(x)
+        }
         (Type::Opt(u), Value::None) => Value::None,
-        (Type::Opt(u), v) => coerce(u, v, node, out),
-        (Type::List(u), Value::List(xs)) => Value::List(xs.into_iter().map(|x| coerce(u, x, node, out)).collect()),
-        (Type::Set(u), Value::Set(xs)) => set_from(xs.into_iter().map(|x| coerce(u, x, node, out))),
-        (Type::Map(_, u), Value::Map(xs)) => Value::Map(xs.into_iter().map(|x| coerce(u, x, node, out)).collect()),
+        (Type::Opt(u), v) => coerce(u, v, node, cx)?,
+        (Type::List(u), Value::List(xs)) => { cx.charge(xs.len())?; Value::List(xs.into_iter().map(|x| coerce(u, x, node, cx)).collect::<Result<_, _>>()?) }
+        (Type::Set(u), Value::Set(xs)) => { cx.charge(xs.len())?; set_from(xs.into_iter().map(|x| coerce(u, x, node, cx)).collect::<Result<_, _>>()?) }
+        (Type::Map(_, u), Value::Map(xs)) => { cx.charge(xs.len())?; Value::Map(xs.into_iter().map(|x| coerce(u, x, node, cx)).collect::<Result<_, _>>()?) }
         (_, v) => v,
-    }
+    })
 }
 ```
 
@@ -468,7 +516,7 @@ fn coerce(t: &Type, v: Value, node: &str, out: &mut Diagnostics) -> Value {
 
 Binding a local, passing an argument, returning a function result, and binding a lambda parameter are not stores, so they never clamp. The checker requires their values to have the declared type already ([CHECKER.md section 4.9](CHECKER.md#49-range-entry)).
 
-A store never faults for being out of range ([SPEC.md section 4.1](SPEC.md#41-primitive-types)).
+A store into a range type never faults for being out of range. A store into a strict range faults with `Strict` instead, and stores nothing ([SPEC.md section 4.1](SPEC.md#41-primitive-types)).
 
 ### 4.7 Rule faults
 
@@ -480,8 +528,9 @@ A rule fault has a kind. These are all the kinds.
 | `DivZero` | `//` or `%` by zero. |
 | `Index` | A list index, slot number, grid or hex coordinate, or range-typed map key outside its collection. |
 | `Empty` | `first`, `last`, `max_by`, `min_by` of an empty collection, or `max_of`, `min_of` of one without `default`. |
-| `CellArgs` | `connected` with `a` or `b` outside `S`, `distance` or `groups` across zone instances. |
+| `CellArgs` | `connected` with `a` or `b` outside `S`, `group_of` with `c` outside `S`, `distance` on a graph without a path, and `distance`, `groups`, `group_of`, `neighbors`, `between`, or `longest_trail` across zone instances. |
 | `SlotsFull` | A piece enters a `slots` zone with no empty slot. |
+| `Strict` | A store puts a value outside a `strict` range ([section 4.6](#46-stores-and-clamping)). |
 | `NoAnswer` | An ask has no valid answer ([section 5.5](#55-asks)). |
 | `RandomCount` | `random N from S` with `N > S.count`, or `N < 0` ([SPEC.md section 7](SPEC.md#7-effects)). |
 | `StepLimit` | The step counter exceeds the limit. |
@@ -549,13 +598,13 @@ A compound statement (`If`, `ForEach`, `Match`, `CallProc`) completes when the f
 
 ### 5.3 Statements
 
-Each statement costs its node charge of 1 when it starts, plus the expression charges of what it evaluates, plus the element charge given here.
+Each statement costs its node charge of 1 when it starts, plus the expression charges of what it evaluates, plus the element charge given here. A statement adds its element charge one element at a time. It charges for an element just before it works on that element, so a fault in the middle of a statement leaves charged the elements before it and the element that faulted, and no later one. `Shuffle` and `Random` charge their count at once, before they start.
 
 **`Let`.** Evaluate `value`. Bind it.
 
 **`Set`.** Evaluate the target as a place, then `value`. A place is a global variable slot (`VarRef`), a per-player slot (`PlayerVar`, evaluating `player`), a piece field or cell field (`Field`, evaluating `obj`), or a map entry (`Index` with mode `map`, evaluating `obj` as a place and then the key). Then apply `op` ([ir-schema.md section 7.1](ir-schema.md#71-set-operators)).
 
-| `op` | Effect | Element charge |
+| `op` | Effect | Element charge, besides `coerce` |
 | --- | --- | --- |
 | `assign` | Store the value. | 0 |
 | `add`, `sub` | Store `old + v` or `old - v`, computed with checked arithmetic. | 0 |
@@ -564,12 +613,13 @@ Each statement costs its node charge of 1 when it starts, plus the expression ch
 | `delete` | Remove the element if the set holds it. Missing elements are no error. | 0 |
 | `delete_all` | `delete` each element in order. | Elements of the value |
 | `append` | Add the element at the end of the list. | 0 |
+| `append_all` | `append` each element in order. | Elements of the value |
 
-The new value goes through `coerce` ([section 4.6](#46-stores-and-clamping)). For `insert` and `append`, the element is coerced to the element type first. Writing a field of a removed piece is the fault `Removed`.
+The new value of `assign`, `add`, and `sub` goes through `coerce` ([section 4.6](#46-stores-and-clamping)), and the store count of the place grows by 1. For `insert`, `append`, and each element of `insert_all` and `append_all`, only the element goes through `coerce`, with the element type, and the elements already in the place are not walked again. `coerce` charges the elements that it walks, so `set grid = c` charges every element of `c`, nested ones included. Writing a field of a removed piece is the fault `Removed`.
 
-**`Move`.** Evaluate `item`, then `to`. If `item` is a piece, move it. If it is a collection, move each piece in collection order. Each piece is one `relocate` ([section 5.4](#54-moving-a-piece)). Element charge: the number of pieces.
+**`Move`.** Evaluate `item`, then `to`. If `item` is a piece, move it. If it is a collection, move each piece in collection order. Each piece is one `relocate` ([section 5.4](#54-moving-a-piece)). Element charge: 1 for each piece, before its `relocate`.
 
-**`Put`.** Evaluate `n`, then each given field value in `Put.fields` order, then the default of each other field in `ComponentDecl.fields` order, then `to`. Each value goes through `coerce` with the field type. Then create `max(n, 0)` pieces, one at a time. Creating the piece with id 10,000 is the fault `PieceLimit`. Each new piece takes the next id, `removed = false`, the field values, an empty reveal set, and epoch 0. It enters the destination as in [section 5.4](#54-moving-a-piece), without a leave. Then `emit(Enter { created: true, .. })` and `raise(enter(piece, zone))`. Element charge: the number of pieces.
+**`Put`.** Evaluate `n`, then each given field value in `Put.fields` order, then the default of each other field in `ComponentDecl.fields` order, then `to`. Each value goes through `coerce` with the field type. Then create `max(n, 0)` pieces, one at a time, each with its own copy of the field values. Creating the piece with id 10,000 is the fault `PieceLimit`. Each new piece takes the next id, `removed = false`, the field values, a store count of 0 for each field, an empty reveal set, and epoch 0. It enters the destination as in [section 5.4](#54-moving-a-piece), without a leave. Then `emit(Enter { created: true, .. })` and `raise(enter(piece, zone))`. Element charge: for each piece, before the engine creates it, 1 plus the deep count of its field values.
 
 **`Draw`.** Evaluate `n`, then `from`, then `to`.
 
@@ -579,16 +629,16 @@ for _ in 0..max(n, 0) {
         if let Some(r) = refill_zone(z) {             // the same player's zone when both are per-player
             if !zone_is_empty(r) {
                 for p in zone_pieces(r) {             // a snapshot, in zone order
-                    relocate(s, cx, p, Dest::Zone(z))?;   // pushes onto the top of z
                     cx.charge(1)?;
+                    relocate(s, cx, p, Dest::Zone(z))?;   // pushes onto the top of z
                 }
                 shuffle_zone(s, cx, z)?;              // charges its own count
             }
         }
         if zone_is_empty(z) { break }
     }
-    relocate(s, cx, stack_top(z), d)?;
     cx.charge(1)?;
+    relocate(s, cx, stack_top(z), d)?;
 }
 ```
 
@@ -615,17 +665,17 @@ fn shuffle_zone(s: &mut State, cx: &mut Cx, z: ZoneInst) -> Result<(), Fault> {
 }
 ```
 
-**`Roll`.** Evaluate `dice`. Let `k = sides`. Draw `1 + uniform(k)` for each of `max(dice, 0)` dice, in order. The total is the checked sum. When the binder type is `int`, bind the first value. Otherwise bind the `List` of values. Then `emit(Rolled { total, values })` and `raise(rolled(total))`. Element charge: the number of dice.
+**`Roll`.** Evaluate `dice`. Let `k = sides`. Draw `1 + uniform(k)` for each of `max(dice, 0)` dice, in order. The total is the checked sum. When the binder type is `int`, bind the first value. Otherwise bind the `List` of values. Then `emit(Rolled { total, values })` and `raise(rolled(total))`. Element charge: 1 for each die, before it is drawn.
 
 **`Random`.** Evaluate `n`, then `from`. Run [section 10.2](#102-uniform-shuffle-roll-and-random). When the binder type is a list, bind the `List` of chosen elements. Otherwise bind the one element. No record and no event. Element charge: `from.count`.
 
 **`Ask`.** [Section 5.5](#55-asks).
 
-**`Reveal`.** Evaluate `item`, then `to`. For each piece in order, and for each player in order: add the seat to the reveal set, keeping it ascending and without duplicates, then `emit(Revealed { .. })` and `raise(revealed(piece, player))`. The event is raised even when the seat was already in the set. Element charge: the number of piece and player pairs.
+**`Reveal`.** Evaluate `item`, then `to`. For each piece in order, and for each player in order: add the seat to the reveal set, keeping it ascending and without duplicates, then `emit(Revealed { .. })` and `raise(revealed(piece, player))`. The event is raised even when the seat was already in the set. Element charge: 1 for each piece and player pair, before the engine adds the seat.
 
-**`Remove`.** Evaluate `item`. For each piece in order: take its snapshot, take it out of its container, clear its reveal set, set `removed = true`, then `emit(Leave { removed: true, .. })` and `raise(leave(piece, zone))`. Element charge: the number of pieces.
+**`Remove`.** Evaluate `item`. For each piece in order: take its snapshot, take it out of its container, clear its reveal set, set `removed = true`, then `emit(Leave { removed: true, .. })` and `raise(leave(piece, zone))`. Element charge: 1 for each piece, before the engine takes its snapshot.
 
-**`EndTurn`.** Set `end_turn = true` on the turn of the `Turns` frame at the top of the cursor. The checker allows `end turn` only where a turn is running (`E0305`), so that frame exists. In a `turn_start` trigger, the flag ends the turn before its first decision ([section 7.5](#75-turns), [SPEC.md section 7](SPEC.md#7-effects)).
+**`EndTurn`.** Set `end_turn = true` on the turn of the `Turns` or `Single` frame at the top of the cursor. The checker allows `end turn` only where a turn is running (`E0305`), so that frame exists. The one exception is a trial that `can_act` runs where no turn is running ([section 8.2](#82-domains-and-the-canonical-search)). There `EndTurn` does nothing, because the engine drops the copy. In a `turn_start` trigger, the flag ends the turn before its first decision ([section 7.5](#75-turns), [SPEC.md section 7](SPEC.md#7-effects)).
 
 **`If`.** Evaluate each branch condition in order until one is true, and push a frame for its body. If none is true and `else` exists, push a frame for it.
 
@@ -658,7 +708,11 @@ fn relocate(s: &mut State, cx: &mut Cx, id: u32, dest: Dest) -> Result<(), Fault
         Dest::Bottom(z) => { stack(z).insert(0, id); Place::zone(z) }
     };
     if container(to) != container(from) {
-        piece(id).reveal.clear();
+        if keeps_reveal(from.zone) && keeps_reveal(to.zone) {     // both Hidden, OwnerOnly, or ShownTo
+            for v in viewers(&leave_snap) { piece(id).reveal.insert(v) }   // ascending, no duplicates
+        } else {
+            piece(id).reveal.clear();
+        }
         piece(id).epoch += 1;
     }
     let enter_snap = snap(id, to);
@@ -672,6 +726,7 @@ fn relocate(s: &mut State, cx: &mut Cx, id: u32, dest: Dest) -> Result<(), Fault
 ```
 
 - The container of a piece in a container zone is the zone instance. The container of a piece in a spatial zone is its cell ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)).
+- `keeps_reveal(z)` holds when the visibility of `z` is `Hidden`, `OwnerOnly`, or `ShownTo`. A move between two such containers keeps the reveal set. `viewers` are the seats that saw the piece in the container it left by the rule of its zone: none for `Hidden`, the owner for `OwnerOnly`, and the seat set for `ShownTo` ([section 11.2](#112-visibility-of-a-piece)). The owner is the zone owner, or the `owner` field in a global zone. So every seat that saw the face just before the move still sees it ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)). A shuffle and a move from or to any other zone clear the set.
 - A move into the same container still takes the piece out and puts it back, and raises `leave` and `enter`. A stack receives it on top again, a set at the end, and `slots` in the lowest empty slot. The reveal set and the epoch stay ([SPEC.md section 7](SPEC.md#7-effects)).
 - The piece reaches its destination before either event is raised. Both `when` conditions see the piece in the destination ([SPEC.md section 10.2](SPEC.md#102-patterns)).
 - The `zone` parameter of `leave` and `enter` is the zone instance, also for a spatial zone.
@@ -681,41 +736,74 @@ fn relocate(s: &mut State, cx: &mut Cx, id: u32, dest: Dest) -> Result<(), Fault
 
 ```rust
 fn exec_ask(s: &mut State, cx: &mut Cx, a: &Ask) -> Result<(), Fault> {
+    let mut asks = vec![];
+    match &a.each {
+        None => asks.push(pending(cx, a)?),
+        Some(e) => {
+            let seats = dedupe(eval(&e.players)?);      // once, keeping the first of each, in the order of S
+            cx.charge(seats.len())?;
+            for p in seats {
+                asks.push(with_local(&e.binder, p, || pending(cx, a))?);   // `player` is Local(e.binder)
+            }
+        }
+    }
+    if asks.iter().all(|q| q.answer.is_some()) {        // every answer automatic, or an empty S
+        bind(&a.bind, result(a.each.is_some(), &asks));
+        return Ok(());
+    }
+    let seq = new_seq(s);
+    s.exec.waiting = Some(Waiting { ask: a.id.clone(), seq, each: a.each.is_some(), asks });
+    Ok(())
+}
+
+fn pending(cx: &mut Cx, a: &Ask) -> Result<Pending, Fault> {
     let player = eval(&a.player)?;
     let (lo, hi) = match a.pick.count {                 // evaluated in field order
         One => (1, 1),
         Exact(n) => { let n = eval(n)?; (n, n) }
         Range(lo, hi) => (eval(lo)?, eval(hi)?),
         UpTo(n) => (0, eval(n)?),
+        Order => (0, i32::MAX),                         // clipped to the option count below
     };
     let options = dedupe(eval(&a.pick.from)?);          // keep the first of equal elements (SPEC.md section 7.1)
     cx.charge(options.len())?;
     let m = options.len() as i64;
     let (lo, hi) = (max(lo as i64, 0), min(hi as i64, m));
     if lo > hi { return fault(NoAnswer) }               // for pick 1 this means m == 0
-    let count = if a.pick.count == One { Count::One } else { Count::Sizes { lo, hi } };
+    let count = match a.pick.count { One => Count::One, Order => Count::Order, _ => Count::Sizes { lo, hi } };
     let unique = match count {
         Count::One => m == 1,
         Count::Sizes { lo, hi } => lo == hi && (lo == 0 || lo == m),
+        Count::Order => m <= 1,
     };
     if unique && a.public_options {                     // false when the field is absent
-        let choice = only_answer(&options, count);      // the element, [], or every option
-        bind(&a.bind, choice.clone());
-        emit(Answer { player, ask: a.id.clone(), choice, auto: true });
-        return Ok(());
+        let choice = only_answer(&options, count);      // the element, [], or every option in order
+        emit(Answer { player, ask: a.id.clone(), choice: choice.clone(), auto: true });
+        return Ok(Pending { player, options, count, answer: Some(choice), auto: true });
     }
-    let seq = new_seq(s);
-    s.exec.waiting = Some(Waiting { ask: a.id.clone(), seq, player, options, count });
-    Ok(())
+    Ok(Pending { player, options, count, answer: None, auto: false })
+}
+
+fn result(each: bool, asks: &[Pending]) -> Value {
+    if !each { return asks[0].answer.clone().unwrap() }
+    let mut entries = vec![List(vec![]); player_count()];   // [] for a player outside S
+    for q in asks {
+        let v = q.answer.clone().unwrap();
+        entries[q.player] = if q.count == Count::One { List(vec![v]) } else { v };
+    }
+    Map(entries)                                            // map Player to list of T, in seat order
 }
 ```
 
-- The number of valid answers is `m` for `pick 1`, and the sum of `C(m, k)` for `k` from `lo` to `hi` otherwise. It is exactly 1 in the cases `unique` names.
+- The number of valid answers is `m` for `pick 1`, `m!` for `pick order`, and the sum of `C(m, k)` for `k` from `lo` to `hi` otherwise. It is exactly 1 in the cases `unique` names.
 - `public_options` is the checker's proof that the option set and the count read only public data ([SPEC.md section 7.1](SPEC.md#71-ask), [ir-schema.md section 7.2](ir-schema.md#72-ask)).
 - The waiting ask keeps the evaluated options, so the answer is checked against them without evaluating anything again. Nothing runs between the suspension and the answer, so the state they were computed from does not change.
+- `with_local` binds the player to the binder of `P` while one `pending` runs. The binding is not stored in the frame, because no statement after the ask can name `P`.
+- An `ask each` charges the evaluation of `S`, one step per player of `S`, and one `pending` per player. That is the cost of one ask for each player ([SPEC.md section 7.2](SPEC.md#72-asks-to-several-players)).
+- An automatic answer emits its record at once, to the asked seat only. It needs no number.
 - An ask reached during `init` is the fault `SetupAsk`. The checker rejects every such ask, also one in a trigger that `setup` starts (`E0402`).
 
-When the answer arrives, [section 9.2](#92-the-procedure) binds it to `a.bind` in the top frame, clears `waiting`, and continues the statement loop. The top frame's `next` already points past the ask.
+When the last answer arrives, [section 9.2](#92-the-procedure) binds `result` to `a.bind` in the top frame, clears `waiting`, and continues the statement loop. The top frame's `next` already points past the ask.
 
 ## 6. The trigger queue
 
@@ -844,7 +932,7 @@ fn advance(s: &mut State, cx: &mut Cx) -> Result<(), Fault> {
 
 `step_frame` runs one stage of the top frame, as sections 7.3 to 7.6 define. It returns `Stop::Decision` when it creates a decision, and `Stop::Continue` otherwise.
 
-**End check after an answer.** [SPEC.md section 12.4](SPEC.md#124-resolving-a-move) checks the end clauses after every move resolves, and after an answer to an ask in a trigger that a flow event started, when the resumed work finishes. For an answer, the resumed work is done when it empties `exec`. If the next stage of the flow is itself an end check, or is an action body that will raise `action_done` and then check, the extra check is skipped. `next_step_checks(s)` is true when the top cursor frame is `Turns` at stage `Body`, `Done`, or `Ended`, `Simultaneous` at stage `Body` or `Done`, or `Do` at stage `After`. In the other cases, such as an ask in a `turn_start` or `phase_start` trigger, the engine checks the end clauses at once. So every answer leads to exactly one end check before the next decision.
+**End check after an answer.** [SPEC.md section 12.4](SPEC.md#124-resolving-a-move) checks the end clauses after every move resolves, and after an answer to an ask in a trigger that a flow event started, when the resumed work finishes. For an answer, the resumed work is done when it empties `exec`. If the next stage of the flow is itself an end check, or is an action body that will raise `action_done` and then check, the extra check is skipped. `next_step_checks(s)` is true when the top cursor frame is `Turns` or `Single` at stage `Body`, `Done`, or `Ended`, `Simultaneous` at stage `Resolve`, `Body`, or `Done`, or `Do` at stage `After`. In the other cases, such as an ask in a `turn_start` or `phase_start` trigger, the engine checks the end clauses at once. So every answer leads to exactly one end check before the next decision.
 
 ### 7.3 Container nodes
 
@@ -856,7 +944,7 @@ fn advance(s: &mut State, cx: &mut Cx) -> Result<(), Fault> {
 | --- | --- |
 | `Start` | Set stage `Body`. `raise(phase_start(name), None)`. |
 | `Body` | `step_body`. When the body is finished, set stage `End` and `raise(phase_end(name), None)`. |
-| `End` | Pop. |
+| `End` | `end_check_after(name)`. Pop. |
 
 **Rounds.**
 
@@ -899,8 +987,8 @@ The `Turns` frame keeps the seat of the next position (`seat`), the number of po
 | `Started` | If `actions` exists, evaluate it with current `seat` and set `limit`. Set stage `Choose`. |
 | `Choose` | If `end_turn` is set, or `limit` is set and `done >= limit`, set stage `End`. Otherwise search for the first legal move of the turn ([section 8.2](#82-domains-and-the-canonical-search)). If none exists, `emit(NoLegalMove { p: seat })` and set stage `End`. Otherwise set stage `Await { seq: new_seq(s) }` and return `Stop::Decision`. |
 | `Await` | Only `apply` leaves this stage ([section 9.2](#92-the-procedure)). |
-| `Body { action }` | The action body has finished. Set stage `Done`. `raise(action_done(action, seat), Some(seat))`. |
-| `Done` | `done += 1`, `moved = true`. `end_check`. Set stage `Choose`. |
+| `Body { action }` | The action body has finished. If `action` is not in the node's `free` list, `done += 1`. Set stage `Done`. `raise(action_done(action, seat), Some(seat))`. |
+| `Done` | `moved = true`. `end_check`. Set stage `Choose`. |
 | `End` | Set stage `Ended`. `raise(turn_end(seat), Some(seat))`. |
 | `Ended` | `end_check`. If `moved`, `idle = 0`, otherwise `idle += 1`. `positions += 1`, `seat = step(seat)`, `turn = None`, stage `Position`. If `idle == n`, pop. |
 
@@ -910,30 +998,46 @@ The `Turns` frame keeps the seat of the next position (`seat`), the number of po
 - With `once`, the node visits exactly `n` positions, skipped ones included.
 - The current player is `seat` from the raise of `turn_start` until the frame leaves `Ended`.
 - A turn without `actions` lasts until `end turn` or until the player has no legal move ([SPEC.md section 8.3](SPEC.md#83-turns)).
-- Without `allow`, the turn offers every action that is not simultaneous, in declaration order.
+- Without `allow`, the turn offers every action that is not simultaneous, in declaration order. With `allow`, it offers the actions of `allow` and `free`, in declaration order.
+
+**Single.** A `Single` frame runs `turn E:` ([SPEC.md section 8.2](SPEC.md#82-turn-order)). It uses the stages of `Turns` except `Position`.
+
+| Stage | Step |
+| --- | --- |
+| `Start` | Evaluate `player` with no current player. Set `seat` to its seat, `turn = Some(Turn::default())`, checked `turn_number += 1`, stage `Started`, and `raise(turn_start(seat), Some(seat))`. |
+| `Started`, `Choose`, `Await`, `Body`, `Done`, `End` | As for `Turns`. |
+| `Ended` | `end_check`. Pop. |
 
 ### 7.6 Simultaneous
 
 | Stage | Step |
 | --- | --- |
-| `Start` | Evaluate `for` with no current player. Drop duplicate players and sort by seat. For each player in seat order, search for a first legal move among the actions of the node in declaration order, with that player current. A player with none is left out: `emit(LeftOut { p })`. If nobody is left, pop. Otherwise set `participants`, set `subs` to one `None` and `replacements` and `counters` to one 0 per participant, set stage `Collect { seq: new_seq(s) }`, and return `Stop::Decision`. |
+| `Start` | Evaluate `for` with no current player. Drop repeated players, keeping the first of each, in the order of `for`. Without `per`, for each player in that order, search for a first legal move among the actions of the node in declaration order, with that player current. A player with none is left out: `emit(LeftOut { p })`. With `per`, for each player in that order, evaluate the `per` lambda with the player as its argument and no current player, and drop repeated elements, keeping the first of each. Keep each element `e` for which some action, in declaration order, passes the membership test of `e` against its first parameter, as `check_args` tests one argument ([section 8.4](#84-validating-a-move)), and then `search` with `args = [e]` finds a leaf, with that player current ([section 8.2](#82-domains-and-the-canonical-search)). A player with no element left is left out: `emit(LeftOut { p })`. The steps are the sum over the players and the elements. If nobody is left, pop. Otherwise set `participants`, set `elems` to the element list of each participant when the node has `per`, set `subs` to one `None` and `replacements` and `counters` to one 0 per participant, set stage `Collect { seq: new_seq(s) }`, and return `Stop::Decision`. |
 | `Collect` | Only `apply` leaves this stage. |
-| `Resolve` | If `i == participants.len()`, pop. Otherwise validate `subs[i]` against the state now, with `participants[i]` current ([section 8.4](#84-validating-a-move)). If it is not legal, also because its check faults ([section 8.2](#82-domains-and-the-canonical-search)), `emit(Void { .. })` and `i += 1`. If it is legal, push a frame for the action body with the parameters bound and current `participants[i]`, and set stage `Body`. |
-| `Body` | Set stage `Done`. `raise(action_done(action, p), Some(p))` for the submission at `i`. |
-| `Done` | `end_check`. `i += 1`. Set stage `Resolve`. |
+| `Resolve` | If `i == participants.len()`, `end_check`, then pop. If `j` is the number of orders of `subs[i]`, set `i += 1` and `j = 0`. Otherwise validate order `j` of `subs[i]` against the state now, with `participants[i]` current, as one check on a counter of its own, so its steps do not count toward the resolution ([section 8.4](#84-validating-a-move)). If it is not legal, also because its check faults or runs past its budget ([section 8.2](#82-domains-and-the-canonical-search)), `emit(Void { .. })` for that order and `j += 1`. If it is legal and the action has `after`, the state becomes the trial state that validation found, and the engine emits the trial's records in the order they were raised ([section 9.2](#92-the-procedure)). If it is legal without `after`, push a frame for the action body with the parameters bound and current `participants[i]`. In both legal cases, set stage `Body`. |
+| `Body` | Set stage `Done`. `raise(action_done(action, p), Some(p))` for order `j` of the submission at `i`. |
+| `Done` | `j += 1`. Set stage `Resolve`. |
 
-`apply` stores each submission at stage `Collect`. Every participant may submit again until the reveal, and the new submission replaces the old one ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Each `submit` carries the submitter's counter. `apply` ignores a `submit` whose counter is not above the participant's entry in `counters`, and stores the counter of each accepted one ([SPEC.md section 12.2](SPEC.md#122-decision-points)). `replacements` counts the replacements of each participant. `apply` rejects a replacement after the 20th, and no replacement counts toward the move limit. When every participant has one, `apply` emits one `SubmissionShown` record per participant in seat order, sets `i = 0`, and sets stage `Resolve` ([section 9.2](#92-the-procedure)). Resolution therefore runs in seat order from seat 0 ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). A void submission raises no `action_done` and gets no end check.
+`apply` stores each submission at stage `Collect`. Every participant may submit again until the reveal, and the new submission replaces the old one ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Each `submit` carries the submitter's counter. `apply` ignores a `submit` whose counter is not above the participant's entry in `counters`, and stores the counter of each accepted one ([SPEC.md section 12.2](SPEC.md#122-decision-points)). `replacements` counts the replacements of each participant. `apply` rejects a replacement after the 20th, and no replacement counts toward the move limit. When every participant has one, `apply` emits one `SubmissionShown` record per participant in the order of `participants`, sets `i = 0` and `j = 0`, and sets stage `Resolve` ([section 9.2](#92-the-procedure)). Resolution therefore runs in the order of `for S`, and the orders of a sheet in list order ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). A void order raises no `action_done`. The node has one end check, at stage `Resolve` after the last order, so an end clause never sees the results of only some submissions.
 
 ### 7.7 End checks
 
 ```rust
-fn end_check(s: &mut State, cx: &mut Cx) -> Result<(), Fault> {
+fn end_check(s: &mut State, cx: &mut Cx) -> Result<(), Fault> { check_clauses(s, cx, None) }
+
+fn end_check_after(s: &mut State, cx: &mut Cx, phase: &str) -> Result<(), Fault> { check_clauses(s, cx, Some(phase)) }
+
+fn check_clauses(s: &mut State, cx: &mut Cx, phase: Option<&str>) -> Result<(), Fault> {
+    let turn = current_of(s);                     // exec is empty, so this is the seat of the running turn, if any
     for (k, e) in ends().enumerate() {
-        if eval(&e.when, no_current)?.as_bool() {
+        if e.after.as_deref() != phase { continue }
+        if e.reads_current && turn.is_none() { continue }
+        if eval(&e.when, turn)?.as_bool() {
             let kind = match &e.outcome {
-                Winner(who) => Winners(sorted_unique_seats(eval(who, no_current)?)),
+                Winner(who) => Winners(sorted_unique_seats(eval(who, turn)?)),
                 Draw => Draw(Clause),
-                Rank(keys) => Ranks(rank(keys)?),
+                Rank(keys) => Ranks(rank(keys, turn)?),
+                Score(value) => Score(eval(value, turn)?.as_int()),
             };
             finish(s, Outcome { clause: Some(k), kind });
             return Ok(());
@@ -943,11 +1047,13 @@ fn end_check(s: &mut State, cx: &mut Cx) -> Result<(), Fault> {
 }
 ```
 
-`rank` evaluates every key for seat 0, then every key for seat 1, and so on. Key tuples compare lexicographically, larger first. The rank of a seat is 1 plus the number of seats with a strictly larger tuple, so equal tuples share a rank and the next rank skips: 1, 1, 3 ([SPEC.md section 11](SPEC.md#11-end-conditions)). `winner` with an empty collection gives `Winners([])`, which means that every player loses.
+`rank` evaluates every key for seat 0, then every key for seat 1, and so on. Key tuples compare lexicographically, larger first. The rank of a seat is 1 plus the number of seats with a strictly larger tuple, so equal tuples share a rank and the next rank skips: 1, 1, 3 ([SPEC.md section 11](SPEC.md#11-end-conditions)). `winner` with an empty collection gives `Winners([])`, which means that every player loses. `score` gives every seat rank 1 and keeps the value as the shared score ([SPEC.md section 11](SPEC.md#11-end-conditions)).
+
+`turn` is the current player of the clauses: the seat of the running turn when the top cursor frame is a `Turns` or `Single` frame with a turn, and absent otherwise. A clause with `reads_current` is skipped where it is absent ([SPEC.md section 11](SPEC.md#11-end-conditions)). `end_check_after` takes only the clauses whose `after` names the phase, and `end_check` only the clauses without `after`.
 
 `finish` sets `status = Finished(outcome)` and emits `Finished`. The cursor and `exec` keep whatever they hold. `exec` is always empty at an end check.
 
-End checks happen at exactly these points: `Turns` stages `Done` and `Ended`, `Simultaneous` stage `Done`, `Do` stage `After`, the finished flow, and the end check after an answer ([section 7.2](#72-advance)).
+End checks happen at exactly these points: `Turns` and `Single` stages `Done` and `Ended`, `Simultaneous` stage `Resolve` after the last order, `Do` stage `After`, the finished flow, and the end check after an answer ([section 7.2](#72-advance)). `Phase` stage `End` runs `end_check_after`.
 
 ## 8. Decisions and moves
 
@@ -956,9 +1062,10 @@ End checks happen at exactly these points: `Turns` stages `Done` and `Ended`, `S
 ```rust
 fn decision(s: &State) -> DecisionOrResult {
     if let Finished(o) = &s.status { return Result(o) }
-    if let Some(w) = &s.exec.waiting { return Ask { seq: w.seq, player: w.player, ask: w.ask } }
+    if let Some(w) = &s.exec.waiting { return Ask { seq: w.seq, ask: w.ask, waiting: seats_without_answer(&w.asks) } }
     match s.cursor.last() {
         Some(Turns { stage: Await { seq }, seat, .. }) => Turn { seq, player: seat },
+        Some(Single { stage: Await { seq }, seat, .. }) => Turn { seq, player: seat },
         Some(Simultaneous { stage: Collect { seq }, participants, subs, .. }) =>
             Simultaneous { seq, participants, submitted: seats_with_some(subs) },
         _ => unreachable!(),
@@ -966,9 +1073,9 @@ fn decision(s: &State) -> DecisionOrResult {
 }
 ```
 
-After `init` or `apply` returns a running state, exactly one of these cases holds.
+After `init` or `apply` returns a running state, exactly one of these cases holds. The `waiting` of an ask lists the seats of `asks` without an answer, in the order of `asks`. It holds one seat for a plain `ask`.
 
-`new_seq(s)` adds 1 to `last_seq` and returns it. The first decision of a match has sequence number 1. Every turn decision and every suspended ask gets a new number. A simultaneous node gets one number for its whole collection, and every submission and replacement answers that number ([ir-schema.md section 14.2](ir-schema.md#142-move-records)). An automatic answer gets no number.
+`new_seq(s)` adds 1 to `last_seq` and returns it. The first decision of a match has sequence number 1. Every turn decision and every suspended ask gets a new number. An `ask each` gets one number for all its asked seats, and each seat answers that number once. A simultaneous node gets one number for its whole collection, and every submission and replacement answers that number ([ir-schema.md section 14.2](ir-schema.md#142-move-records)). An automatic answer gets no number.
 
 ### 8.2 Domains and the canonical search
 
@@ -977,7 +1084,7 @@ The domain of an action parameter is split into a source and a filter. If `Binde
 Two kinds of source produce their elements lazily during a search:
 
 - a `Range` node: charge 1 for the node, evaluate `lo` and `hi`, then produce the integers in order, charging 1 for each,
-- a `BCall` of `subsets`: charge 1 for the `BCall` and 1 for its `Range` argument, evaluate the collection and the bounds, then produce the sub-lists in canonical order, charging the size of each.
+- a `BCall` of `subsets` or `bags`: charge 1 for the `BCall` and 1 for its `Range` argument, evaluate the collection and the bounds, then produce the lists in canonical order, charging the size of each and the nesting charge of its elements ([section 4.2](#42-steps)). `bags` also charges the count of the collection before the first list.
 
 Every other source is evaluated fully with the charges of [section 4](#4-expression-evaluation).
 
@@ -995,15 +1102,12 @@ fn first_legal(s: &State, cx: &mut Cx, actions: &[u32], p: u32) -> Result<Option
 fn search(s: &State, cx: &mut Cx, a: u32, p: u32, args: &mut Vec<Value>) -> Result<bool, Fault> {
     let params = &action(a).params;
     if args.len() == params.len() {
-        return Ok(match &action(a).when {
-            Some(w) => candidate(cx, a, |cx| eval(w, args, p, cx))?.map_or(false, |v| v.as_bool()),
-            None => true,
-        });
+        return Ok(candidate(cx, a, |cx| complete(s, cx, a, p, args))?.map_or(false, |l| l.legal));
     }
     let (src, pred) = split_domain(&params[args.len()]);
     if pred.is_some() { cx.charge(1)? }                   // the Filter node
     let Some(vs) = candidate(cx, a, |cx| candidates(src, args, p, cx))? else { return Ok(false) };
-    for v in vs {                                         // lazy for Range and subsets
+    for v in vs {                                         // lazy for Range, subsets, and bags
         if let Some(f) = pred {
             cx.charge(1)?;                                // the element charge of Filter
             let keep = candidate(cx, a, |cx| eval_lambda(f, &v, args, p, cx))?;
@@ -1016,24 +1120,56 @@ fn search(s: &State, cx: &mut Cx, a: u32, p: u32, args: &mut Vec<Value>) -> Resu
     Ok(false)
 }
 
-// One candidate check: a domain for a prefix of arguments, a `where` for one value, or `when` for a tuple.
+// One candidate check: a domain for a prefix of arguments, a `where` for one value, `when` for a tuple,
+// or the check of one move (section 8.4).
 fn candidate<T>(cx: &mut Cx, a: u32, check: impl FnOnce(&mut Cx) -> Result<T, Fault>) -> Result<Option<T>, Fault> {
-    let outer = cx.candidate_limit.replace(cx.steps + cx.max_steps);   // a budget of its own
+    let outer = cx.candidate_limit.replace(narrow(cx.candidate_limit, cx.steps + cx.max_steps));   // a budget of its own
     let r = check(cx);
     cx.candidate_limit = outer;
     match r {
         Ok(v) => Ok(Some(v)),
-        Err(StepLimit) if cx.resolution_spent() => Err(StepLimit),     // the resolution's own budget
+        Err(StepLimit) if cx.resolution && cx.steps > cx.max_steps => Err(StepLimit),   // the resolution is spent
+        Err(StepLimit) if outer.is_some_and(|l| cx.steps > l) => Err(StepLimit),        // the check around it is spent
         Err(kind) => { cx.diagnostics.push(CandidateFault { action: a, kind }); Ok(None) }
     }
 }
+
+// The budget of a check inside another check never passes the budget of the outer one.
+fn narrow(outer: Option<u32>, own: u32) -> u32 { outer.map_or(own, |l| l.min(own)) }
+
+struct Leaf { legal: bool, trial: Option<(State, Vec<Record>)> }
+
+// `when`, then the trial of `after`, for one complete tuple, inside one candidate check.
+fn complete(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<Leaf, Fault> {
+    if let Some(w) = &action(a).when {
+        if !eval(w, args, p, cx)?.as_bool() { return Ok(Leaf { legal: false, trial: None }) }
+    }
+    let Some(after) = &action(a).after else { return Ok(Leaf { legal: true, trial: None }) };
+    let (t, records) = trial(s, cx, a, p, args)?;
+    let legal = eval_on(&t, after, args, p, cx)?.as_bool();
+    Ok(Leaf { legal, trial: legal.then(|| (t, records)) })
+}
+
+fn trial(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<(State, Vec<Record>), Fault> {
+    let mut t = s.clone();                                // or an undo log (section 9.1)
+    t.exec.frames.clear();                                // can_act may run inside a running body
+    t.exec.queue.clear();
+    let outer = std::mem::take(&mut cx.records);          // the trial's records stay apart
+    push_body(&mut t, a, args, Some(p));
+    let r = run_exec(&mut t, cx);                         // cannot suspend: E0306
+    let records = std::mem::replace(&mut cx.records, outer);
+    r?;
+    Ok((t, records))
+}
 ```
 
-The search runs with `p` as the current player. During a resolution, every search this document calls for charges its steps to the resolution. Engines must follow this procedure during a resolution, including the order of `where` and `when`. SPEC.md lets an implementation evaluate conditions early when it builds the move tree, but inside a resolution the step count follows this canonical evaluation ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
+The search runs with `p` as the current player. During a resolution, every search this document calls for charges its steps to the resolution. Engines must follow this procedure during a resolution, including the order of `where` and `when`. SPEC.md lets an implementation evaluate conditions early, but inside a resolution and in a page of the move tree the step count follows this canonical evaluation ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
 
-**Candidate faults.** A rule fault while the engine checks one candidate makes that candidate not legal, and the search goes on ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). A fault in the domain of a parameter, given the arguments before it, removes every value of that parameter. A fault in `where` removes that value. A fault in `when` removes that argument tuple. The engine records each such fault in the diagnostics of the call, as `CandidateFault { action, kind }`. The steps that the check charged before the fault stay charged. The canonical search, the move tree ([section 8.3](#83-the-move-tree)), and validation ([section 8.4](#84-validating-a-move)) all follow this rule. So a player whose move would make the check fault gets a rejection, and the match goes on.
+**Trials.** A complete tuple of an action with `after` passes `when` and then its trial, in one candidate check with one budget ([SPEC.md section 9.4](SPEC.md#94-legality-after-the-move)). `trial` runs the body on a copy of the state with an empty frame stack and an empty queue, and runs the queue after each statement as `run_exec` does. It stops when the frames and the queue are empty. That is before `action_done`, because only the flow raises it ([section 7.5](#75-turns)). `eval_on` evaluates `after` on the copy. A trial charges what the body, its triggers, and `after` charge, and nothing for the copy. The search drops the copy and its records. Only `apply` keeps them ([section 9.2](#92-the-procedure)). New pieces of a dropped copy take ids that the state never sees, so later ids do not depend on how many trials ran ([section 2.3](#23-piece-ids)). A trial reads no stream and no player, so every engine finds the same legal set and charges the same steps.
 
-**Candidate budgets.** Each candidate check has a step budget of its own, equal to the step limit ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). `cx.charge` fails with `StepLimit` when the steps pass `cx.candidate_limit`, and also, inside a resolution, when they pass the resolution's limit. A check that runs past its own budget makes that candidate not legal, like any other fault. Only a resolution that runs past its own limit ends as a rule fault. Validation and move tree pages run outside every resolution, so for them a heavy candidate is only not legal. A player therefore cannot stop a match with a move whose check is expensive.
+**Candidate faults.** A rule fault while the engine checks one candidate makes that candidate not legal, and the search goes on ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). A fault in the domain of a parameter, given the arguments before it, removes every value of that parameter. A fault in `where` removes that value. A fault in `when` or in the trial of `after` removes that argument tuple. The engine records each such fault in the diagnostics of the call, as `CandidateFault { action, kind }`. The steps that the check charged before the fault stay charged. The canonical search, the move tree ([section 8.3](#83-the-move-tree)), and validation ([section 8.4](#84-validating-a-move)) all follow this rule. So a player whose move would make the check fault gets a rejection, and the match goes on.
+
+**Candidate budgets.** Each candidate check has a step budget of its own, equal to the step limit ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). `cx` holds one step counter. `Cx::new` makes the counter of a resolution, with `cx.resolution` true. `Cx::check` makes a counter outside every resolution, which starts at 0 and has `cx.resolution` false. `Cx::page` makes the counter of a page of the move tree ([section 8.3](#83-the-move-tree)), which is the same with `cx.candidate_limit` set to the step limit. `cx.charge` fails with `StepLimit` when the steps pass `cx.candidate_limit`, and also, on the counter of a resolution, when they pass `cx.max_steps`. A check that runs past its own budget makes that candidate not legal, like any other fault. A check inside another check, such as the search of `can_act` inside `when`, gets the smaller of its own budget and the budget of the outer check. So a nested check never widens a budget, and a check stays within its own budget whatever order its operands run in. A `StepLimit` passes out of `candidate` when the steps have also passed the budget of the outer check, which then fails as a whole, or on the counter of a resolution whose steps have passed its limit, and then the resolution ends as a rule fault. Validation and move tree pages run outside every resolution, so for them a heavy candidate is only not legal. A player therefore cannot stop a match with a move whose check is expensive.
 
 For example, a hand holds cards of rank 3 and rank 5, and an action has the domain `c in current.hand where c.rank // (c.rank - 5) > 0`. The filter faults with `DivZero` on the rank 5 card. That card is not legal, the diagnostics hold one `CandidateFault`, and the rank 3 card is tested as usual. The match does not stop.
 
@@ -1042,23 +1178,31 @@ For example, a hand holds cards of rank 3 and rank 5, and an action has the doma
 `legal(state, player, path, start, limit)` returns one page of the move tree of [SPEC.md section 13.1](SPEC.md#131-the-move-tree). It changes nothing and charges nothing to any resolution.
 
 - For a turn or a simultaneous decision, the children of the root are the actions with a legal move, in declaration order. The children of an action, or of a parameter value, are the legal values of the next parameter in domain order. A child is listed only when the canonical search below it finds a leaf.
-- For an ask, the children of the root are the valid answers: each option for `pick 1`, and each selection by ascending size and then by positions in lexicographic order otherwise.
-- `start` and `limit` select a run of children. The page reports whether more children follow. The host picks `limit` to stay within the move budget of [SPEC.md section 18](SPEC.md#18-limits).
+- For a `per` decision, the children of the root are the elements of the seat's list in `elems`, in list order. The children of an element are the actions with a legal order for it, in declaration order, and below an action come the legal values of the second and later parameters. The first step of a path is the index of the element.
+- For an ask, the tree of a seat comes from its own `Pending`. The children of the root are the valid answers: each option for `pick 1`, and each selection by ascending size and then by positions in lexicographic order otherwise. For `Count::Order`, the children of the root are the options, and the children of a node are the options not yet on its path, in option order. A leaf is a complete order.
+- `start` and `limit` select a run of children. `start` is a position in the order of the candidates of the node: the actions of the decision, the values of the domain of the next parameter, the elements, or the options. The page tests the candidates from `start` on, in that order, and lists each one with a leaf below it, until it has `limit` children or no candidate is left. The page reports whether more candidates follow, and the position of the first one that it has not finished, which is the `start` of the next page. The host picks `limit` to stay within the move budget of [SPEC.md section 18](SPEC.md#18-limits).
 - Values in the page are projected for the player. A piece is a piece view of its current container ([section 11.2](#112-visibility-of-a-piece)), an id or a zone handle, so the client can name it in a move ([section 11.6](#116-pieces-in-incoming-moves)). A removed piece is a token ([section 11.4](#114-project)), which no move can name.
 
-Building the tree outside a resolution may use any order of evaluation, as long as the children are the same. A rule fault in a candidate check removes that candidate, as in the canonical search ([section 8.2](#82-domains-and-the-canonical-search)). The page carries these candidate faults, and the host adds them to the match diagnostics. The match goes on ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
+**Page budget.** A page runs outside every resolution, on a counter of its own. `Cx::page` makes it: it starts at 0, and its `cx.candidate_limit` is the step limit. So the whole page is one step budget, and every candidate check in it gets at most what is left of that budget ([section 8.2](#82-domains-and-the-canonical-search)). The page charges what the canonical search charges for the domain of the node and below each candidate it tests, and each element that a lazy source produces from `start` on. When the budget runs out, the page stops. It returns the children that it has found and reports that more candidates follow, from the candidate it was testing. If the budget runs out during the first candidate of a page, that candidate is not listed and the next page starts after it, so every page moves on. A page of an ask charges nothing, because the check of an answer charges nothing ([section 8.4](#84-validating-a-move)).
+
+A page follows the canonical search, including the order of `where` and `when`, so its steps, and the candidate at which its budget runs out, are the same in every engine. A rule fault in a candidate check removes that candidate, as in the canonical search ([section 8.2](#82-domains-and-the-canonical-search)). The page carries these candidate faults, and the host adds them to the match diagnostics. The match goes on ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
 
 ### 8.4 Validating a move
 
-Validation decides whether a move is in the legal set of the current decision. It runs inside `apply` and charges its steps to the resolution.
+Validation decides whether a move is in the legal set of the current decision. `apply` runs it before it accepts the move, so it is not part of the resolution. Each act move, each order of a submission, and each answer is one candidate check ([section 8.2](#82-domains-and-the-canonical-search)), on a counter of its own that starts at 0, with a budget equal to the step limit. A check that runs past its budget makes the move not legal, and the match goes on. Stage `Resolve` checks each order again in the same way ([section 7.6](#76-simultaneous)). The steps of a check never count toward a resolution.
 
 ```rust
-fn valid_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<bool, Fault> {
-    if args.len() != action(a).params.len() { return Ok(false) }
-    Ok(candidate(cx, a, |cx| check_args(s, cx, a, p, args))?.unwrap_or(false))   // section 8.2
+const NOT_LEGAL: Leaf = Leaf { legal: false, trial: None };
+
+fn valid_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Leaf {
+    if args.len() != action(a).params.len() { return NOT_LEGAL }
+    let mut vx = Cx::check(cx.max_steps);                 // a counter of its own, outside every resolution
+    let r = candidate(&mut vx, a, |vx| check_args(s, vx, a, p, args));   // section 8.2
+    cx.diagnostics.append(&mut vx.diagnostics);
+    r.ok().flatten().unwrap_or(NOT_LEGAL)                 // outside a resolution, candidate keeps every fault
 }
 
-fn check_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<bool, Fault> {
+fn check_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<Leaf, Fault> {
     let params = &action(a).params;
     let mut bound = vec![];
     for (k, v) in args.iter().enumerate() {
@@ -1066,32 +1210,33 @@ fn check_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<
         let member = match src {
             Range(lo, hi) => { cx.charge(1)?; let (l, h) = (eval(lo)?, eval(hi)?); is_int_in(v, l, h) }
             Subsets(coll, lo, hi) => { cx.charge(2)?; let c = eval(coll)?; let (l, h) = (eval(lo)?, eval(hi)?);
-                                      cx.charge(c.len())?; is_sublist_in_order(v, &c) && size_in(v, l, h, c.len()) }
-            other => { let c = eval(other, &bound, p)?; contains_charging(&c, v, cx)? }
+                                      is_sublist_in_order(v, &c) && size_in(v, l, h, c.len()) }
+            Bags(coll, lo, hi) => { cx.charge(2)?; let c = eval(coll)?; let (l, h) = (eval(lo)?, eval(hi)?);
+                                      cx.charge(c.len())?; is_multiset_in_order(v, &dedupe(c)) && size_in(v, l, h, i32::MAX) }
+            other => { let c = eval(other, &bound, p)?; c.contains(v) }
         };
-        if !member { return Ok(false) }
+        if !member { return Ok(NOT_LEGAL) }
         if let Some(f) = pred {
             cx.charge(2)?;                                // the Filter node and its one tested element
-            if !eval_lambda(f, v, &bound, p)?.as_bool() { return Ok(false) }
+            if !eval_lambda(f, v, &bound, p)?.as_bool() { return Ok(NOT_LEGAL) }
         }
         bound.push(v.clone());
     }
-    Ok(match &action(a).when { Some(w) => eval(w, &bound, p)?.as_bool(), None => true })
+    complete(s, cx, a, p, &bound)                         // `when`, then the trial (section 8.2)
 }
 ```
 
-Validation tests a lazy source directly. A `Range` source costs its node and its bounds, with no element charge. A `subsets` source costs its two nodes, its arguments, and one step per element of the collection. This is the direct check of a full selection that [SPEC.md section 13.4](SPEC.md#134-budget) asks for.
+A check charges what the canonical search charges in the candidate checks of the same tuple: the domain of each parameter given the arguments before it, the `Filter` node and one element charge for each `where`, the `where` itself, `when`, and the trial of `after`. A test of membership in a domain costs nothing. A `Range` source costs its node and its bounds, with no element charge. A `subsets` or `bags` source costs its two nodes and its arguments, and `bags` also costs the count of its collection, as in the search. This is the direct check of a full selection that [SPEC.md section 13.4](SPEC.md#134-budget) asks for. The search also charges each element that a lazy source produces before it reaches the value. The check does not, because it tests the value directly.
 
-`contains_charging` compares `v` with each element in order, charges 1 per comparison, and stops at the first equal element. `is_sublist_in_order` is true when `v` is a list of distinct positions of `c` in increasing order, compared by equality.
+`is_sublist_in_order` is true when `v` is a list of distinct positions of `c` in increasing order, compared by equality. `is_multiset_in_order` is the same with positions that may repeat, in non-decreasing order.
 
-A fault anywhere in `check_args` makes the move not legal, as for any candidate. The move is rejected, the diagnostics hold the fault, and the state stays as it was ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
+A fault anywhere in `check_args`, the trial included, makes the move not legal, as for any candidate. The move is rejected, the diagnostics hold the fault, and the state stays as it was ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
 
-An answer is valid when it matches the waiting ask. Validation reads only the options that the waiting ask holds, so it cannot fault except by `StepLimit`.
+An answer is valid when it matches the `Pending` of the answering seat. Validation reads only the options that the `Pending` holds, so it cannot fault. It charges nothing, as the move tree charges nothing for the options of an ask, so an engine may test it in any way.
 
-- For `Count::One`, the choice equals one of the options. The engine compares the choice with each option in order and stops at the first equal one. It charges 1 per comparison.
-- For `Count::Sizes { lo, hi }`, the choice is a list whose size is in `lo..=hi`, whose elements equal options at strictly increasing positions. The engine first checks the size, which costs nothing. Then it walks the options and the choice with two indices, `i` over the options and `j` over the choice, both from 0. While `j` is below the size of the choice: if `i` has reached the end of the options, the answer is not valid. Otherwise it compares option `i` with element `j` and charges 1, adds 1 to `j` when they are equal, and adds 1 to `i`. The answer is valid when `j` reaches the size of the choice.
-
-So the charge is the number of comparisons. For the options `[a, b, c, d]` and the choice `[b, d]`, the engine compares `a` with `b`, `b` with `b`, `c` with `d`, and `d` with `d`, which charges 4 steps.
+- For `Count::One`, the choice equals one of the options.
+- For `Count::Sizes { lo, hi }`, the choice is a list whose size is in `lo..=hi`, whose elements equal options at strictly increasing positions.
+- For `Count::Order`, the choice is a list of exactly `m` elements, and each option equals exactly one of them.
 
 ### 8.5 Moves
 
@@ -1100,8 +1245,10 @@ A move is the record of [ir-schema.md section 14.2](ir-schema.md#142-move-record
 ```rust
 struct Move { seq: u32, player: u32, kind: MoveKind, timeout: bool }
 enum MoveKind { Act { action: u32, args: Vec<Value> }, Answer { ask: String, choice: Value },
-                Submit { action: u32, args: Vec<Value>, counter: u32 } }
+                Submit { orders: Vec<Order>, counter: u32 } }
 ```
+
+A submission in a node without `per` has one order. The JSON of [ir-schema.md section 14.2](ir-schema.md#142-move-records) writes that order as `action` and `args`, and a sheet as `orders`.
 
 `counter` is the submitter's own counter ([SPEC.md section 12.2](SPEC.md#122-decision-points)). It starts at 1 in each simultaneous node and grows with each submission. A timeout submission takes the participant's last accepted counter plus 1.
 
@@ -1124,52 +1271,71 @@ A rejected move also leaves the state unchanged. A rejection is not a fault.
 ```rust
 fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Failure> {
     let mut s = s0.clone();
-    let mut cx = Cx::new(max_steps());                    // step counter, records, diagnostics
+    let mut cx = Cx::new(max_steps());                    // the resolution: step counter, records, diagnostics
     if s.status != Running { return Err(Reject(Finished)) }
     let d = decision(&s);
     if mv.seq != d.seq() { return Err(Reject(Stale)) }
+    let mut open = false;                                 // true while an ask each waits for more answers
     match (&mv.kind, d) {
         (Act { action, args }, Turn { player, .. }) if mv.player == player => {
             if !turn_allows(&s, *action) { return Err(Reject(Illegal)) }
             // Validation runs outside the resolution, so every candidate fault, StepLimit included, makes the move illegal.
-            if !valid_args(&s, &mut cx, *action, player, args).map_err(Fault)? { return Err(Reject(Illegal)) }
+            let leaf = valid_args(&s, &mut cx, *action, player, args);
+            if !leaf.legal { return Err(Reject(Illegal)) }
+            let kept = leaf.trial.map(|(t, records)| { s = t; records });   // the trial state, after the body
             s.move_count += 1;
             cx.emit(Act { player, action: *action, args: snaps(args) });
-            push_body(&mut s, *action, args, Some(player));
+            match kept {
+                Some(records) => cx.records.extend(records),             // after the act record, in the order raised
+                None => push_body(&mut s, *action, args, Some(player)),
+            }
             set_turns_stage(&mut s, Body { action: *action });
         }
-        (Answer { ask, choice }, Ask { player, .. }) if mv.player == player => {
-            let w = s.exec.waiting.as_ref().unwrap();
-            if *ask != w.ask || !valid_answer(&mut cx, w, choice).map_err(Fault)? { return Err(Reject(Illegal)) }
+        (Answer { ask, choice }, Ask { waiting, .. }) if waiting.contains(&mv.player) => {
+            let w = s.exec.waiting.as_mut().unwrap();
+            let k = w.asks.iter().position(|q| q.player == mv.player).unwrap();
+            if *ask != w.ask || !valid_answer(&w.asks[k], choice) { return Err(Reject(Illegal)) }   // section 8.4, no charge
             s.move_count += 1;
-            cx.emit(Answer { player, ask: ask.clone(), choice: snap(choice), auto: false });
-            bind_in_top_frame(&mut s, ask_binder(ask), choice.clone());
-            s.exec.waiting = None;
-            cx.resumed = true;
+            w.asks[k].answer = Some(choice.clone());
+            if w.asks.iter().any(|q| q.answer.is_none()) {      // an ask each that waits for other seats
+                cx.emit(Answered { player: mv.player, ask: ask.clone(), choice: snap(choice) });
+                open = true;
+            } else {
+                for q in w.asks.iter().filter(|q| !q.auto) {    // in the order of S
+                    cx.emit(Answer { player: q.player, ask: ask.clone(), choice: snap(q.answer.as_ref().unwrap()), auto: false });
+                }
+                bind_in_top_frame(&mut s, ask_binder(ask), result(w.each, &w.asks));
+                s.exec.waiting = None;
+                cx.resumed = true;
+            }
         }
-        (Submit { action, args, counter }, Simultaneous { participants, submitted, .. }) if participants.contains(&mv.player) => {
+        (Answer { .. }, Ask { .. }) if has_answered(&s, mv.player) => return Err(Reject(Stale)),
+        (Submit { orders, counter }, Simultaneous { participants, submitted, .. }) if participants.contains(&mv.player) => {
             let k = index_of(&participants, mv.player);
             if *counter <= counters(&s)[k] { return Err(Ignored) }   // an old or repeated submission
             let replaced = submitted.contains(&mv.player);
             if mv.timeout && replaced { return Err(Reject(Illegal)) }
             if replaced && replacements(&s)[k] >= 20 { return Err(Reject(ReplaceLimit)) }
-            if !node_lists(&s, *action) { return Err(Reject(Illegal)) }
-            if !valid_args(&s, &mut cx, *action, mv.player, args).map_err(Fault)? { return Err(Reject(Illegal)) }
+            if !sheet_fits(&s, k, orders) { return Err(Reject(Illegal)) }
+            for o in orders {                                     // each against the same state
+                if !node_lists(&s, o.action) { return Err(Reject(Illegal)) }
+                if !valid_args(&s, &mut cx, o.action, mv.player, &o.args).legal { return Err(Reject(Illegal)) }
+            }
             if replaced { replacements_mut(&mut s)[k] += 1 } else { s.move_count += 1 }
             counters_mut(&mut s)[k] = *counter;
-            subs_mut(&mut s)[k] = Some(Submission { action: *action, args: args.clone() });
-            cx.emit(Submitted { player: mv.player, replaced, counter: *counter, action: *action, args: snaps(args) });
+            subs_mut(&mut s)[k] = Some(Submission { orders: orders.clone() });
+            cx.emit(Submitted { player: mv.player, replaced, counter: *counter, orders: snap_orders(orders) });
             if subs(&s).iter().all(Option::is_some) {
                 for (k, p) in participants.iter().enumerate() {
                     let sub = subs(&s)[k].as_ref().unwrap();
-                    cx.emit(SubmissionShown { player: *p, action: sub.action, args: snaps(&sub.args) });
+                    cx.emit(SubmissionShown { player: *p, orders: snap_orders(&sub.orders) });
                 }
-                set_sim(&mut s, Resolve, 0);
+                set_sim(&mut s, Resolve, 0, 0);
             }
         }
         _ => return Err(Reject(WrongMove)),
     }
-    advance(&mut s, &mut cx).map_err(Fault)?;
+    if !open { advance(&mut s, &mut cx).map_err(Fault)? }
     if s.status == Running && s.move_count >= max_moves() {
         finish(&mut s, Outcome { clause: None, kind: Draw(MoveLimit) });
     }
@@ -1178,8 +1344,11 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
 ```
 
 - `push_body` pushes a frame for the action body with each parameter binder bound to its argument and the given current player.
-- The step counter covers validation, the effects, the triggers, and the flow up to the next decision. That is the resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit).
+- For an action with `after`, validation has already run the body in the trial, on the counter of the check. `apply` keeps the trial state and its records, so the body runs once ([SPEC.md section 9.4](SPEC.md#94-legality-after-the-move)), and the resolution goes on from the end of the body. A submission drops its trial when it is stored. Stage `Resolve` runs the trial again on the state of that moment and keeps it ([section 7.6](#76-simultaneous)).
+- The step counter of `cx` starts when the move is accepted. It counts the effects, the triggers, and the flow up to the next decision. That is the resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit). Each check of `valid_args` runs before it, on a counter of its own ([section 8.4](#84-validating-a-move)), so a check never adds to the resolution and never faults the match.
+- `sheet_fits` checks the shape of a submission. Without `per`, it holds one order. With `per`, it holds one order for each element of `elems[k]`, in list order, and order `n` has a first argument equal to element `n`. Each order is then validated on its own against the same state, as one check with a budget of its own, and one order that is not legal rejects the whole submission with `Illegal` ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)).
 - A submission that is not the last one only stores the move. `advance` then finds the `Collect` stage and returns at once.
+- An answer of an `ask each` that is not the last one only stores the answer. The resolution stays suspended, so `apply` does not call `advance`. The last answer emits one `Answer` record for each answer that was not automatic, in the order of `S`, binds the map, and resumes. A second answer from a seat is `Reject(Stale)`, because that seat no longer has an open decision. A plain `ask` closes at its only answer and emits one `Answer`, as before.
 - `Ignored` is not a rejection of the move as illegal. It means that the engine already accepted this submission or a newer one from that participant. The state does not change, and the move does not enter the history ([SPEC.md section 12.2](SPEC.md#122-decision-points)). The counter check comes before every other check of a submission, so it charges no step. A rejected submission does not move the counter.
 - The move count includes every accepted act, answer, and first submission. A replacement does not count, and a participant may replace at most 20 times in one node ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). The move limit ends the match in a draw at once, also while a resolution waits at an ask ([SPEC.md section 18](SPEC.md#18-limits)).
 - The `timeout` mark is metadata of the history. It does not enter the state.
@@ -1188,14 +1357,16 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
 
 ```rust
 fn init(ir: &Ir, options: &Options, seed: [u8; 32]) -> Result<(State, Vec<Record>, Diagnostics), Failure> {
-    check_options(ir, options)?;                // player count in the header range, each option in its type
+    check_options(ir, options)?;                // player count in the header range, each option in its type, every lobby condition true
     let mut cx = Cx::new(max_steps());
     let mut s = State { format: 1, player_count, options: option_values(ir, options),
                         status: Running, rng: Rng { key: seed, position: 0 }, ..empty };
-    create_zones(&mut s, &mut cx)?;             // canonical order, each cell field default evaluated once per instance
+    let seat_sets = eval_seat_sets(ir, &s, &mut cx)?;    // each shown to set, once per owner seat, with `owner` bound
+    create_zones(&mut s, &mut cx)?;             // canonical order, each cell field default evaluated once per instance, also for corners and sides, every store count 0
     for slot in variable_slots() {              // canonical variable slot order
         let v = eval(&slot.decl.init, no_current)?;
-        s.vars.push(coerce(&slot.decl.t, v, &slot.decl.id, &mut cx.diagnostics));
+        s.vars.push(coerce(&slot.decl.t, v, &slot.decl.id, &mut cx)?);
+        s.var_stores.push(0);
     }
     if let Some(setup) = &ir.rules.setup {
         s.exec.frames.push(frame(&setup.body, None));
@@ -1208,9 +1379,10 @@ fn init(ir: &Ir, options: &Options, seed: [u8; 32]) -> Result<(State, Vec<Record
 }
 ```
 
-- Options that the lobby does not give take their default. A value outside its type, or a player count outside the header range, is an error of the call, not a rule fault.
+- Options that the lobby does not give take their default. A per-player option takes its default for each seat that the lobby gives no value. A value outside its type, a player count outside the header range, or a `lobby` condition that is false or faults is an error of the call, not a rule fault. `check_options` evaluates the conditions with a step counter of its own.
+- `eval_seat_sets` evaluates the sets in declaration order, after the options and before the variable initializers. Its steps count toward `init`, and a rule fault in it stops the match before it starts ([SPEC.md section 5.5](SPEC.md#55-setup)).
 - Enum data values are constants of the IR, not part of the state ([section 9.4](#94-enum-data)). `init` does not evaluate them.
-- A cell field default is evaluated once per zone instance and stored in every cell of it, through `coerce`.
+- A cell field default is evaluated once per zone instance and stored in every cell of it, through `coerce` once for each cell, so each cell charges the elements of the value.
 - `init` is one resolution with its own step counter. A rule fault in an initializer or in `setup` stops the match before it starts ([SPEC.md section 5.5](SPEC.md#55-setup)). So does a fault in the rest of `init`, the flow up to the first decision ([Q33](#142-settled-by-the-second-answers)).
 - `setup` drains the queue after each statement like any block ([section 6.2](#62-drain-points)). The end clauses are not checked after `setup`, because SPEC.md lists no end check there.
 
@@ -1276,27 +1448,30 @@ For `uniform(1431655766)`, `limit` is 2863311532. The sixth call rejects word 5 
 
 ### 11.1 Viewers
 
-A viewer is a seat or a spectator. A spectator sees what a player who owns nothing would see ([SPEC.md section 14.7](SPEC.md#147-spectators)). A full-information stream for delayed spectators sees every piece as an id, and is outside this section.
+A viewer is a seat or a spectator. A spectator sees a piece or a variable slot only when every seat sees it ([SPEC.md section 14.7](SPEC.md#147-spectators)). A full-information stream for delayed spectators sees every piece as an id, and is outside this section.
 
 ### 11.2 Visibility of a piece
 
 ```rust
 fn sees(piece: &PieceSnap, viewer: Viewer) -> bool {
+    let v = match viewer {
+        Viewer::Seat(v) => v,
+        Viewer::Spectator => return (0..player_count).all(|v| sees(piece, Viewer::Seat(v))),
+    };
     let vis = zone_decl(piece.zone.zone).vis;
     if vis == CountOnly { return false }
-    if let Viewer::Seat(v) = viewer { if piece.reveal.contains(&v) { return true } }
+    if piece.reveal.contains(&v) { return true }
     match vis {
         Public => true,
         Hidden => false,
-        OwnerOnly => match (piece.zone.owner, viewer) {
-            (Some(o), Viewer::Seat(v)) => o == v,
-            (None, Viewer::Seat(v)) => piece.fields[owner_field(piece.comp)] == Value::Player(v),
-            (_, Viewer::Spectator) => false,
-        },
+        OwnerOnly => owner_seat(piece) == Some(v),
+        ShownTo(k) => seat_set(k, owner_seat(piece)).contains(&v),
         CountOnly => unreachable!(),
     }
 }
 ```
+
+`owner_seat` is the zone owner of a per-player zone, and the `owner` field of the piece in a global zone, or none when the component has no such field. `seat_set(k, o)` is the set of declaration `k` from `seat_sets` for owner `o` ([section 2.4](#24-values-derived-from-the-state)). A spectator sees a piece only when every seat sees it, so the spectator stream never shows a face that some seat cannot see. A piece revealed to every player reaches spectators too.
 
 A `count_only` zone shows only its count, reveals included ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)).
 
@@ -1315,7 +1490,7 @@ message = "komaji-handle-v1"            16 ASCII bytes
 
 `handle_key` is the per-match 32-byte key of the match host. It is not the seed.
 
-The epoch of a piece starts at 0 when `put` creates it. It grows by 1 each time the piece enters a different container ([section 5.4](#54-moving-a-piece)) and each time its zone is shuffled. [SPEC.md section 14.3](SPEC.md#143-piece-identity-in-projections) renews a handle in three cases: the piece enters a container the viewer cannot see, its zone is shuffled, or its reveal for that viewer ends. A reveal ends only through a move to another container or a shuffle. So each case comes with a new epoch. While a piece stays in one container, its epoch stays, so its handle for each viewer stays. Handles for different viewers differ, because the viewer is part of the message.
+The epoch of a piece starts at 0 when `put` creates it. It grows by 1 each time the piece enters a different container ([section 5.4](#54-moving-a-piece)) and each time its zone is shuffled. [SPEC.md section 14.3](SPEC.md#143-piece-identity-in-projections) renews a handle in three cases: the piece enters a container the viewer cannot see, its zone is shuffled, or its reveal for that viewer ends. A reveal ends only through a shuffle or a move that clears the reveal set ([section 5.4](#54-moving-a-piece)). So each case comes with a new epoch. A move between two `Hidden`, `OwnerOnly`, or `ShownTo` containers keeps the set and still raises the epoch. A viewer in the set sees the piece as its id before and after the move, so the new epoch renews the handle only for the viewers who cannot see the piece. While a piece stays in one container, its epoch stays, so its handle for each viewer stays. Handles for different viewers differ, because the viewer is part of the message.
 
 Example: `handle_key` of 32 bytes `0x42`, piece 57, seat 1, epoch 3. The message is `6b6f6d616a692d68616e646c652d763100000039000000000100000003`, and the handle is `h:6055b7319373981028118b34822ef957`. This value comes from Python's `hmac` and `hashlib` modules.
 
@@ -1324,9 +1499,9 @@ Example: `handle_key` of 32 bytes `0x42`, piece 57, seat 1, epoch 3. The message
 `project(state, viewer)` returns:
 
 - `player_count`, the options, `turn_number`, `round_number`, `current_of(state)`, the status and outcome, and the seed hash,
-- each variable slot that the viewer may see ([SPEC.md section 14.2](SPEC.md#142-variable-visibility)): a `public` slot for everyone, an `owner_only` slot for its owner, and no `hidden` slot,
+- each variable slot that the viewer may see ([SPEC.md section 14.2](SPEC.md#142-variable-visibility)): a `public` slot for everyone, an `owner_only` slot for its owner, a `shown to` slot for each seat in its set and for spectators when the set holds every seat, and no `hidden` slot,
 - each zone instance in canonical order. A `count_only` zone gives its count. Any other container zone gives its entries in zone order, each a piece view, with `None` for an empty slot. A spatial zone gives each cell with its pieces as piece views and its cell field values, which every viewer sees ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)),
-- the decision: the seats it waits for, which are the turn player, the asked player, or the participants without a submission. In a simultaneous node, every viewer also gets the seats that have submitted. The deciding player alone gets the sequence number, the kind, the ask id and count for an ask, its own submission and its last accepted counter in a simultaneous node, and the first page of its move tree ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)).
+- the decision: the seats it waits for, which are the turn player, the asked players without an answer, or the participants without a submission. In a simultaneous node, every viewer also gets the seats that have submitted, and in an `ask each`, the seats that have answered. The deciding player alone gets the sequence number, the kind, the ask id and its own count for an ask, its own answer to an `ask each` before the close, its own submission and its last accepted counter in a simultaneous node, and the first page of its move tree ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)).
 
 The projection holds nothing from `rng`, `exec`, or the cursor beyond what this list names.
 
@@ -1339,7 +1514,7 @@ message = "komaji-token-v1"             15 ASCII bytes
         ‖ u32 piece id                  big-endian
         ‖ u8 viewer kind                0 for a seat, 1 for a spectator
         ‖ u32 seat                      big-endian, 0 for a spectator
-        ‖ u32 epoch                     big-endian, the epoch of the piece
+        ‖ u32 stores                    big-endian, the store count of the place
 ```
 
 | Place of the value | `place` bytes |
@@ -1350,11 +1525,11 @@ message = "komaji-token-v1"             15 ASCII bytes
 | A value in a record ([section 11.5](#115-records-and-projected-events)) | `03` |
 
 - A token starts with `t:` and a handle with `h:`, so a token never equals a zone handle. A token carries no component and no field.
-- A token depends on the place, the piece, the viewer, and the epoch of the piece ([section 11.3](#113-handles)). The epoch changes exactly when a handle of the piece would change: when the piece enters another container and when its zone is shuffled. So a variable that keeps pointing at one undisturbed card keeps one token, and after a shuffle its token is new. A viewer cannot tell whether a variable points at the same card before and after a shuffle, the guarantee that handles give for zones.
-- The token links the variable to no zone position, because a token never equals a handle.
-- Two tokens are equal only for one piece in one place and one epoch. A view that compares two pieces sees two tokens as different when they come from different places.
+- A token depends on the handle key, the viewer, the place, the piece, and the store count of the place ([section 4.6](#46-stores-and-clamping)). It does not depend on the epoch of the piece. So the token changes only when a `Set` writes the place. A move or a shuffle of the piece leaves it as it is, and a viewer cannot learn from the token when the piece moved or which handle it has. A `Set` that stores the same piece again gives a new token, so a viewer cannot tell whether the new value is the old piece. The place `03` of a record has the store count 0.
+- The token links the variable to no zone position, because a token never equals a handle and never changes with the handles of the piece.
+- Two tokens are equal only for one piece in one place with one store count. A view that compares two pieces sees two tokens as different when they come from different places.
 
-Example: `handle_key` of 32 bytes `0x42`, the token of piece 57 in variable slot 2 for seat 1, at epoch 3. The message is `6b6f6d616a692d746f6b656e2d7631000000000200000039000000000100000003`, and the token is `t:7c4cfae4a1f3195ef84cc8665b1da944`. `tools/vectors/rng_vectors.py` computes this value.
+Example: `handle_key` of 32 bytes `0x42`, the token of piece 57 in variable slot 2 for seat 1, after 3 stores into the slot. The message is `6b6f6d616a692d746f6b656e2d7631000000000200000039000000000100000003`, and the token is `t:7c4cfae4a1f3195ef84cc8665b1da944`. `tools/vectors/rng_vectors.py` computes this value.
 
 ### 11.5 Records and projected events
 
@@ -1376,14 +1551,16 @@ enum Record {
     ActionDone { action: u32, p: u32 },
     Act { player: u32, action: u32, args: Vec<SnapValue> },
     Answer { player: u32, ask: String, choice: SnapValue, auto: bool },
-    Submitted { player: u32, replaced: bool, counter: u32, action: u32, args: Vec<SnapValue> },
-    SubmissionShown { player: u32, action: u32, args: Vec<SnapValue> },
+    Submitted { player: u32, replaced: bool, counter: u32, orders: Vec<OrderSnap> },
+    SubmissionShown { player: u32, orders: Vec<OrderSnap> },
     Void { player: u32, action: u32, args: Vec<SnapValue> },
     NoLegalMove { p: u32 },
     LeftOut { p: u32 },
     Finished { outcome: Outcome },
+    Answered { player: u32, ask: String, choice: SnapValue },
 }
 
+struct OrderSnap { action: u32, args: Vec<SnapValue> }
 struct PieceSnap { id: u32, comp: u32, removed: bool, fields: Vec<Value>, zone: ZoneInst, cell: Option<u32>, reveal: Vec<u32>, epoch: u32 }
 ```
 
@@ -1400,14 +1577,15 @@ A snapshot is the piece as it was at one moment: before it left, for `Leave`, an
 | `Act` | All | The action and the arguments as piece views. |
 | `Answer` with `auto: false` | All | The player and the choice, with each chosen element projected for the viewer: an enum member, a number, or a player as itself, and a piece as a piece view. The answering seat also gets the ask id. Other viewers do not, because only the deciding player sees the ask name ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)). |
 | `Answer` with `auto: true` | The asked seat | The automatic answer ([SPEC.md section 7.1](SPEC.md#71-ask)). |
-| `Submitted` with `replaced: false` | All | Every viewer sees that the seat submitted. The submitter also sees the counter, the action, and the arguments. |
+| `Submitted` with `replaced: false` | All | Every viewer sees that the seat submitted. The submitter also sees the counter and each order, with its action and arguments. |
 | `Submitted` with `replaced: true` | The submitter | The counter and the new submission. Other viewers get nothing ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). |
-| `SubmissionShown` | All | One log entry per submission at the reveal. |
-| `Void` | All | The submission was void. |
+| `SubmissionShown` | All | One log entry per submission at the reveal, with every order of the sheet. |
+| `Void` | All | One order of a submission was void. |
 | `NoLegalMove`, `LeftOut` | All | The turn ended without a legal move, or the seat was left out. |
 | `Finished` | All | The result. |
+| `Answered` | All | An answer to an `ask each` before it closes. The answering seat gets the ask id and the choice. Other viewers get only that the seat answered ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)). |
 
-A piece view in an event follows [section 11.2](#112-visibility-of-a-piece) on its snapshot. So a card drawn from a hidden deck into the viewer's own hand leaves as a handle and enters as an id, and another viewer sees two unrelated handles ([ir-schema.md section 14.4](ir-schema.md#144-projected-events)). The same holds for the arguments of `Act`, `Submitted`, `SubmissionShown`, and `Void`, and for the choice of `Answer`, so other players learn which handle was chosen and never a hidden face. A snapshot with `removed = true` projects as a token with the place `03` ([section 11.4](#114-project)).
+A piece view in an event follows [section 11.2](#112-visibility-of-a-piece) on its snapshot. So a card drawn from a hidden deck into the viewer's own hand leaves as a handle and enters as an id, and another viewer sees two unrelated handles ([ir-schema.md section 14.4](ir-schema.md#144-projected-events)). The same holds for the arguments of `Act`, of each order of `Submitted` and `SubmissionShown`, and of `Void`, and for the choice of `Answer`, so other players learn which handle was chosen and never a hidden face. A snapshot with `removed = true` projects as a token with the place `03` ([section 11.4](#114-project)).
 
 The engine builds the log from projected events, so each viewer's log holds only what that viewer saw.
 
@@ -1430,13 +1608,14 @@ The host makes these checks before `apply`, and before it looks at the sequence 
 | Decision | Timeout move |
 | --- | --- |
 | Turn | `act` with the result of `first_legal` over the turn's actions. The search always finds one, because `Choose` created the decision only after it found one. |
-| Ask, `Count::One` | `answer` with the first option. |
+| Ask, `Count::One` | `answer` with the first option of the seat's `Pending`. |
 | Ask, `Count::Sizes { lo, hi }` | `answer` with the first `lo` options, in option order. |
-| Simultaneous | `submit` with the result of `first_legal` for that participant, and the participant's last accepted counter plus 1 ([section 8.5](#85-moves)). None for a participant who already has a submission. |
+| Ask, `Count::Order` | `answer` with every option, in option order. |
+| Simultaneous | `submit` with the result of `first_legal` for that participant, and the participant's last accepted counter plus 1 ([section 8.5](#85-moves)). In a `per` node, a sheet with one order for each element `e` of the participant's list: the first action in declaration order that keeps `e` as at stage `Start` of [section 7.6](#76-simultaneous), with the arguments that its `search` with `args = [e]` finds ([section 8.2](#82-domains-and-the-canonical-search)). None for a participant who already has a submission. |
 
-The host applies the timeout move with `timeout: true`. `apply` handles it like any move, and rejects a timeout submission from a participant who already has one. In a simultaneous node, the reveal happens when the last participant without a submission gets one, whether by a choice or by a timeout.
+The host applies the timeout move with `timeout: true`. `apply` handles it like any move, and rejects a timeout submission from a participant who already has one. In a simultaneous node, the reveal happens when the last participant without a submission gets one, whether by a choice or by a timeout. In an `ask each`, each asked seat has its own clock and its own timeout answer, and the ask closes when the last seat answers in either way.
 
-The search in `timeout_move` runs outside a resolution and charges nothing. `apply` validates the move and charges the validation as usual.
+The search in `timeout_move` runs outside every resolution and charges nothing to one. `apply` validates the timeout move as any move, before the resolution and on counters of its own ([section 8.4](#84-validating-a-move)). So the check of a timeout move never faults the match either.
 
 ## 13. Conformance testing
 
@@ -1450,13 +1629,13 @@ This shape is for `tic_tac_toe.kmj`. The `init` entry is the vector of [section 
 {
   "golden": 1,
   "package": "<sha256 of the game package>",
-  "ir_version": "0.2",
+  "ir_version": "0.3",
   "state_format": 1,
   "player_count": 2,
   "options": {},
   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
   "handle_key": "<64 hex digits>",
-  "init": {"result": "ok", "state_hash": "8146b010785bd240cbbc448b418d21e17de90f9242be77fae7121795def74d29", "steps": 19, "records": "<sha256>"},
+  "init": {"result": "ok", "state_hash": "5206723f8afb91315ced0fcf4d0dfe91eeaaa8cff4f08cadd42734e2696de9bb", "steps": 19, "records": "<sha256>"},
   "moves": [
     {"move": {"seq": 1, "player": 0, "move": "act", "action": "act:place", "args": [{"cell": "zone:board", "at": [1, 1]}]},
      "result": "accepted", "state_hash": "<sha256>", "steps": "<int>", "records": "<sha256>"},
@@ -1495,6 +1674,7 @@ The conformance corpus holds:
 - a rejected move of each kind: a stale sequence number, a wrong player, an illegal argument, an answer that is not an option, a timeout submission after a submission, and an id of a piece that the mover sees as a handle,
 - a submission with an old counter, which the engine ignores, after a newer one,
 - a candidate fault in a `where` filter, in the canonical search and in validation, with the match going on,
+- an action with `after`: a move whose `after` fails, a move whose trial faults, and an accepted move, whose trial records follow its act record,
 - a `draw` from an empty stack whose refill zone is empty too,
 - a history that ends in each fault kind of [section 4.7](#47-rule-faults) that a game can reach,
 - a simultaneous node with replacements, a rejected 21st replacement, a void submission, and a participant left out,
@@ -1523,7 +1703,7 @@ The first draft of this document asked SPEC.md and ir-schema.md 31 questions. Th
 | Q11 | What does `end turn` do outside a turn action? | Outside a turn it is `E0305`. In a `turn_start` trigger it ends the turn before the first decision. | [SPEC.md 7](SPEC.md#7-effects) |
 | Q12 | What happens when a trigger asks during `setup`? | The checker rejects it (`E0402`). | [SPEC.md 5.5](SPEC.md#55-setup) |
 | Q13 | What does a rule fault in an initializer or in `setup` do? | The match does not start, and the platform reports it to the creator. [Q33](#142-settled-by-the-second-answers) covers the rest of `init`. | [SPEC.md 5.5](SPEC.md#55-setup) |
-| Q14 | Which collection work costs steps? | Each element that a built-in, a range, a filter, or a collection store visits. | [SPEC.md 12.8](SPEC.md#128-step-limit) |
+| Q14 | Which collection work costs steps? | Each item of a list literal, each element that a built-in, a range, or a filter visits, the nested elements of each value that a new collection takes in, and each element of a stored value, nested ones included. | [SPEC.md 12.8](SPEC.md#128-step-limit) |
 | Q15 | May early evaluation change the step count, and what does a fault in the move tree do? | No. The canonical evaluation decides the count. A fault in the check of one candidate makes that candidate not legal, in the canonical search, in the move tree, and in validation alike. | [SPEC.md 13.2](SPEC.md#132-how-each-construct-becomes-finite) |
 | Q16 | Does the piece limit count live or created pieces? | Created pieces. | [SPEC.md 18](SPEC.md#18-limits) |
 | Q17 | What does `shuffle` do on `slots` and spatial zones? | `slots` shuffles every slot. A spatial zone is `E0201`. | [SPEC.md 7](SPEC.md#7-effects) |
@@ -1553,4 +1733,4 @@ The first draft of this document asked SPEC.md and ir-schema.md 31 questions. Th
 
 | # | Answer | SPEC.md |
 | --- | --- | --- |
-| Q34 | Each candidate check has a step budget of its own, equal to the step limit. Running past it makes the candidate not legal. Only a resolution that runs past its own limit is a rule fault ([section 8.2](#82-domains-and-the-canonical-search)). | [section 13.2](SPEC.md#132-how-each-construct-becomes-finite) |
+| Q34 | Each candidate check has a step budget of its own, equal to the step limit, and never wider than the budget of a check around it. Running past it makes the candidate not legal. Only a resolution that runs past its own limit is a rule fault ([section 8.2](#82-domains-and-the-canonical-search)). The check of a move is a candidate check before the resolution ([section 8.4](#84-validating-a-move)). | [section 13.2](SPEC.md#132-how-each-construct-becomes-finite) |

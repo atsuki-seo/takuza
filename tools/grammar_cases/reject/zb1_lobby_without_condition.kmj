@@ -1,0 +1,7 @@
+game lobby_without_condition:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  lobby
+    label en: "Ready"

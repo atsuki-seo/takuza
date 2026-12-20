@@ -1,0 +1,191 @@
+game codenames:
+  label en: "Codenames", ja: "コードネーム"
+  version: "0.1.0"
+  players: 4..8
+
+rules:
+  enum Team:
+    red label en: "Red", ja: "赤"
+    blue label en: "Blue", ja: "青"
+
+  enum Role:
+    spymaster label en: "Spymaster", ja: "スパイマスター"
+    operative label en: "Operative", ja: "諜報員"
+
+  enum Kind:
+    red_agent label en: "Red agent", ja: "赤のエージェント"
+    blue_agent label en: "Blue agent", ja: "青のエージェント"
+    bystander label en: "Bystander", ja: "一般人"
+    assassin label en: "Assassin", ja: "暗殺者"
+
+  enum Word:
+    apple label en: "Apple", ja: "りんご"
+    bank label en: "Bank", ja: "銀行"
+    bat label en: "Bat", ja: "コウモリ"
+    bear label en: "Bear", ja: "クマ"
+    bridge label en: "Bridge", ja: "橋"
+    castle label en: "Castle", ja: "城"
+    cloud label en: "Cloud", ja: "雲"
+    crown label en: "Crown", ja: "王冠"
+    diamond label en: "Diamond", ja: "ダイヤモンド"
+    dragon label en: "Dragon", ja: "ドラゴン"
+    engine label en: "Engine", ja: "エンジン"
+    forest label en: "Forest", ja: "森"
+    ghost label en: "Ghost", ja: "幽霊"
+    glass label en: "Glass", ja: "ガラス"
+    iron label en: "Iron", ja: "鉄"
+    key label en: "Key", ja: "鍵"
+    knight label en: "Knight", ja: "騎士"
+    lemon label en: "Lemon", ja: "レモン"
+    moon label en: "Moon", ja: "月"
+    needle label en: "Needle", ja: "針"
+    ocean label en: "Ocean", ja: "海"
+    piano label en: "Piano", ja: "ピアノ"
+    pilot label en: "Pilot", ja: "パイロット"
+    ring label en: "Ring", ja: "指輪"
+    robot label en: "Robot", ja: "ロボット"
+    rocket label en: "Rocket", ja: "ロケット"
+    shadow label en: "Shadow", ja: "影"
+    snow label en: "Snow", ja: "雪"
+    tower label en: "Tower", ja: "塔"
+    whale label en: "Whale", ja: "クジラ"
+
+  enum Clue:
+    animal label en: "Animal", ja: "動物"
+    water label en: "Water", ja: "水"
+    metal label en: "Metal", ja: "金属"
+    fruit label en: "Fruit", ja: "果物"
+    sky label en: "Sky", ja: "空"
+    music label en: "Music", ja: "音楽"
+    night label en: "Night", ja: "夜"
+    cold label en: "Cold", ja: "寒さ"
+    royal label en: "Royal", ja: "王族"
+    flight label en: "Flight", ja: "飛行"
+    machine label en: "Machine", ja: "機械"
+    money label en: "Money", ja: "お金"
+    fear label en: "Fear", ja: "恐怖"
+    light label en: "Light", ja: "光"
+    sharp label en: "Sharp", ja: "鋭い"
+    story label en: "Story", ja: "物語"
+
+  component Card:
+    public word: Word
+    kind: Kind
+    public var covered: bool = false
+
+  per player:
+    option team: Team = red
+      label en: "Team", ja: "チーム"
+    option role: Role = operative
+      label en: "Role", ja: "役割"
+
+  lobby all(Team as t, count(players, .team == t and .role == spymaster) == 1)
+    label en: "Each team needs one spymaster", ja: "各チームにスパイマスターが1人必要"
+  lobby all(Team as t, any(players, .team == t and .role == operative))
+    label en: "Each team needs an operative", ja: "各チームに諜報員が必要"
+
+  zone deck: stack of Card, hidden
+  zone board: grid 5 by 5 of Card, shown to players where .role == spymaster
+
+  var starter: Team = red
+  var active: Team = red
+  var clue_word: Clue? = none
+  var clue_number: int = 0
+  var guesses_left: int = 0
+  var guessed: int = 0
+  var found: map Team to int = 0
+  var hit_assassin: map Team to bool = false
+
+  fn rival(t: Team) -> Team = blue if t == red else red
+  fn spymaster_of(t: Team) -> Player = first(players where .team == t and .role == spymaster)
+  fn guesser_of(t: Team) -> Player = first(players where .team == t and .role == operative)
+  fn agent(t: Team) -> Kind = red_agent if t == red else blue_agent
+  fn goal(t: Team) -> int = 9 if t == starter else 8
+  fn key_kind(i: int, t: Team) -> Kind = agent(t) if i < 9 else agent(rival(t)) if i < 17 else bystander if i < 24 else assassin
+  fn won(t: Team) -> bool = hit_assassin[rival(t)] or found[t] == goal(t)
+  fn over() -> bool = any(Team, won(it))
+
+  setup:
+    let first_team = random 1 from Team
+    set starter = first_team
+    set active = first_team
+    let words = random 25 from Word
+    for each i in 0..24:
+      put Card(word: words[i], kind: key_kind(i, first_team)) to deck
+    shuffle deck
+    for each c in board:
+      draw 1 from deck to c
+
+  flow:
+    repeat until over():
+      phase clue:
+        turn spymaster_of(active):
+          allow: give_clue
+          actions: 1
+      phase guessing:
+        turn guesser_of(active):
+          allow: guess, end_guessing
+      do:
+        set active = rival(active)
+
+  action give_clue(word in Clue, number in 0..9):
+    label en: "Give a clue", ja: "ヒントを出す"
+    do:
+      set clue_word = word
+      set clue_number = number
+      set guesses_left = 25 if number == 0 else number + 1
+      set guessed = 0
+
+  action guess(card in board.pieces where not .covered):
+    label en: "Touch a word", ja: "単語に触れる"
+    when guesses_left > 0
+    do:
+      set card.covered = true
+      reveal card to players
+      set guessed += 1
+      set guesses_left -= 1
+      if card.kind == assassin:
+        set hit_assassin[active] = true
+        end turn
+      elif card.kind == agent(active):
+        set found[active] += 1
+        if guesses_left == 0:
+          end turn
+      else:
+        if card.kind == agent(rival(active)):
+          set found[rival(active)] += 1
+        end turn
+
+  action end_guessing():
+    label en: "End guessing", ja: "推測をやめる"
+    when guessed > 0
+    do:
+      end turn
+
+  end when over(): winner players where won(.team)
+
+view:
+  layout:
+    Table:
+      top:
+        Row:
+          for each p in players:
+            PlayerArea(p):
+              Text(p.role, color: "danger" if p.team == red else "accent")
+      center:
+        Grid(board)
+      bottom:
+        Row:
+          for each t in Team:
+            Counter(found[t], title: {en: "{t}: agents found of {goal(t)}", ja: "{t}: 発見したエージェント（全{goal(t)}人）"})
+          if clue_word != none:
+            Text({en: "Clue: {clue_word}, {clue_number}", ja: "ヒント: {clue_word}、{clue_number}"})
+          Counter(guesses_left, title: {en: "Guesses left", ja: "残りの推測"})
+      right:
+        Log()
+  look Card as CardFace(title: .word, corner: .kind, image: "art/{.kind}_covered.png" if .covered else "art/{.kind}.png")
+  look Card back as CardBack(title: .word, image: "art/word.png")
+  on tap card in board.pieces -> guess(card)
+  on button {en: "Give a clue", ja: "ヒントを出す"} -> give_clue
+  on button {en: "End guessing", ja: "推測をやめる"} -> end_guessing
+  prompt for give_clue: {en: "Pick a clue word and a number", ja: "ヒントの単語と数を選ぶ"}

@@ -1,0 +1,15 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  flow:
+    phase scoring:
+      turns from players[0] once:
+        allow: play
+
+  action play():
+    do:
+      end turn
+
+  end after scoring: draw

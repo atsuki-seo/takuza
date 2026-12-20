@@ -1,0 +1,17 @@
+game shown_to_var:
+  version: "0.1.0"
+  players: 4
+
+rules:
+  enum Team: red, blue
+
+  per player:
+    option team: Team = red
+    var plan: int = 0, shown to players where .team == owner.team
+
+  var code: 0..99 = 0, shown to players as p where p.team == red
+  lobby all(Team as t, any(players, .team == t))
+
+  flow:
+    turns from players[0]:
+      actions: 1

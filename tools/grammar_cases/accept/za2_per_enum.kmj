@@ -1,0 +1,26 @@
+game per_enum:
+  version: "0.1.0"
+  players: 2..4
+
+rules:
+  enum Lot: vase, clock, lamp
+
+  per player:
+    var coins: 0..20 = 10
+    var bid: map Lot to 0..20 = 0, owner_only
+
+  flow:
+    rounds 3:
+      simultaneous bid per Lot
+      do:
+        settle()
+
+  simultaneous action bid(l in Lot, amount in 0..current.coins):
+    do:
+      set current.bid[l] = amount
+
+  def settle():
+    for each p in players:
+      set p.coins -= sum(Lot as l, p.bid[l])
+
+  end when flow_done: rank by .coins

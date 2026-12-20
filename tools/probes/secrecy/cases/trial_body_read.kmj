@@ -1,0 +1,37 @@
+game trial_body_read:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  enum Color:
+    red
+    blue
+
+  component Card:
+    color: Color
+
+  zone deck: stack of Card, hidden
+  zone discard: stack of Card, public
+
+  var lucky: bool = false
+
+  setup:
+    put 3 Card(color: red) to deck
+    put 3 Card(color: blue) to deck
+    shuffle deck
+
+  flow:
+    turns from players[0] clockwise until deck.count == 0:
+      allow: flip, wait
+      actions: 1
+
+  action wait():
+    do:
+      pass
+
+  action flip():
+    after lucky
+    do:
+      draw 1 from deck to discard
+      if discard.top?.color == red:
+        set lucky = true

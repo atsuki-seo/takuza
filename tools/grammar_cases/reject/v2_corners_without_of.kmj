@@ -1,0 +1,17 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  component Town
+
+  zone land: hex radius 1 of Town, public:
+    corners Town
+
+  flow:
+    turns from players[0]:
+      allow: rest
+
+  action rest():
+    do:
+      end turn

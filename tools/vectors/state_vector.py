@@ -17,7 +17,7 @@ def variant(i, *fields): return u8(i) + b"".join(fields)
 
 seed = bytes(range(32))
 
-cell = vec([]) + vec([])                      # Cell { pieces: [], fields: [] }
+cell = vec([]) + vec([]) + vec([])            # Cell { pieces: [], fields: [], stores: [] }
 zone_board = variant(3, vec([cell] * 9))      # Zone::Spatial
 
 # Turn { limit: Some(1), done: 0, end_turn: false, moved: false }
@@ -44,6 +44,7 @@ state = b"".join([
     vec([]),           # pieces
     vec([zone_board]), # zones
     vec([]),           # vars
+    vec([]),           # var_stores
     cursor,
     exec_,
 ])

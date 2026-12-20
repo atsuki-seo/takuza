@@ -1,0 +1,5 @@
+/* Two names on a line join to the left or to the right, so "x y" has two readings. */
+file  ::= pair NEWLINE
+pair  ::= left NAME | NAME right
+left  ::= NAME
+right ::= NAME

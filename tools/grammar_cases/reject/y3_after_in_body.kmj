@@ -1,0 +1,15 @@
+game after_in_body:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  var n: int = 0
+
+  flow:
+    turns from players[0]:
+      allow: bump
+
+  action bump():
+    do:
+      set n += 1
+      after n <= 9

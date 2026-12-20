@@ -1,5 +1,5 @@
 /**
- * Komaji custom part API, draft 0.2. Reference for SPEC.md section 16.
+ * Komaji custom part API, draft 0.3. Reference for SPEC.md section 16.
  *
  * A custom part is a module whose default export implements {@link PartModule}.
  * The client runs each instance in a sandboxed frame (section 16.6). The frame
@@ -30,13 +30,13 @@ export type Brand<T, B extends string> = T & { readonly [brand]: B };
  *
  * | Komaji | TypeScript |
  * | --- | --- |
- * | `int`, `a..b` | `number` (an integer) |
+ * | `int`, `a..b`, `strict a..b` | `number` (an integer) |
  * | `bool` | `boolean` |
  * | `text` | `string`, in the player's language, resolved by the host |
  * | `color` | {@link CssColor} |
  * | enum `E` | the member name, as a string literal union |
  * | `Player` | {@link PlayerRef} |
- * | `Cell` | {@link CellRef} |
+ * | `Cell`, `Cell of Z`, `Corner of Z`, `Side of Z` | {@link CellRef} |
  * | component `T` | {@link PieceRef} |
  * | `T?` | `T \| null` |
  * | `list of T`, `set of T` | `readonly T[]`, a set in iteration order |
@@ -143,7 +143,9 @@ export interface ZoneRef {
 export type CellPosition =
   | { readonly kind: "grid"; readonly x: number; readonly y: number }
   | { readonly kind: "hex"; readonly q: number; readonly r: number }
-  | { readonly kind: "graph"; readonly node: string };
+  | { readonly kind: "graph"; readonly node: string }
+  /** A corner or a side of a hex zone: its index among the corners or sides of the first hex cell that has it (SEMANTICS.md section 1.4). */
+  | { readonly kind: "corner" | "side"; readonly q: number; readonly r: number; readonly index: number };
 
 /** A cell of a spatial zone, with its cell fields. */
 export interface CellRef<F extends object = FieldValues> {
@@ -235,12 +237,17 @@ export interface Host<E extends EventsShape<E> = NoEvents> {
    * Emits `event`. The client finds the `on inst.event(...)` binding, builds
    * the move, and sends it to the engine. Resolves to `"rejected"` when the
    * move is not legal, or when no binding names this instance, as for a look.
+   * In a simultaneous node with `per`, the move is one order. The client puts
+   * it in the draft sheet in place of the element's draft order and sends
+   * nothing until the player confirms the sheet (section 15.5).
    */
   emit<K extends EventName<E>>(event: K, args: ArgsOf<E[K]>): Promise<EmitResult>;
 
   /**
    * Every legal value of the parameter after `partial`, given the values in
-   * `partial`. Empty while `me` is not deciding. `null` when the binding
+   * `partial`. Empty while `me` is not deciding. During an `ask each`, `me`
+   * decides only until `me` has answered, and the legal targets come from the
+   * move tree of `me` alone (section 7.2). `null` when the binding
    * passes that parameter inside a larger expression, such as `bid(n + 1)`;
    * test values with `isLegal` then. Example:
    * `legalTargets("commit", {})` lists the amounts `me` may bid.

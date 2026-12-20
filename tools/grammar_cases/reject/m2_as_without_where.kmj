@@ -1,0 +1,9 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  enum Resource: brick, ore
+
+  setup:
+    let xs = Resource as res

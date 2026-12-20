@@ -1,0 +1,15 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  per player:
+    var dice: 1..5 = 2
+
+  flow:
+    turns from players[0]:
+      allow: throw
+
+  action throw():
+    do:
+      let some = roll current.dice d6

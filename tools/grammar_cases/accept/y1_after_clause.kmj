@@ -1,0 +1,23 @@
+game after_clause:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  var after: int = 0
+  var seen: list of int = []
+
+  flow:
+    turns from players[0]:
+      allow: bump
+
+  fn after_of(after: int) -> int = after + 1
+
+  action bump(n in 1..3):
+    label en: "Bump", ja: "増やす"
+    when after < 9
+    after after <= 9 and after_of(n) > after
+    do:
+      set after += n
+
+  on action_done(bump, _):
+    set seen += after

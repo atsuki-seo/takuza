@@ -18,6 +18,12 @@ This repository holds the design of Komaji, a language for board games, and Taku
 - A new error code goes into both `SPEC.md` section 17 and `CHECKER.md` section 12, with the same wording.
 - A change to state encoding, randomness, or handles needs the vectors in `SEMANTICS.md` recomputed with `tools/vectors/`.
 
+## Skills
+
+- [.claude/skills/komaji-port-game/SKILL.md](.claude/skills/komaji-port-game/SKILL.md) writes a published game in Komaji and reports the gaps of the language.
+- [.claude/skills/komaji-spec-change/SKILL.md](.claude/skills/komaji-spec-change/SKILL.md) changes the specs in order and keeps the dependent files in step.
+- [.claude/skills/execution-model-verification/SKILL.md](.claude/skills/execution-model-verification/SKILL.md) checks the execution model of SEMANTICS.md against its TLA+ model with TLC.
+
 ## Checks
 
 Run before every commit. CI runs the same script.
@@ -28,6 +34,12 @@ python3 -m venv .venv && .venv/bin/pip install -r tools/requirements.txt
 
 ```bash
 tools/check.sh
+```
+
+When SEMANTICS.md or `tools/model/` changes, also run the model check. It needs Java 21 and `tla2tools.jar` v1.8.0, found through `JAVA` and `TLA2TOOLS`. CI runs it in the job `model`.
+
+```bash
+tools/model/check.sh && tools/model/check.sh --mutants && tools/model/check.sh --witnesses
 ```
 
 ## Writing

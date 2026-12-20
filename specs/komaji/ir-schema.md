@@ -1,6 +1,6 @@
 # Komaji IR schema
 
-Draft 0.2. Status: proposal. This document describes the typed IR of a Komaji game. The IR is a JSON AST. It is the canonical form of a game ([SPEC 1](SPEC.md#1-overview)). The surface syntax in [SPEC.md](SPEC.md) and [grammar.ebnf](grammar.ebnf) is one notation for it. A tool such as a visual editor may write IR directly.
+Draft 0.3. Status: proposal. This document describes the typed IR of a Komaji game. The IR is a JSON AST. It is the canonical form of a game ([SPEC 1](SPEC.md#1-overview)). The surface syntax in [SPEC.md](SPEC.md) and [grammar.ebnf](grammar.ebnf) is one notation for it. A tool such as a visual editor may write IR directly.
 
 The IR expresses every construct that SPEC.md defines. Where this document and SPEC.md disagree, SPEC.md decides.
 
@@ -28,7 +28,7 @@ An IR document is one JSON object. It holds one game.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `ir_version` | string | The IR schema version, such as `"0.2"` ([section 15](#15-versioning)). |
+| `ir_version` | string | The IR schema version, such as `"0.3"` ([section 15](#15-versioning)). |
 | `kind` | `"Game"` | The node kind. |
 | `id` | string | `game:` followed by the game name. |
 | `header` | object | The game header ([SPEC 2.2](SPEC.md#22-game-header)). |
@@ -58,7 +58,8 @@ Every array keeps source order. Source order is part of the meaning: enum order,
 | `components` | `ComponentDecl[]` | Components. |
 | `zones` | `ZoneDecl[]` | Global and per-player zones. |
 | `vars` | `VarDecl[]` | Global and per-player variables. |
-| `options` | `OptionDecl[]` | Options that the lobby chooses ([SPEC 5.8](SPEC.md#58-options)). Options are always global. |
+| `options` | `OptionDecl[]` | Global and per-player options that the lobby chooses ([SPEC 5.8](SPEC.md#58-options)). |
+| `lobby` | `LobbyDecl[]` | The `lobby` conditions ([SPEC 5.8](SPEC.md#58-options)). |
 | `setup` | `SetupDecl` | The setup block. Omitted when the source has none. |
 | `flow` | `FlowDecl` | The flow. |
 | `actions` | `ActionDecl[]` | Turn actions and simultaneous actions. |
@@ -67,15 +68,15 @@ Every array keeps source order. Source order is part of the meaning: enum order,
 | `triggers` | `TriggerDecl[]` | Triggers. |
 | `ends` | `EndDecl[]` | End clauses. |
 
-Per-player declarations have no array of their own. A zone or variable from a `per player:` block is a `ZoneDecl` or `VarDecl` with `"per_player": true`, kept in the same array as the global ones. One array per kind keeps the source order of initializers across global and per-player variables.
+Per-player declarations have no array of their own. A zone or variable from a `per player:` block is a `ZoneDecl` or `VarDecl` with `"per_player": true`, kept in the same array as the global ones. A per-player option is an `OptionDecl` with `"per_player": true`. One array per kind keeps the source order of initializers across global and per-player variables.
 
 ### 1.3 Skeleton
 
-This skeleton is the top level of `tic_tac_toe.kmj`. It leaves `options`, `actions`, `fns`, `ends`, and `views` empty. [Section 13.1](#131-tic-tac-toe-place-action) shows the `place` action.
+This skeleton is the top level of `tic_tac_toe.kmj`. It leaves `options`, `lobby`, `actions`, `fns`, `ends`, and `views` empty. [Section 13.1](#131-tic-tac-toe-place-action) shows the `place` action.
 
 ```json
 {
-  "ir_version": "0.2",
+  "ir_version": "0.3",
   "kind": "Game",
   "id": "game:tic_tac_toe",
   "header": {"name": "tic_tac_toe", "label": [["en", "Tic-Tac-Toe"], ["ja", "三目並べ"]], "version": "0.1.0", "players": {"min": 2, "max": 2}},
@@ -88,7 +89,7 @@ This skeleton is the top level of `tic_tac_toe.kmj`. It leaves `options`, `actio
       {"kind": "ZoneDecl", "id": "zone:board", "name": "board", "per_player": false,
        "shape": {"k": "grid", "w": {"kind": "IntLit", "id": "z1", "t": "int", "v": 3}, "h": {"kind": "IntLit", "id": "z2", "t": "int", "v": 3}},
        "of": ["comp:Mark"], "vis": "public", "cell_fields": []}],
-    "vars": [], "options": [],
+    "vars": [], "options": [], "lobby": [],
     "flow": {"kind": "FlowDecl", "id": "flow", "body": [
       {"kind": "Turns", "id": "f1",
        "from": {"kind": "Index", "id": "f2", "t": "player", "mode": "list",
@@ -133,7 +134,7 @@ An id is unique within one document.
 | `enum:` | An enum, and an enum member as `enum:E.m` | `enum:Color`, `enum:Color.ruby` |
 | `enumfield:` | A data field of an enum | `enumfield:Building.vp` |
 | `comp:` | A component, and a field as `comp:C.f` | `comp:Gem`, `comp:Gem.cost` |
-| `zone:` | A zone, and a cell field as `zone:Z.f` | `zone:market`, `zone:board.blocked` |
+| `zone:` | A zone, a cell field as `zone:Z.f`, and a field of its corners or sides as `zone:Z.corners.f` or `zone:Z.sides.f` | `zone:market`, `zone:board.blocked`, `zone:land.corners.harbor` |
 | `var:` | A variable | `var:coins` |
 | `opt:` | An option | `opt:goal` |
 | `act:` | An action, and a parameter as `act:A.p` | `act:place`, `act:place.c` |
@@ -180,10 +181,12 @@ A type is a JSON string for a type without parameters, or a JSON object with exa
 | `bool` | `"bool"` | `"bool"` |
 | `int` | `"int"` | `"int"` |
 | `a..b` | `{"range": [a, b]}` | `{"range": [0, 99]}` |
+| `strict a..b` | `{"strict": [a, b]}` | `{"strict": [0, 4500]}` |
 | An enum `E` | `{"enum": E}` | `{"enum": "enum:Color"}` |
 | A piece of one or more components | `{"comp": [C, ...]}` | `{"comp": ["comp:Stone", "comp:Rock"]}` |
 | `Player` | `"player"` | `"player"` |
-| `Cell` | `"cell"`, or `{"cell": Z}` when the checker knows the zone | `{"cell": "zone:board"}` |
+| `Cell`, `Cell of Z` | `"cell"` for a cell of no known zone, and `{"cell": Z}` for `Cell of Z` or when the checker knows the zone | `{"cell": "zone:board"}` |
+| `Corner of Z`, `Side of Z` | `{"corner": Z}`, `{"side": Z}` | `{"corner": "zone:land"}` |
 | `list of T` | `{"list": T}` | `{"list": "player"}` |
 | `set of T` | `{"set": T}` | `{"set": {"enum": "enum:Color"}}` |
 | `map K to V` | `{"map": [K, V]}` | `{"map": [{"enum": "enum:Resource"}, {"range": [0, 99]}]}` |
@@ -211,15 +214,15 @@ Notes:
 The checker resolves every name before it writes IR. The IR has no implicit subject and no unresolved names.
 
 1. **References name their targets by id.** A reference to a declaration holds the declaration id. A reference to a local name is a `Local` node whose `ref` holds the id of a `Binder`. Two names keep their surface form. A `PhaseRef` names a phase by its name. A gesture binding names a part instance by its `as` name, because a child view resolves inherited bindings against its own layout ([SPEC 15.10](SPEC.md#1510-views-for-screen-sizes)).
-2. **The implicit subject becomes a lambda.** Every expression evaluated once per element ([SPEC 6.3](SPEC.md#63-implicit-subject)) is a `Lambda` node with one `Binder` parameter. `.name` becomes an access node on a `Local` that refers to that binder. `it` becomes the `Local` itself. `rank by` keys and `skip when` are lambdas over the player. A look has a `subject` binder.
+2. **The implicit subject becomes a lambda.** Every expression evaluated once per element ([SPEC 6.3](SPEC.md#63-implicit-subject)) is a `Lambda` node with one `Binder` parameter. `.name` becomes an access node on a `Local` that refers to that binder. `it` becomes the `Local` itself. `rank by` keys, `skip when`, and the `per` set of `simultaneous` are lambdas over the player. A look has a `subject` binder.
 3. **`as` names the lambda parameter.** `S as x` gives the binder of the next lambda the name `x`. The subject does not change, so a `.name` inside that lambda refers to the binder of an outer lambda ([section 13.7](#137-as-inside-rank-by)).
 4. **Coercions become nodes.** A zone or cell used as a collection ([SPEC 4.8](SPEC.md#48-zones-as-collections)) is wrapped in an `Elements` node. A list used as a set ([SPEC 4.9](SPEC.md#49-subtyping-and-conversions)) is wrapped in a `ToSet` node. The single value that initializes a map variable ([SPEC 4.7](SPEC.md#47-collections)) is wrapped in a `MapFill` node.
-5. **`where` becomes a filter.** `S where P` is a `Filter` node with the source and a predicate lambda.
+5. **`where` becomes a filter.** `S where P` is a `Filter` node with the source and a predicate lambda. In `S as x where P`, the lambda's binder has the name `x`.
 6. **Enum names resolve.** A bare member such as `cottage` becomes an `EnumRef` to `enum:Building.cottage`. An enum name used as an expression becomes an `EnumAll` node.
 7. **Options resolve.** A name that names an option becomes an `OptionRef` ([section 8.2](#82-references)).
-8. **Members resolve.** `p.hand` becomes `PlayerZone`, `p.coins` becomes `PlayerVar`, `g.color` becomes `Field`, and `market.count` becomes `Member`. The checker applies the rule that zone members come before the collection coercion ([SPEC 4.8](SPEC.md#48-zones-as-collections)).
-9. **Constant defaults are explicit.** `turns` without a direction has `"dir": "clockwise"`. `simultaneous` without `for` has a `for` of `players`. `put` and `roll` without a count have a count of `1`. A default that depends on other declarations stays absent. A `Turns` node without `allow` allows every turn action ([SPEC 8.3](SPEC.md#83-turns)).
-10. **Narrowing is recorded on references.** Inside `if x != none:`, each `Local` that refers to `x` has type `T`, not `T?` ([SPEC 4.6](SPEC.md#46-optional-types)).
+8. **Members resolve.** `p.hand` becomes `PlayerZone`, `p.coins` becomes `PlayerVar`, `p.role` for a per-player option becomes `PlayerOption`, `g.color` becomes `Field`, and `market.count` becomes `Member`. The checker applies the rule that zone members come before the collection coercion ([SPEC 4.8](SPEC.md#48-zones-as-collections)).
+9. **Constant defaults are explicit.** `turns` without a direction has `"dir": "clockwise"`. `simultaneous` without `for` has a `for` of `players`. `put` and `roll` without a count have a count of `1`. A default that depends on other declarations stays absent. A `Turns` or `Turn` node without `allow` allows every turn action ([SPEC 8.3](SPEC.md#83-turns)).
+10. **Narrowing is recorded on references.** Inside `if x != none:`, each `Local` that refers to `x` has type `T`, not `T?` ([SPEC 4.6](SPEC.md#46-optional-types)). Inside `if x is C:`, each `Local` that refers to `x` has the type of a piece of `C` ([SPEC 4.3](SPEC.md#43-components-and-pieces)). A `Filter` has the narrowed element type of its predicate.
 11. **Layout slots resolve.** A name with children inside a container that declares that slot becomes a `Slot` node. Otherwise it becomes a `PartNode` with children ([SPEC 15.3](SPEC.md#153-layout)).
 
 IR written directly by a tool must pass the same static checks ([SPEC 17](SPEC.md#17-static-checks-and-error-messages)). The checker runs on the IR, so a tool and the parser share one checker.
@@ -233,19 +236,20 @@ IR written directly by a tool must pass the same static checks ([SPEC 17](SPEC.m
 | `MemberDecl` | `name`, `values: Expr[]` (one per enum field), `label`? | `cottage(2, 1, 0, 3) label ...` | 4.2 |
 | `ComponentDecl` | `name`, `fields: FieldDecl[]`, `label`? | `component Card: ...` | [4.3](SPEC.md#43-components-and-pieces) |
 | `FieldDecl` | `name`, `t`, `public: bool`, `var: bool`, `default: Expr`? | `public var tapped: bool = false` | 4.3, 5.3 |
-| `ZoneDecl` | `name`, `per_player: bool`, `shape`, `of: comp id[]`, `vis`, `refill: zone id`?, `cell_fields: FieldDecl[]`, `edges: [member id, member id][]`?, `label`? | `zone NAME: KIND of TYPE, VIS` | [5.3](SPEC.md#53-zones) |
-| `VarDecl` | `name`, `per_player: bool`, `t`, `init: Expr`, `vis` | `var NAME: T = E, VIS` | [5.4](SPEC.md#54-variables) |
-| `OptionDecl` | `name`, `t`, `init: Expr`, `label`? | `option NAME: T = E` | [5.8](SPEC.md#58-options) |
+| `ZoneDecl` | `name`, `per_player: bool`, `shape`, `of: comp id[]`, `vis`, `shown_to: Expr`?, `refill: zone id`?, `cell_fields: FieldDecl[]`, `edges: [member id, member id][]`?, `corners: CellSet`?, `sides: CellSet`?, `label`? | `zone NAME: KIND of TYPE, VIS` | [5.3](SPEC.md#53-zones) |
+| `VarDecl` | `name`, `per_player: bool`, `t`, `init: Expr`, `vis`, `shown_to: Expr`? | `var NAME: T = E, VIS` | [5.4](SPEC.md#54-variables) |
+| `OptionDecl` | `name`, `per_player`?, `t`, `init: Expr`, `label`? | `option NAME: T = E` | [5.8](SPEC.md#58-options) |
+| `LobbyDecl` | `cond: Expr`, `label`? | `lobby E` | 5.8 |
 | `SetupDecl` | `body: Block` | `setup:` | [5.5](SPEC.md#55-setup) |
 | `FlowDecl` | `body: FlowNode[]` | `flow:` | [8](SPEC.md#8-flow) |
-| `ActionDecl` | `name`, `simultaneous: bool`, `params: Binder[]`, `when: Expr`?, `body: Block`, `label`? | `action NAME(x in D): ...` | [9](SPEC.md#9-actions) |
-| `FnDecl` | `name`, `params: Binder[]`, `ret: type`, `body: Expr` | `fn NAME(P) -> T = E` | [5.6](SPEC.md#56-functions) |
+| `ActionDecl` | `name`, `simultaneous: bool`, `params: Binder[]`, `when: Expr`?, `after: Expr`?, `body: Block`, `label`? | `action NAME(x in D): ...`, with `after P` in `after` ([9.4](SPEC.md#94-legality-after-the-move)) | [9](SPEC.md#9-actions) |
+| `FnDecl` | `name`, `params: Binder[]`, `ret: type`, `lets: Let[]`?, `body: Expr` | `fn NAME(P) -> T = E`, or a block of `let` lines and the result `E`. `lets` is absent for a body after `=`. | [5.6](SPEC.md#56-functions) |
 | `DefDecl` | `name`, `params: Binder[]`, `body: Block` | `def NAME(P): ...` | [5.7](SPEC.md#57-procedures) |
 | `TriggerDecl` | see [section 9](#9-triggers-and-event-patterns) | `on EVENT(...)` | [10](SPEC.md#10-triggers) |
 | `EndDecl` | see [section 10](#10-end-clauses) | `end when ...` | [11](SPEC.md#11-end-conditions) |
 | `Binder` | `name`?, `t`, `domain: Expr`? | a parameter or a local name | |
 
-`Binder` is the one node for every name that a scope introduces: action, function, procedure, and part event parameters, `let` names, `for each` names, ask names, roll and random names, trigger pattern names, lambda parameters, look subjects, and gesture names. A binder made from the implicit subject has no `name`. Only an action parameter has `domain`.
+`Binder` is the one node for every name that a scope introduces: action, function, procedure, and part event parameters, `let` names, `for each` names, ask names, the player name of `ask each`, roll and random names, trigger pattern names, lambda parameters, look subjects, and gesture names. A binder made from the implicit subject has no `name`. Only an action parameter has `domain`.
 
 A `FieldDecl` has one of four forms, from its two flags.
 
@@ -258,11 +262,27 @@ A `FieldDecl` has one of four forms, from its two flags.
 
 A field named `owner` of type `"player"` decides visibility in a global `owner_only` zone ([SPEC 14.1](SPEC.md#141-zone-visibility)). The IR has no flag for it. The engine uses the field by name.
 
-`ZoneDecl.vis` is one of `public`, `hidden`, `owner_only`, and `count_only`. `VarDecl.vis` is one of `public`, `owner_only`, and `hidden`. Both are always present.
+`ZoneDecl.vis` is one of `public`, `hidden`, `owner_only`, `count_only`, and `shown_to`. `VarDecl.vis` is one of `public`, `owner_only`, `hidden`, and `shown_to`. Both are always present. `shown_to` holds the seat set `S` of `shown to S` ([SPEC 14.1](SPEC.md#141-zone-visibility)), of type `{"list": "player"}`, and is present only when `vis` is `shown_to`. Inside it, the `Name` `owner` is the owner of the declaration.
 
-`OptionDecl.t` is `"bool"`, an enum type, or a range type, so the lobby can offer every value. `init` is the default. An option has no `vis`, because every option is public. Nothing in rules or views assigns an option, so `Set.target` is never an `OptionRef`.
+```json
+{"kind": "ZoneDecl", "id": "zone:hand", "name": "hand", "per_player": true, "shape": {"k": "stack"},
+ "of": ["comp:Card"], "vis": "shown_to", "cell_fields": [],
+ "shown_to": {"kind": "BCall", "id": "h1", "t": {"list": "player"}, "fn": "others", "args": [
+  {"kind": "Name", "id": "h2", "t": "player", "name": "owner"}]}}
+```
 
-`ZoneDecl.edges` is present only for a `graph` zone with at least one `edge` line. Each entry is a pair of member ids of the zone's enum, in source order, as `edge A, B` gives them. Edges are undirected, so the pair has no direction, and `["enum:City.kyoto", "enum:City.osaka"]` and its reverse are the same edge. [Section 13.8](#138-graph-zone-with-edges) shows an example.
+`OptionDecl.t` is `"bool"`, an enum type, or a range type, so the lobby can offer every value. `init` is the default. `per_player` is present and `true` only for an option inside `per player`, which has one value per seat. A read `p.role` of such an option is a `PlayerOption` ([section 8.2](#82-references)). An option has no `vis`, because every option is public.
+
+```json
+{"kind": "OptionDecl", "id": "opt:role", "name": "role", "per_player": true, "t": {"enum": "enum:Role"},
+ "init": {"kind": "EnumRef", "id": "h3", "t": {"enum": "enum:Role"}, "member": "enum:Role.operative"}}
+```
+
+A `LobbyDecl` holds a condition of type `"bool"` that the lobby checks before the match starts, and its label is the message the lobby shows while the condition is false. Nothing in rules or views assigns an option, so `Set.target` is never an `OptionRef`.
+
+`ZoneDecl.edges` is present only for a `graph` zone with at least one `edge` line. Each entry is a pair of member ids of the zone's enum, in source order, as `edge A, B` gives them. Edges are undirected, so the pair has no direction, and `["enum:City.kyoto", "enum:City.osaka"]` and its reverse are the same edge. An `edge A, B in E` line adds the edge set name as a third element: `["enum:Province.bay", "enum:Province.fjord", "by_sea"]`.
+
+`ZoneDecl.corners` and `ZoneDecl.sides` are present only for a hex zone with a `corners of` or `sides of` line. Each is a record `{"of": comp id[], "cell_fields": FieldDecl[]}`. [Section 13.8](#138-graph-zone-with-edges) shows an example.
 
 `ZoneDecl.shape` is a record with a `k` field.
 
@@ -285,11 +305,22 @@ A field named `owner` of type `"player"` decides visibility in a global `owner_o
 | `Rounds` | `n: Expr`, `body` | `rounds N:` | 8.1 |
 | `Repeat` | `n: Expr`, `body` | `repeat N:` | 8.1 |
 | `RepeatUntil` | `until: Expr`, `body` | `repeat until C:` | 8.1 |
-| `Turns` | `from: Expr`, `dir`, `once: bool`, `until: Expr`?, `skip: Lambda`?, `allow: act id[]`?, `actions: Expr`? | `turns from E ...:` | [8.2](SPEC.md#82-turn-order), [8.3](SPEC.md#83-turns) |
+| `Turns` | `from: Expr`, `dir`, `once: bool`, `until: Expr`?, `skip: Lambda`?, `allow: act id[]`?, `actions: Expr`?, `free: act id[]`? | `turns from E ...:` | [8.2](SPEC.md#82-turn-order), [8.3](SPEC.md#83-turns) |
+| `Turn` | `player: Expr`, `allow: act id[]`?, `actions: Expr`?, `free: act id[]`? | `turn E:` | [8.2](SPEC.md#82-turn-order), 8.3 |
 | `Do` | `body: Block` | `do:` | 8.1 |
-| `Simultaneous` | `actions: act id[]`, `for: Expr` | `simultaneous A, B for S` | 8.1, [12.6](SPEC.md#126-simultaneous-resolution) |
+| `Simultaneous` | `actions: act id[]`, `per: Lambda`?, `for: Expr` | `simultaneous A, B per E for S` | 8.1, [9.3](SPEC.md#93-simultaneous-actions), [12.6](SPEC.md#126-simultaneous-resolution) |
 
-`Turns.dir` is `clockwise` or `counterclockwise`. `Turns.skip` is a lambda over the player. `Turns.allow` is absent when the source has no `allow` line.
+`Turns.dir` is `clockwise` or `counterclockwise`. `Turns.skip` is a lambda over the player. `Simultaneous.per` is a lambda over the participant, and is absent without `per`. `Turns.allow` and `Turn.allow` are absent when the source has no `allow` line, and `free` when it has no `free` line.
+
+`simultaneous hold_unit, move_unit, support_unit per units(it)`, with the default `for` made explicit:
+
+```json
+{"kind": "Simultaneous", "id": "f40", "actions": ["act:hold_unit", "act:move_unit", "act:support_unit"],
+ "per": {"kind": "Lambda", "id": "f41", "param": {"kind": "Binder", "id": "f42", "t": "player"},
+  "body": {"kind": "Call", "id": "f43", "t": {"list": {"comp": ["comp:Unit"]}}, "fn": "fn:units", "args": [
+   {"kind": "Local", "id": "f44", "t": "player", "ref": "f42"}]}},
+ "for": {"kind": "Name", "id": "f45", "t": {"list": "player"}, "name": "players"}}
+```
 
 ## 7. Statements
 
@@ -306,7 +337,7 @@ A block is a `Block` node. Every statement list in the IR is a `Block`, so every
 | `Shuffle` | `zone: Expr` | `shuffle Z` | 7 |
 | `Roll` | `bind: Binder`, `dice: Expr`, `sides: int` | `let x = roll N dK` | 7 |
 | `Random` | `bind: Binder`, `n: Expr`, `from: Expr` | `let x = random N from S` | 7 |
-| `Ask` | `bind: Binder`, `player: Expr`, `pick`, `public_options: bool`?, `label`? | `let x = ask P: pick C from S` | [7.1](SPEC.md#71-ask) |
+| `Ask` | `bind: Binder`, `player: Expr`, `each`?, `pick`, `public_options: bool`?, `label`? | `let x = ask P: pick C from S`, `let x = ask each p in S: pick C from O` | [7.1](SPEC.md#71-ask), [7.2](SPEC.md#72-asks-to-several-players) |
 | `Reveal` | `item: Expr`, `to: Expr` | `reveal X to P` | 7 |
 | `Remove` | `item: Expr` | `remove X` | 7 |
 | `EndTurn` | none | `end turn` | 7, 8.3 |
@@ -321,6 +352,7 @@ Notes:
 - `Put.fields` lists the fields that the source gives. Each other field takes its `default`.
 - The type of `Roll.bind` and `Random.bind` tells one value from a list.
 - `Match` case `members` holds `enum:E.m` ids.
+- `pass` has no node. A block that holds only `pass` is a `Block` whose `stmts` is empty.
 
 ### 7.1 Set operators
 
@@ -336,8 +368,9 @@ Notes:
 | `delete` | `set of T` | `T` | `set L -= E` |
 | `delete_all` | `set of T` | a collection of `T` | `set L -= E` |
 | `append` | `list of T` | `T` | `set L += E` |
+| `append_all` | `list of T` | a collection of `T` | `set L += E` |
 
-A store into a range-typed target clamps the result to the nearest bound ([SPEC 4.1](SPEC.md#41-primitive-types)). This holds for `assign`, `add`, and `sub`. The IR has no node for the clamp, and the engine records each clamp in the match diagnostics for the creator.
+A store into a range-typed target clamps the result to the nearest bound ([SPEC 4.1](SPEC.md#41-primitive-types)). This holds for `assign`, `add`, and `sub`. A store into a `strict` target outside its bounds is a rule fault instead. The IR has no node for the clamp, and the engine records each clamp in the match diagnostics for the creator.
 
 `Set.target` is a `VarRef`, a `PlayerVar`, a `Field` of a variable field or a cell field, or an `Index` with `"mode": "map"`.
 
@@ -353,6 +386,9 @@ The `id` of an `Ask` is `ask:` followed by its full name `OWNER.NAME` ([SPEC 7.1
 | `exact` | `n: Expr` | `pick N` | `list of T` |
 | `range` | `lo: Expr`, `hi: Expr` | `pick a..b` | `list of T` |
 | `up_to` | `n: Expr` | `pick up to N` | `list of T` |
+| `order` | none | `pick order` | `list of T` |
+
+`each` is present only for `ask each p in S` ([SPEC 7.2](SPEC.md#72-asks-to-several-players)). It is a record `{binder: Binder, players: Expr}`. `binder` is the `Binder` of `p`, of type `"player"`. `players` is `S`, of type `{"list": "player"}`. When `S` is a `Filter`, its lambda binder is named `p` too, as for an action parameter ([CHECKER.md section 3.2](CHECKER.md#32-where-and-parameter-names)). `player` is then a `Local` that refers to `binder`, and the count and `from` may refer to it. The type of `bind` is `{"map": ["player", {"list": T}]}` for every count.
 
 `public_options` is `true` when the checker proved that the option collection and the count read only public data ([SPEC 7.1](SPEC.md#71-ask)). Only then may the engine take the single possible answer without asking. The field is omitted otherwise. The checker writes it, also for IR that a tool wrote ([CHECKER.md section 9.8](CHECKER.md#98-public-options)).
 
@@ -372,7 +408,7 @@ Every expression node has `t`.
 | `TextLit` | `entries: [lang, string or Interp][]` | `{en: "Pass", ja: "パス"}` (views only) |
 | `Interp` | `mode`, `parts: (string or Expr)[]` | `"art/gem_{.color}.png"` (views only) |
 
-`Interp.mode` is `asset` or `text`. In `asset` mode an enum value becomes its member name. In `text` mode it becomes its label in the viewer's language ([SPEC 3.6](SPEC.md#36-literals)). The checker sets the mode from the prop that receives the string. The escapes `\{` and `\}` are resolved, so `parts` holds plain characters.
+`Interp.mode` is `asset` or `text`. In `asset` mode an enum value becomes its member name. In `text` mode it becomes its label in the viewer's language ([SPEC 3.6](SPEC.md#36-literals)). In both modes an integer becomes its decimal digits, a boolean becomes `true` or `false`, and `none` becomes the empty string. The checker sets the mode from the prop that receives the string. The escapes `\{` and `\}` are resolved, so `parts` holds plain characters.
 
 ### 8.2 References
 
@@ -385,10 +421,11 @@ Every expression node has `t`.
 | `OptionRef` | `option: opt id` | `goal`, in rules and in views |
 | `PlayerZone` | `player: Expr`, `zone: zone id`, `opt`? | `p.hand` |
 | `PlayerVar` | `player: Expr`, `var: var id`, `opt`? | `p.coins` |
+| `PlayerOption` | `player: Expr`, `option: opt id`, `opt`? | `p.role`, for a per-player option |
 | `EnumRef` | `member: enum member id` | `ruby`, `Building.cottage` |
 | `EnumAll` | `enum: enum id` | `Building` as an expression |
 | `PhaseRef` | `name` | a phase name in an event pattern. Its `t` is `"phase"`. |
-| `ActionRef` | `action: act id` | an action name in an event pattern. Its `t` is `"action"`. |
+| `ActionRef` | `action: act id` | an action name in an event pattern or as the first argument of `can_act`. Its `t` is `"action"`. |
 | `PropRef` | `prop: prop id` | a prop inside a part's `fallback` |
 
 `Name.name` is one of these built-in names ([SPEC 6.4](SPEC.md#64-built-in-names)).
@@ -404,6 +441,7 @@ Every expression node has `t`.
 | `me` | `"player"` | view |
 | `timer` | `"timer"` | view |
 | `width`, `height` | `"int"` | view `when` |
+| `owner` | `"player"` | a `shown_to` set, a `LobbyDecl` condition |
 
 ### 8.3 Member access
 
@@ -420,8 +458,8 @@ Every expression node has `t`.
 | `obj` type | `name` values | SPEC |
 | --- | --- | --- |
 | piece | `location`, `position` | [4.3](SPEC.md#43-components-and-pieces) |
-| cell | `pieces`, `count`, `empty`, `top`, `location`, plus `x`, `y` (grid), `q`, `r` (hex), `node` (graph) | [4.5](SPEC.md#45-cells) |
-| zone | `count`, `empty`, `pieces`, `cells` (spatial), `top` (stack) | [4.8](SPEC.md#48-zones-as-collections) |
+| cell | `pieces`, `count`, `empty`, `top`, `location`, plus `x`, `y` (grid), `q`, `r` (hex), `node` (graph). A corner or side has the first five. | [4.5](SPEC.md#45-cells) |
+| zone | `count`, `empty`, `pieces`, `cells` (spatial), `corners` and `sides` (hex), `top` (stack) | [4.8](SPEC.md#48-zones-as-collections) |
 | list, set, map | `count` | [4.7](SPEC.md#47-collections) |
 | player | `seat`, plus `color` (type `"color"`), `name`, `submitted`, `connected` (views only) | [4.4](SPEC.md#44-players), [15.2](SPEC.md#152-view-scope) |
 | timer | `remaining_ms`, `total_ms`, `running` | [6.4](SPEC.md#64-built-in-names) |
@@ -454,7 +492,7 @@ Every expression node has `t`.
 
 | Kind | Fields | Meaning | SPEC |
 | --- | --- | --- | --- |
-| `Filter` | `src: Expr`, `pred: Lambda` | `S where P` | [6.3](SPEC.md#63-implicit-subject), [13.2](SPEC.md#132-how-each-construct-becomes-finite) |
+| `Filter` | `src: Expr`, `pred: Lambda` | `S where P`, `S as x where P` | [6.3](SPEC.md#63-implicit-subject), [13.2](SPEC.md#132-how-each-construct-becomes-finite) |
 | `Elements` | `src: Expr` | A zone or a cell used as a collection. A container zone gives its pieces in zone order, a spatial zone its cells in canonical order, a cell its pieces. | [4.8](SPEC.md#48-zones-as-collections) |
 | `ToSet` | `src: Expr` | A list used as a set. Drops duplicates. | [4.9](SPEC.md#49-subtyping-and-conversions) |
 | `MapFill` | `value: Expr` | A map with every key set to `value`. Appears only as a map initializer or default. | [4.7](SPEC.md#47-collections) |
@@ -464,8 +502,8 @@ Every expression node has `t`.
 | Kind | Fields | Source |
 | --- | --- | --- |
 | `Call` | `fn: fn id`, `args: Expr[]` | `score(p)` |
-| `BCall` | `fn`, `args: (Expr or Lambda)[]`, `default: Expr`? | a built-in function |
-| `Lambda` | `param: Binder`, `body: Expr` | a per-element argument, a predicate, a rank key, or `skip when` |
+| `BCall` | `fn`, `args: (Expr or Lambda)[]`, `default: Expr`?, `edge_set: string`? | a built-in function. `edge_set` is the `E` of `adjacent(c, E)`. |
+| `Lambda` | `param: Binder`, `acc: Binder`?, `body: Expr` | a per-element argument, a predicate, a rank key, `skip when`, or the `per` set of `simultaneous`. `acc` is present only on the third argument of `reduce`, and binds the `as` name of its start value. |
 
 A `Lambda` is not an expression and has no `t`. It appears only where this document names it.
 
@@ -477,17 +515,28 @@ A `Lambda` is not an expression and has no `t`. It appears only where this docum
 | `all` | `S, P` | 2 |
 | `sum` | `S, f` | 2 |
 | `max_of`, `min_of` | `S, f`, plus `default` | 2 |
-| `max_by`, `min_by`, `sort_by` | `S, f` | 2 |
+| `max_by`, `min_by`, `sort_by` | `S, f1, f2, ...` | 2 and later |
+| `values` | `S, f` | 2 |
+| `distinct` | `S` | none |
+| `concat` | `a, b, ...` | none |
+| `reduce` | `S, init, f` | 3, with `acc` |
 | `first`, `last` | `S` | none |
 | `subsets` | `S, a..b` (a `Range`) | none |
+| `bags` | `S, a..b` (a `Range`) | none |
 | `min`, `max` | `a, b` | none |
 | `abs` | `a` | none |
+| `can_act` | `A, p`, with `A` an `ActionRef` | none |
 | `others`, `left_of`, `right_of` | `p` | none |
-| `adjacent` | `c` | none |
+| `adjacent` | `c`, with `edge_set` for `adjacent(c, E)` | none |
+| `corners`, `sides` | `x` | none |
 | `lines` | `z, n` | none |
 | `groups` | `S` | none |
 | `connected` | `a, b, S` | none |
+| `group_of` | `c, S` | none |
+| `neighbors` | `S` | none |
+| `between` | `a, b` | none |
 | `distance` | `a, b` | none |
+| `longest_trail` | `S, P` | 2 |
 | `bottom` | `z` | none |
 
 ## 9. Triggers and event patterns
@@ -513,6 +562,8 @@ A `Lambda` is not an expression and has no `t`. It appears only where this docum
 | `phase_start`, `phase_end` | `name: "phase"` |
 | `action_done` | `name: "action"`, `p: "player"` |
 
+The piece binder of `enter` and `leave` ranges over the components that the pattern's zone can hold. With `PZone(Z)` or `PPlayerZone(Z, p)` in the zone position, `comp` lists the components of `Z`, in the order of the zone declaration. With `PAny` there, it lists every component that some zone can hold. The `piece` of `revealed` lists every component. So in `on enter(g, p.vault)` of `gem_market.kmj`, `g` is a `Gem`, because `vault` holds only gems.
+
 Pattern nodes ([SPEC 10.2](SPEC.md#102-patterns)):
 
 | Kind | Fields | Source | Matches |
@@ -529,14 +580,17 @@ The type of `PValue.value` must equal the type of its event parameter. So a `Pha
 
 | Field of `EndDecl` | Type | Meaning |
 | --- | --- | --- |
+| `after` | string | The phase name of `end after P`. Omitted when the source has none. |
 | `when` | `Expr` | The condition. |
-| `outcome` | `Winner`, `Draw`, or `Rank` | The result. |
+| `reads_current` | bool | `true` when the condition or the outcome reads `current`, directly or through a function. Omitted otherwise. The checker writes it ([CHECKER.md section 7.4](CHECKER.md#74-checks)). |
+| `outcome` | `Winner`, `Draw`, `Rank`, or `Score` | The result. |
 
 | Kind | Fields | Source |
 | --- | --- | --- |
 | `Winner` | `who: Expr` (a player or a collection of players) | `winner E` |
 | `Draw` | none | `draw` |
 | `Rank` | `keys: Lambda[]` (each over the player) | `rank by K1, K2` |
+| `Score` | `value: Expr` (an int) | `score E` |
 
 ## 11. Parts
 
@@ -1029,7 +1083,7 @@ In a projection, a piece held in a variable, a field of a piece, or a cell field
 
 ### 14.2 Move records
 
-A move answers one decision ([SPEC 12.2](SPEC.md#122-decision-points)). `seq` is the sequence number of that decision. The engine rejects a move whose `seq` is not the number of an open decision. All participants of a simultaneous decision answer the same `seq`. The decision stays open until the node reveals.
+A move answers one decision ([SPEC 12.2](SPEC.md#122-decision-points)). `seq` is the sequence number of that decision. The engine rejects a move whose `seq` is not the number of an open decision. All participants of a simultaneous decision answer the same `seq`. The decision stays open until the node reveals. The asked players of an `ask each` answer the same `seq` too, each once, and the decision stays open until the last answer ([SPEC 7.2](SPEC.md#72-asks-to-several-players)).
 
 | Field | Meaning |
 | --- | --- |
@@ -1038,6 +1092,7 @@ A move answers one decision ([SPEC 12.2](SPEC.md#122-decision-points)). `seq` is
 | `move` | `act`, `answer`, or `submit`. |
 | `action` | For `act` and `submit`, the action id. |
 | `args` | For `act` and `submit`, one value per parameter, in parameter order. |
+| `orders` | For `submit` in a node with `per`, in place of `action` and `args`: one `{action, args}` object for each element of the sheet, in list order ([SPEC 12.6](SPEC.md#126-simultaneous-resolution)). The first argument of each order is its element. |
 | `ask` | For `answer`, the ask id. |
 | `choice` | For `answer`, one value for `pick 1`, or an array in the order of the option collection. |
 | `counter` | For `submit`, the submitter's own counter ([SPEC 12.2](SPEC.md#122-decision-points)). It starts at 1 in each simultaneous node and grows with each submission. |
@@ -1057,6 +1112,14 @@ A participant of a simultaneous decision can submit again before the reveal ([SP
  {"seq": 55, "player": 2, "move": "submit", "action": "act:bid", "args": [7], "counter": 2},
  {"seq": 55, "player": 0, "move": "submit", "action": "act:bid", "args": [0], "counter": 1, "timeout": true}
 ]
+```
+
+In a `per` node, a `submit` carries the whole sheet. Here player 1 holds the unit with id 4 and moves the unit with id 5 to the moor:
+
+```json
+{"seq": 80, "player": 1, "move": "submit", "counter": 1, "orders": [
+ {"action": "act:hold_unit", "args": [{"piece": 4}]},
+ {"action": "act:move_unit", "args": [{"piece": 5}, "enum:Province.moor"]}]}
 ```
 
 ### 14.3 Continuation frames
@@ -1082,7 +1145,7 @@ Each frame describes one running block.
 
 Each queue entry is `{"trigger": trigger id, "bindings": {binder id: value}, "current": seat}`, with `current` omitted when the event was raised while no player was current.
 
-The waiting ask is `{"ask": ask id, "seq": number, "player": seat, "options": [values], "count": count}`. `options` holds the evaluated options, without duplicates, in option order. `count` is `{"mode": "one"}` for `pick 1`, and `{"lo": number, "hi": number}` for the clipped sizes otherwise.
+The waiting ask is `{"ask": ask id, "seq": number, "each": bool, "asks": [pending]}`. `asks` holds one entry for a plain ask, and one per player of `S` in the order of `S` for an `ask each`. A pending entry is `{"player": seat, "options": [values], "count": count, "answer": value, "auto": bool}`. `answer` is omitted until that player answers, and `auto` is `true` for an automatic answer. `options` holds the evaluated options, without duplicates, in option order. `count` is `{"mode": "one"}` for `pick 1`, `{"mode": "order"}` for `pick order`, and `{"lo": number, "hi": number}` for the clipped sizes otherwise.
 
 In the top frame, the statement at `next - 1` is the waiting ask. In a lower frame, the statement at `next - 1` is the `If`, `ForEach`, `Match`, or `CallProc` that runs the frame above it. The block id tells the engine which body it is: an action body, a procedure body, a trigger body, a flow `do` block, or a nested block.
 
@@ -1093,8 +1156,8 @@ This continuation waits for `loot` in [section 13.2](#132-gem-market-thief-asks)
   {"block": "b_play", "next": 2, "locals": {"act:play.o": {"piece": 12}}, "current": 0},
   {"block": "b_thief", "next": 2, "locals": {"n1": {"player": 1}}, "current": 0}],
  "queue": [],
- "waiting": {"ask": "ask:play.loot", "seq": 32, "player": 1,
-  "options": [{"piece": 31}, {"piece": 34}], "count": {"mode": "one"}}}
+ "waiting": {"ask": "ask:play.loot", "seq": 32, "each": false, "asks": [
+  {"player": 1, "options": [{"piece": 31}, {"piece": 34}], "count": {"mode": "one"}, "auto": false}]}}
 ```
 
 When the answer arrives, the engine binds it to the ask's binder `n13` in the top frame and continues at `next`.
@@ -1154,10 +1217,15 @@ The options of a match ([SPEC 12.3](SPEC.md#123-the-history)) are one record. Th
 | Field | Meaning |
 | --- | --- |
 | `player_count` | The number of seats. |
-| `values` | An object from option id to value, with one entry for each `OptionDecl` of the game. Values use the encoding in [section 14.1](#141-values). |
+| `values` | An object from option id to value, with one entry for each `OptionDecl` of the game. Values use the encoding in [section 14.1](#141-values). A per-player option has an array with one value per seat, in seat order. |
 
 ```json
 {"player_count": 3, "values": {"opt:goal": 15}}
+```
+
+```json
+{"player_count": 4, "values": {"opt:team": ["enum:Team.red", "enum:Team.blue", "enum:Team.red", "enum:Team.blue"],
+                               "opt:role": ["enum:Role.spymaster", "enum:Role.spymaster", "enum:Role.operative", "enum:Role.operative"]}}
 ```
 
 ## 15. Versioning
@@ -1166,7 +1234,7 @@ Two versions apply to a game.
 
 | Version | Field | Meaning |
 | --- | --- | --- |
-| IR schema version | `ir_version` | The version of this schema. This document defines `"0.2"`. |
+| IR schema version | `ir_version` | The version of this schema. This document defines `"0.3"`. |
 | Game version | `header.version` | The version of one game, in semantic versioning. A published game version is immutable. |
 
 `ir_version` is `MAJOR.MINOR`. These rules apply:

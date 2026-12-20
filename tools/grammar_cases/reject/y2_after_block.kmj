@@ -1,0 +1,16 @@
+game after_block:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  var n: int = 0
+
+  flow:
+    turns from players[0]:
+      allow: bump
+
+  action bump():
+    after:
+      n <= 9
+    do:
+      set n += 1

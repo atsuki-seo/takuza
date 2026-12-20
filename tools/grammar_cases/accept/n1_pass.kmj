@@ -1,0 +1,31 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  enum Rank: guard, countess
+
+  var passes: int = 0
+
+  flow:
+    turns from players[0]:
+      allow: play, pass
+
+  action play(r in Rank):
+    do:
+      match r:
+        guard:
+          set passes = 0
+        countess:
+          pass
+      if passes > 3:
+        pass
+      else:
+        skip_turn()
+
+  action pass():
+    do:
+      set passes += 1
+
+  def skip_turn():
+    pass

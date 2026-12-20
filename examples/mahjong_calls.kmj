@@ -1,0 +1,186 @@
+game mahjong_calls:
+  label en: "Mahjong Calls", ja: "麻雀の鳴き"
+  version: "0.1.0"
+  players: 4
+  timeout: 15
+  max_steps: 400000
+
+rules:
+  enum Suit:
+    man label en: "Characters", ja: "萬子"
+    pin label en: "Dots", ja: "筒子"
+    sou label en: "Bamboo", ja: "索子"
+    honor label en: "Honors", ja: "字牌"
+
+  enum Call(priority: 1..3):
+    chi_call(1) label en: "Chi", ja: "チー"
+    pon_call(2) label en: "Pon", ja: "ポン"
+    ron_call(3) label en: "Ron", ja: "ロン"
+
+  component Tile:
+    suit: Suit
+    rank: 1..9
+    public var meld: int = 0
+
+  option double_ron: bool = false
+    label en: "Several players may win on one discard", ja: "ダブロンあり"
+
+  zone wall: stack of Tile, hidden
+  zone dead_wall: stack of Tile, count_only
+  zone offer: slots 1 of Tile, public
+
+  per player:
+    zone hand: set of Tile, owner_only
+    zone melds: set of Tile, public
+    zone pond: stack of Tile, public
+    var points: int = 25000
+
+  var dealer: Player = players[0]
+  var active: Player = players[0]
+  var called: bool = false
+  var hand_over: bool = false
+
+  setup:
+    for each s in Suit:
+      for each r in 1..(7 if s == honor else 9):
+        put 4 Tile(suit: s, rank: r) to wall
+
+  flow:
+    rounds 4:
+      phase deal:
+        do:
+          deal()
+      phase play:
+        repeat until hand_over:
+          do:
+            begin_turn()
+          turn active:
+            allow: tsumo, discard
+            actions: 1
+
+  fn tiles_of(p: Player, s: Suit, r: int) -> int = count(p.hand, .suit == s and .rank == r) + count(offer, .suit == s and .rank == r)
+
+  fn pairs(p: Player) -> int = sum(Suit as s, count(1..9 as r, tiles_of(p, s, r) == 2))
+
+  fn offered() -> Tile = first(offer)
+
+  fn spans(a: int, b: int, c: int) -> bool = a != b and b != c and a != c and max(max(a, b), c) - min(min(a, b), c) == 2
+
+  fn runs_with(pair: list of Tile) -> bool = spans(first(pair).rank, last(pair).rank, offered().rank)
+
+  fn carry(c: int, rest: int, honors: bool) -> int = 9 if c >= 9 or rest < 0 or (honors and rest % 3 != 0) else c % 3 * 3 + rest % 3
+
+  fn suit_fits(p: Player, s: Suit, ps: Suit, pr: int) -> bool = reduce(1..9 as r, 0 as c, carry(c, tiles_of(p, s, r) - (2 if s == ps and r == pr else 0) - c % 3 - c // 3 % 3, s == honor)) == 0
+
+  fn wins(p: Player) -> bool = pairs(p) == 7 or any(Suit as ps, any(1..9 as pr, tiles_of(p, ps, pr) >= 2 and all(Suit as s, suit_fits(p, s, ps, pr))))
+
+  fn chis(p: Player) -> list of list of Tile = subsets(p.hand where .suit == offered().suit and .suit != honor, 2..2) where runs_with(it)
+
+  fn pons(p: Player) -> list of list of Tile = subsets(p.hand where .suit == offered().suit and .rank == offered().rank, 2..2)
+
+  fn callable(p: Player, c: Call) -> bool = (c == chi_call and p == left_of(current) and any(chis(p))) or (c == pon_call and any(pons(p))) or (c == ron_call and wins(p))
+
+  def deal():
+    for each p in players:
+      move p.hand to wall
+      for each t in p.melds:
+        set t.meld = 0
+      move p.melds to wall
+      move p.pond to wall
+    move dead_wall to wall
+    move offer to wall
+    shuffle wall
+    draw 14 from wall to dead_wall
+    for each p in players:
+      draw 13 from wall to p.hand
+    set dealer = players[round_number - 1]
+    set active = dealer
+    set called = false
+    set hand_over = false
+
+  def begin_turn():
+    if not called:
+      if wall.count == 0:
+        set hand_over = true
+      else:
+        draw 1 from wall to active.hand
+
+  action tsumo():
+    label en: "Win on your draw", ja: "ツモ"
+    when not called and not hand_over and wins(current)
+    do:
+      for each p in others(current):
+        set p.points -= 2000
+        set current.points += 2000
+      set hand_over = true
+
+  action discard(t in current.hand):
+    label en: "Discard a tile", ja: "打牌"
+    when not hand_over
+    do:
+      move t to offer
+      set called = false
+      let calls = ask each p in others(current): pick up to 1 from Call where callable(p, it)
+        label en: "Call this tile?", ja: "鳴く?"
+      let claimants = others(current) where calls[it].count > 0
+      if claimants.count == 0:
+        move offer to current.pond
+        set active = left_of(current)
+      else:
+        let top = max_by(claimants, first(calls[it]).priority)
+        if ron_call in calls[top]:
+          let winners = claimants where ron_call in calls[it] if double_ron else [top]
+          for each w in winners:
+            set current.points -= 6000
+            set w.points += 6000
+          set hand_over = true
+        else:
+          let shown = ask top: pick 1 from chis(top) if chi_call in calls[top] else pons(top)
+            label en: "Show which two tiles?", ja: "晒す2枚は?"
+          let n = top.melds.count // 3 + 1
+          for each x in shown:
+            set x.meld = n
+          for each x in offer:
+            set x.meld = n
+          move shown to top.melds
+          move offer to top.melds
+          set active = top
+          set called = true
+
+  end when any(players, .points < 0): rank by .points, -.seat
+  end when flow_done: rank by .points, -.seat
+
+view:
+  layout:
+    Table:
+      top:
+        Row:
+          for each p in others(me):
+            PlayerArea(p):
+              if p == dealer:
+                Token(shape: "circle", title: {en: "Dealer", ja: "親"})
+              Hand(p.hand)
+              Row(p.melds, group_by: .meld)
+              Row(p.pond)
+              Counter(p.points, title: {en: "Points", ja: "点数"})
+      center:
+        Row:
+          Deck(wall)
+          Pile(dead_wall)
+          Row(offer, show_empty: true)
+      bottom:
+        PlayerArea(me):
+          if me == dealer:
+            Token(shape: "circle", title: {en: "Dealer", ja: "親"})
+          Row(me.pond)
+          Row(me.melds, group_by: .meld)
+          Counter(me.points, title: {en: "Points", ja: "点数"})
+          Hand(me.hand)
+      right:
+        Log()
+  look Tile as CardFace(title: .rank, corner: .suit, image: "art/{.suit}_{.rank}.png")
+  look Tile back as CardBack(image: "art/back.png")
+  on tap t in me.hand -> discard(t)
+  on button {en: "Tsumo", ja: "ツモ"} -> tsumo()
+  prompt for discard.calls: {en: "Call this tile, or confirm none", ja: "鳴くか、鳴かずに確定する"}
+  prompt for discard.shown: {en: "Pick the two tiles to show", ja: "晒す2枚を選ぶ"}

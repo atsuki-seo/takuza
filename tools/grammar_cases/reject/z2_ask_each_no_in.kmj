@@ -1,0 +1,7 @@
+game ask_each_no_in:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  def f():
+    let x = ask each p: pick 1 from players

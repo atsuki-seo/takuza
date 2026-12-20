@@ -1,6 +1,6 @@
 # Takuza architecture
 
-Draft 0.2. Status: proposal. This document explains how the Takuza platform runs games written in Komaji: the components, the life of a match, clocks and bots, spectators and replays, the client, the creator tools, security, and scaling. It is not normative. The contracts that every implementation must keep are in [contracts.md](../specs/takuza/contracts.md), and the language is in [SPEC.md](../specs/komaji/SPEC.md). Where this document and a spec disagree, the spec decides.
+Draft 0.3. Status: proposal. This document explains how the Takuza platform runs games written in Komaji: the components, the life of a match, clocks and bots, spectators and replays, the client, the creator tools, security, and scaling. It is not normative. The contracts that every implementation must keep are in [contracts.md](../specs/takuza/contracts.md), and the language is in [SPEC.md](../specs/komaji/SPEC.md). Where this document and a spec disagree, the spec decides.
 
 Business topics are out of scope: content review policy, payments, creator revenue, and game discovery.
 
@@ -105,7 +105,7 @@ The rule "no AI during a game" in the language design means that the rules and t
 
 ## 5. Spectators and replays
 
-**Spectators** receive the public projection of SPEC.md section 14.7. A match can also offer full-information spectating with a delay, for example two minutes or until the match ends. A delayed spectator receives full projections from a separate stream that the host builds with the delay. A seated player can never join that stream for their own running match.
+**Spectators** receive the projection of SPEC.md section 14.7, which shows only what every seat sees. A match can also offer full-information spectating with a delay, for example two minutes or until the match ends. A delayed spectator receives full projections from a separate stream that the host builds with the delay. A seated player can never join that stream for their own running match.
 
 **Replays.** After a match ends, the replay service serves the header, the seed, and the history. The replay viewer runs the engine library in the browser, so it can show the match from any seat or with full information. Anyone can check two facts:
 
