@@ -195,7 +195,7 @@ Komaji is statically typed. Function parameters and variables declare their type
 | --- | --- |
 | `bool` | `true`, `false` |
 | `int` | Signed 32-bit integers. Overflow is a rule fault ([section 12.10](#1210-rule-faults)). Komaji has no floating-point numbers. |
-| `a..b` | A range type: the integers from `a` to `b`, both included. `a` and `b` are integer literals. A range type is a subtype of `int`. Storing a value outside the range clamps it to the nearest bound, so `set coins += 5` with `coins: 0..99` at 97 stores 99. The engine records each clamp in the match diagnostics for the creator. The checker warns (`W0205`) where a store can clamp. |
+| `a..b` | A range type: the integers from `a` to `b`, both included. `a` and `b` are integer literals. A range type is a subtype of `int`. Storing a value outside the range clamps it to the nearest bound, so `set coins += 5` with `coins: 0..99` at 97 stores 99. Every store into a range-typed place clamps: `set`, a field value in `put`, and an initializer. A literal outside the range is an error (`E0204`). The engine records each clamp in the match diagnostics for the creator. The checker warns (`W0205`) where a store can clamp. |
 
 Division is `//`, which rounds toward negative infinity. `%` is the matching remainder, so `(a // b) * b + a % b == a`. Division by zero is a rule fault.
 
@@ -716,7 +716,7 @@ The engine advances on its own until it needs a player. That place is a decision
 | --- | --- | --- |
 | Turn decision | `current` | Every legal invocation of an allowed action. |
 | Ask decision | The asked player | Every valid answer to the ask. |
-| Simultaneous decision | Every participant who has not submitted | Every legal invocation of the listed simultaneous actions. |
+| Simultaneous decision | Every participant, until the node reveals | Every legal invocation of the listed simultaneous actions. |
 
 A move is one of: `act(action, args)` for a turn decision, `answer(ask, choice)` for an ask, and `submit(action, args)` for a simultaneous decision. Each move carries the sequence number of the decision it answers. The engine rejects a move whose number is stale, so a repeated or delayed message has no effect.
 
@@ -765,7 +765,7 @@ When the answer arrives, the engine binds the answer to the ask's name and conti
 A `simultaneous` node runs in these steps.
 
 1. The engine computes the legal moves of each participant against the same state. A participant with no legal move is left out.
-2. Each participant submits one move. The server keeps the move secret. Other players see only that the participant has submitted (`p.submitted` in a view). Until the node reveals, a participant may submit again, and the new move replaces the old one. A replacement shows nothing new to other players.
+2. Each participant submits one move. The server keeps the move secret. Other players see only that the participant has submitted (`p.submitted` in a view). Until the node reveals, a participant may submit again, and the new move replaces the old one. A replacement shows nothing new to other players. A participant's clock stops at their first submission and does not run again for a replacement. Every submission, replacements included, is a move in the history and changes the state.
 3. When every participant has a submission, or the clock of every participant without one has run out, the engine reveals all submissions at once, raising one log entry per submission. A participant whose clock ran out gets the timeout move of [section 12.9](#129-timeouts), unless they already had a submission.
 4. The engine resolves the submissions one at a time in seat order, starting at seat 0. Each resolution is a normal resolution ([section 12.4](#124-resolving-a-move)) with `current` set to the submitter.
 5. Before each resolution, the engine checks the submission against the state at that moment. If it is no longer legal, because an earlier submission changed the state, it is void: the engine skips it and logs that it was void.
@@ -1031,7 +1031,7 @@ Two cases need a rule:
 
 - When the target of `drag` is a container zone written without a name, such as `to order_discard`, the whole area of every part that displays that zone takes the drop, even when the zone is empty.
 - When one tap lands on a piece that sits on a cell, and both a binding on the piece and a binding on the cell are live, the binding on the piece wins.
-- When a `tap` binding and a `select` binding share elements, a tap runs the `tap` binding, and a long press or a secondary click starts selection mode for the `select` binding.
+- When a `tap` binding and a `select` binding share elements, a tap runs the `tap` binding, and a long press or a secondary click starts selection mode for the `select` binding. A drag starts only when the pointer moves past a small threshold, so a long press that does not move never starts a drag.
 
 The arguments on the right side are expressions over the gesture names, `me`, literals, and projected state. Arguments may be left out at the end. When a gesture fills only the first arguments, the client completes the move with a prompt for the rest ([section 15.7](#157-prompts)).
 
@@ -1141,6 +1141,7 @@ part BidDial from "parts/bid-dial.ts":
 - `props` are the inputs. They are read-only inside the part.
 - `events` are the outputs, with typed parameters.
 - A custom part takes named props only, never a positional argument.
+- A prop name cannot be a reserved keyword (`E0107`), because `fallback:` reads props as bare names.
 - `fallback` names a built-in part to use when the custom part cannot run ([section 16.7](#167-fallback)). Its arguments may read the props.
 
 The Komaji declaration is the whole contract. What the module draws, and how, is up to the creator. The platform generates TypeScript types for the props, the events, and the host API from the declaration. [parts-api.d.ts](parts-api.d.ts) defines the host API.
@@ -1209,6 +1210,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0201` | A type mismatch, including `.` on an optional value. |
 | `E0202` | `.name` or `it` is used where no subject exists. |
 | `E0203` | A `match` does not cover every member. |
+| `E0204` | A literal is outside the range type it is stored into. |
 | `W0205` | A store into a range-typed place can clamp. |
 | `E0301` | `current` is used where no player is current. |
 | `E0302` | An action parameter has no finite domain. |
@@ -1229,6 +1231,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0903` | A view with `extends` declares something other than `layout`. |
 | `E0905` | A part call passes a prop that the part does not declare. |
 | `E0906` | A layout gives children to a part that takes none. |
+| `E0907` | A layout has more than one `Prompt` or more than one `ActionBar`. |
 | `W0904` | An inherited binding names an instance the child layout does not have. |
 
 The sample messages below come from broken variants of the examples. Line numbers refer to the variant. Each message names the problem, points at the source, and says how to fix it.

@@ -33,7 +33,7 @@ A prop name is never read as a bare name in an expression, so it may be any word
 | `string` | A string literal, with `{expr}` interpolation ([section 3.6](SPEC.md#36-literals)). Asset paths use it, such as `"art/gem_{.color}.png"`. An enum value interpolates as its member name. An asset path is relative to the root of the game package. |
 | `text` | Text that a player reads: a plain string or a localized text literal ([section 3.7](SPEC.md#37-labels-and-localized-text)). An enum value interpolates as its label in the player's language. |
 | `display` | A value shown as text: a `text`, an `int`, or an enum value. An enum value shows as its label in the player's language. |
-| `color` | A seat color such as `p.color`, a theme color name such as `"accent"`, or a string `"#rrggbb"` ([section 15.2](SPEC.md#152-view-scope)). |
+| `color` | A seat color such as `p.color`, a theme color name, or a string `"#rrggbb"` ([section 15.2](SPEC.md#152-view-scope)). The theme color names are `"text"`, `"muted"`, `"surface"`, `"accent"`, `"success"`, `"warning"`, and `"danger"`. The client theme sets their values, so they follow light and dark modes. |
 | `Player` | A player. |
 | `T?` | A piece of component `T`, or `none`. |
 | zone | A zone reference ([section 4.8](SPEC.md#48-zones-as-collections)), such as `market` or `p.hand`. Each part names the zone kinds it accepts. A container zone is a `stack`, `set`, or `slots` zone. |
@@ -128,7 +128,7 @@ Places each child at a position. Each child gives `x:` and `y:` as named argumen
 | --- | --- | --- | --- |
 | `x` | `int` | 0 | The left edge of the child, in layout units. Only inside `Free`. |
 | `y` | `int` | 0 | The top edge of the child, in layout units. Only inside `Free`. |
-| `w` | `int` | natural width | The width of the child, in layout units. Only inside `Free`. |
+| `w` | `int` | natural width | The width of the child, in layout units. Only inside `Free`. With `w` and without `h`, the child keeps its natural aspect ratio, and the same holds the other way round. |
 | `h` | `int` | natural height | The height of the child, in layout units. Only inside `Free`. |
 
 ## 3. Zone parts
@@ -172,7 +172,7 @@ Draws a `graph` zone as one node per member of its enum, and one line per declar
 | --- | --- | --- | --- |
 | positional | `graph` zone | | The zone to draw. |
 | `background` | `string` | none | An image drawn under the nodes, such as a board picture. |
-| `layout` | `string` | none | The path of a file in the game package that gives the position of each node, such as `"layouts/board.json"`. |
+| `layout` | `string` | none | The path of a file in the game package that gives the position of each node, such as `"layouts/board.json"`. The file is a JSON object that maps every member name of the graph's enum to `{"x": X, "y": Y}` in pixels of `background`. The package check rejects a file that misses a node or names an unknown one. |
 
 - Generated for: a `graph` zone.
 - Placement: with `layout`, each node sits at the position that the file gives, so nodes can line up with `background`. Without `layout`, the nodes are placed in enum order on an automatic layout.
