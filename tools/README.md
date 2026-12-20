@@ -55,6 +55,7 @@ Each probe reads the spec text, runs a small model of the rules it reads, and ex
 | `probes/determinism/nested_list_store.py` | Finding D4 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
 | `probes/determinism/trial_fault_charge.py` | Finding D5 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
 | `probes/determinism/longest_trail_steps.py` | Finding D6 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
+| `probes/determinism/nested_local_value.py` | Finding D7 of [interrogate-determinism.md](../docs/research/interrogate-determinism.md). |
 | `probes/determinism/ask_wait.py` | A statement never runs while a resolution waits at an ask, the property that the model does not check ([interrogate-determinism.md](../docs/research/interrogate-determinism.md#the-gap-of-the-model)). |
 | `probes/determinism/ask_wait_guard.py` | A statement never runs while a resolution waits at an ask, the property that the model does not check ([interrogate-determinism.md](../docs/research/interrogate-determinism.md#the-gap-of-the-model)). |
 

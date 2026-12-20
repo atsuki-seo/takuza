@@ -324,11 +324,14 @@ Children evaluate in the order of their fields in [ir-schema.md section 8](ir-sc
 
 ### 4.2 Steps
 
-Each call of `init` and `apply` has one step counter that starts at 0. It is one resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit). In `apply`, the resolution starts when the move is accepted. The check of the move comes before that, on counters of its own ([section 8.4](#84-validating-a-move)). The counter grows in three ways.
+Each call of `init` and `apply` has one step counter that starts at 0. It is one resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit). In `apply`, the resolution starts when the move is accepted. The check of the move comes before that, on counters of its own ([section 8.4](#84-validating-a-move)). The counter grows in four ways.
 
 1. **Node charge.** 1 step each time the evaluator starts an expression node, and 1 step each time the statement machine starts a statement ([section 5.2](#52-the-statement-loop)). A `Lambda` is not an expression and costs nothing itself. Its body costs its nodes each time it runs. A `Block` costs nothing.
 2. **Element charge.** The nodes and statements in the tables below charge for each element they produce, test, or process. [SPEC.md section 12.8](SPEC.md#128-step-limit) counts each item of a list literal, each element that a built-in, a range, or a filter visits, and each element of a value that a store writes, nested ones included ([section 4.6](#46-stores-and-clamping)). This document counts every other operation over a collection that the engine provides in the same way.
-3. **Search charge.** The search for a legal move charges as [section 8.2](#82-domains-and-the-canonical-search) defines. The check of a move charges in the same way on a counter of its own ([section 8.4](#84-validating-a-move)).
+3. **Nesting charge.** The deep count of a value is 0 for a scalar, and for a list, set, or map the number of its elements plus the deep count of each element. A node or statement that builds a list, set, or map charges the deep count of each value that it puts into it and did not build itself: an item of a list literal, an element of a source collection or of an argument, the value of `MapFill`, or the result of a lambda. It charges each value just before it puts the value in. So a result of scalars costs nothing more, and `values(a, i => b)` charges the deep count of `b` for each element of `a`.
+4. **Search charge.** The search for a legal move charges as [section 8.2](#82-domains-and-the-canonical-search) defines. The check of a move charges in the same way on a counter of its own ([section 8.4](#84-validating-a-move)).
+
+The nesting charge and the store charge of [section 4.6](#46-stores-and-clamping) pay for different work. The nesting charge pays once for each value that a new collection takes in, so every list, set, or map that a local, an ask, or a flow frame holds was paid for when it was built. A store writes one more copy into the state and charges its deep count again, because one built value can be stored in many places. Binding a local is not a store and charges nothing more.
 
 After every charge, if the counter exceeds the limit (the header's `max_steps`, or 100,000), the call raises the fault `StepLimit`. The engine adds an element charge before it builds the collection, so a huge range faults before it is built. A statement adds its element charge one element at a time, before the work on each element ([section 5.3](#53-statements)).
 
@@ -481,7 +484,7 @@ A store writes a value into a place with a declared type. These are the stores:
 - the field values and defaults of `put`,
 - a cell field initializer.
 
-Every store passes the value through `coerce` with the declared type of the place. `coerce` charges 1 for each element of each list, set, and map that it walks, before it walks them. So a store charges the number of elements in the value it writes, the elements of nested collections included, and a scalar costs nothing more.
+Every store passes the value through `coerce` with the declared type of the place. `coerce` charges 1 for each element of each list, set, and map that it walks, before it walks them. So a store charges the deep count of the value it writes ([section 4.2](#42-steps)), and a scalar costs nothing more.
 
 Each variable slot, piece field, and cell field has a store count. It is 0 when the place is created, by `init` for a slot or a cell field and by `put` for a piece field. Each `Set` statement adds 1 to the count of the place it writes, also when the value does not change. A store into a map entry adds 1 to the count of the slot or field that holds the map. Initializers, defaults, and the field values of `put` set no count. The count decides the token of a piece in the place ([section 11.4](#114-project)).
 
@@ -616,7 +619,7 @@ The new value of `assign`, `add`, and `sub` goes through `coerce` ([section 4.6]
 
 **`Move`.** Evaluate `item`, then `to`. If `item` is a piece, move it. If it is a collection, move each piece in collection order. Each piece is one `relocate` ([section 5.4](#54-moving-a-piece)). Element charge: 1 for each piece, before its `relocate`.
 
-**`Put`.** Evaluate `n`, then each given field value in `Put.fields` order, then the default of each other field in `ComponentDecl.fields` order, then `to`. Each value goes through `coerce` with the field type. Then create `max(n, 0)` pieces, one at a time, each with its own copy of the field values. Creating the piece with id 10,000 is the fault `PieceLimit`. Each new piece takes the next id, `removed = false`, the field values, a store count of 0 for each field, an empty reveal set, and epoch 0. It enters the destination as in [section 5.4](#54-moving-a-piece), without a leave. Then `emit(Enter { created: true, .. })` and `raise(enter(piece, zone))`. Element charge: for each piece, before the engine creates it, 1 plus the number of elements in its field values, nested ones included.
+**`Put`.** Evaluate `n`, then each given field value in `Put.fields` order, then the default of each other field in `ComponentDecl.fields` order, then `to`. Each value goes through `coerce` with the field type. Then create `max(n, 0)` pieces, one at a time, each with its own copy of the field values. Creating the piece with id 10,000 is the fault `PieceLimit`. Each new piece takes the next id, `removed = false`, the field values, a store count of 0 for each field, an empty reveal set, and epoch 0. It enters the destination as in [section 5.4](#54-moving-a-piece), without a leave. Then `emit(Enter { created: true, .. })` and `raise(enter(piece, zone))`. Element charge: for each piece, before the engine creates it, 1 plus the deep count of its field values.
 
 **`Draw`.** Evaluate `n`, then `from`, then `to`.
 
@@ -1081,7 +1084,7 @@ The domain of an action parameter is split into a source and a filter. If `Binde
 Two kinds of source produce their elements lazily during a search:
 
 - a `Range` node: charge 1 for the node, evaluate `lo` and `hi`, then produce the integers in order, charging 1 for each,
-- a `BCall` of `subsets` or `bags`: charge 1 for the `BCall` and 1 for its `Range` argument, evaluate the collection and the bounds, then produce the lists in canonical order, charging the size of each. `bags` also charges the count of the collection before the first list.
+- a `BCall` of `subsets` or `bags`: charge 1 for the `BCall` and 1 for its `Range` argument, evaluate the collection and the bounds, then produce the lists in canonical order, charging the size of each and the nesting charge of its elements ([section 4.2](#42-steps)). `bags` also charges the count of the collection before the first list.
 
 Every other source is evaluated fully with the charges of [section 4](#4-expression-evaluation).
 
@@ -1700,7 +1703,7 @@ The first draft of this document asked SPEC.md and ir-schema.md 31 questions. Th
 | Q11 | What does `end turn` do outside a turn action? | Outside a turn it is `E0305`. In a `turn_start` trigger it ends the turn before the first decision. | [SPEC.md 7](SPEC.md#7-effects) |
 | Q12 | What happens when a trigger asks during `setup`? | The checker rejects it (`E0402`). | [SPEC.md 5.5](SPEC.md#55-setup) |
 | Q13 | What does a rule fault in an initializer or in `setup` do? | The match does not start, and the platform reports it to the creator. [Q33](#142-settled-by-the-second-answers) covers the rest of `init`. | [SPEC.md 5.5](SPEC.md#55-setup) |
-| Q14 | Which collection work costs steps? | Each item of a list literal, each element that a built-in, a range, or a filter visits, and each element of a stored value, nested ones included. | [SPEC.md 12.8](SPEC.md#128-step-limit) |
+| Q14 | Which collection work costs steps? | Each item of a list literal, each element that a built-in, a range, or a filter visits, the nested elements of each value that a new collection takes in, and each element of a stored value, nested ones included. | [SPEC.md 12.8](SPEC.md#128-step-limit) |
 | Q15 | May early evaluation change the step count, and what does a fault in the move tree do? | No. The canonical evaluation decides the count. A fault in the check of one candidate makes that candidate not legal, in the canonical search, in the move tree, and in validation alike. | [SPEC.md 13.2](SPEC.md#132-how-each-construct-becomes-finite) |
 | Q16 | Does the piece limit count live or created pieces? | Created pieces. | [SPEC.md 18](SPEC.md#18-limits) |
 | Q17 | What does `shuffle` do on `slots` and spatial zones? | `slots` shuffles every slot. A spatial zone is `E0201`. | [SPEC.md 7](SPEC.md#7-effects) |
