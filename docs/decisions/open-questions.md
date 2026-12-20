@@ -219,9 +219,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### End checks and `current`
 
-- **Status.** Decided in 0.1.
-- **Choice.** End conditions are checked after each full resolution, after each `do` block, after each `turn_end`, and when the flow finishes. They cannot read `current`.
-- **Why.** A game never ends in the middle of an effect. Without `current`, the clause means the same thing at every check point.
+- **Status.** Changed in 0.3.
+- **Choice.** End conditions are checked after each full resolution, after each `do` block, after each `turn_end`, after each phase that an `end after` clause names, and when the flow finishes. A clause may read `current`, the player of the running turn. Where no turn runs, a clause that reads `current` does not hold. [SPEC.md section 11](../../specs/komaji/SPEC.md#11-end-conditions) and [section 12.4](../../specs/komaji/SPEC.md#124-resolving-a-move).
+- **Why.** A game never ends in the middle of an effect. Draft 0.1 kept `current` out so that a clause meant the same thing at every check point. A clause that reads `current` now holds only inside a turn, so it still has one meaning wherever it is checked, and a game can say "wins on their own turn" without a copy of the player in a variable.
 - **Alternatives.** An `end game` effect that ends the game at once.
 
 ### Simultaneous submissions
@@ -335,8 +335,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Where end clauses are checked
 
-- **Status.** Open.
-- **Choice.** An end clause may name the phase after which it is checked, and may read `current`. Source: [gap summary S11](../research/gaps/summary.md#s11).
+- **Status.** Changed in 0.3.
+- **Choice.** `end after P when C: OUTCOME` is checked only when phase `P` finishes, after its `phase_end` triggers. Clauses without `after` keep their check points. An end clause may read `current`, as [End checks and `current`](#end-checks-and-current) says. [SPEC.md section 11](../../specs/komaji/SPEC.md#11-end-conditions). Source: [gap summary S11](../research/gaps/summary.md#s11).
+- **Why.** A poker hand or a round has a natural end, and a condition that holds mid-hand, such as one player holding every chip outside the pot, must wait for it. Naming the phase keeps the condition plain.
 - **Alternatives.** Keep a global `active` variable and conditions that hold only between hands.
 
 ### Collection built-ins

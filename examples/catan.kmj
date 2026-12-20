@@ -361,7 +361,6 @@ rules:
     zone road_supply: set of Road, public
 
   var first_player: Player = players[0]
-  var active: Player = players[0]
   var second_pass: bool = false
   var rolled: bool = false
   var dev_played: bool = false
@@ -637,11 +636,10 @@ rules:
       set army_holder = p
 
   on turn_start(p):
-    set active = p
     set rolled = false
     set dev_played = false
 
-  end when vp(active) >= 10: winner active
+  end when vp(current) >= 10: winner current
   end when flow_done: rank by vp(it)
 
 view:

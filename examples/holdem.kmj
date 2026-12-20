@@ -101,7 +101,7 @@ rules:
         do:
           settle()
 
-  fn alive(p: Player) -> bool = p.chips + p.committed > 0
+  fn alive(p: Player) -> bool = p.chips > 0
   fn can_act(p: Player) -> bool = not p.folded and p.chips > 0
   fn next_seat(p: Player) -> Player = first(others(p) where .chips > 0)
   fn level() -> Level = Level[max(0, min(9, (hand_no - 1) // level_hands))]
@@ -246,7 +246,7 @@ rules:
       let odd = winners[i - 1]
       set odd.chips += 1
 
-  end when count(players, alive(it)) <= 1: rank by .chips, .out_at, .start_stack
+  end after showdown when count(players, alive(it)) <= 1: rank by .chips, .out_at, .start_stack
   end when flow_done: rank by .chips, .out_at, .start_stack
 
 part BetSlider from "parts/bet-slider.ts":

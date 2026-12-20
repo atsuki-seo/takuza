@@ -34,7 +34,7 @@ hard_kw         ::= "and" | "as" | "ask" | "draw" | "elif" | "else" | "end"
 soft_kw         ::= gesture_kw
                   | other_soft_kw
 gesture_kw      ::= "button" | "drag" | "select" | "tap"
-other_soft_kw   ::= "action" | "actions" | "allow" | "back" | "by" | "cell"
+other_soft_kw   ::= "action" | "actions" | "after" | "allow" | "back" | "by" | "cell"
                   | "clockwise" | "component" | "confirm" | "count_only"
                   | "counterclockwise" | "def" | "do" | "each" | "edge"
                   | "enum" | "events" | "extends" | "fallback" | "flow" | "fn"
@@ -178,7 +178,7 @@ pattern         ::= any_name
                   | INT
                   | name "." any_name
 
-end_decl        ::= "end" "when" expr ":" outcome NEWLINE
+end_decl        ::= "end" [ "after" any_name ] "when" expr ":" outcome NEWLINE
 outcome         ::= "winner" expr
                   | "draw"
                   | "rank" "by" expr ( "," expr )*

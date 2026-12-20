@@ -134,7 +134,7 @@ put random remove reveal roll set shuffle true until where
 **Contextual keywords** are keywords only in the place where the grammar uses them. Everywhere else they are ordinary names, so `rank`, `turn`, `label`, and `phase` can be field or variable names.
 
 ```
-action actions allow back button by cell clockwise component confirm
+action actions after allow back button by cell clockwise component confirm
 count_only counterclockwise def do drag each edge enum events extends
 fallback flow fn free from game graph grid hex hidden label layout list look map
 of on once option owner_only part pass per phase pick player prompt props public
@@ -474,7 +474,7 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | --- | --- | --- | --- |
 | `players` | `list of Player` | rules, view | All players, in seat order. |
 | `player_count` | `int` | rules, view | The number of players. |
-| `current` | `Player` | rules, view | The player whose turn it is, or the actor of a simultaneous action ([section 9.3](#93-simultaneous-actions)). The checker reports `E0301` where no current player exists: in `setup`, in a flow `do` block, in an `end when` clause, in a variable initializer, in every flow expression (`skip when`, `until`, `rounds N`, `turns from E`, `turn E`, `for S`), in functions that a view calls, and in procedures called from those. In a view, `current` has type `Player?`. |
+| `current` | `Player` | rules, view | The player whose turn it is, or the actor of a simultaneous action ([section 9.3](#93-simultaneous-actions)). The checker reports `E0301` where no current player exists: in `setup`, in a flow `do` block, in a variable initializer, in every flow expression (`skip when`, `until`, `rounds N`, `turns from E`, `turn E`, `for S`), in functions that a view calls, and in procedures called from those. An end clause may read it ([section 11](#11-end-conditions)). In a view, `current` has type `Player?`. |
 | `turn_number` | `int` | rules, view | The number of turns started since the game began. It is 1 during the first turn. |
 | `round_number` | `int` | rules, view | The iteration count of the innermost running `rounds` node, starting at 1. It is 0 outside every `rounds` node. |
 | `flow_done` | `bool` | rules | `true` after the flow has finished. |
@@ -706,6 +706,7 @@ end when CONDITION: winner E
 end when CONDITION: draw
 end when CONDITION: rank by KEY, KEY, ...
 end when CONDITION: score E
+end after PHASE when CONDITION: OUTCOME
 ```
 
 - `winner E` makes player `E` the winner, or every player in a collection `E`. Everyone else loses. An empty collection makes every player lose, so `winner []` ends a cooperative game in a shared loss.
@@ -713,7 +714,11 @@ end when CONDITION: score E
 - `rank by` sorts players by the first key, highest first, then by the next keys to break ties. The subject is the player. Players with equal keys share a rank, and the next rank skips the shared places: 1, 1, 3.
 - `score E` gives every player rank 1 and records the integer `E` as the shared score of the match result. A cooperative game such as `hanabi.kmj` uses it.
 
-The engine checks the clauses in source order at the check points in [section 12.4](#124-resolving-a-move). The first clause whose condition holds ends the game. An `end when` clause cannot read `current` (`E0301`).
+The engine checks the clauses in source order at the check points in [section 12.4](#124-resolving-a-move). The first clause whose condition holds ends the game.
+
+A clause `end after P when C` is checked only when phase `P` finishes, after the triggers of its `phase_end`. That check point takes only the clauses that name `P`, and the other check points take only the clauses without `after`. So `end after showdown when ...` ends a poker match between hands and never while chips are in the pot.
+
+An end clause may read `current`. At a check point inside a running turn, `current` is the player of that turn. At a check point where no turn is running, a clause that reads `current`, in its condition or its outcome, does not hold. So `end when vp(current) >= 10: winner current` lets a player win only on their own turn.
 
 If the flow finishes and no clause holds, the game ends in a draw and the checker has already warned (`W0701`).
 
@@ -775,7 +780,7 @@ The queue runs after every simple statement at any depth, including statements i
 
 When an answer resumes an ask inside a trigger that a flow event started, the engine checks the end conditions when the resumed work finishes.
 
-**End checks.** End conditions are checked only at these points: after a move resolves completely, after each flow `do` block, after each `turn_end`, and when the flow finishes. An end check never happens while a resolution is suspended at an ask. So a game never ends in the middle of an effect.
+**End checks.** End conditions are checked only at these points: after a move resolves completely, after each flow `do` block, after each `turn_end`, after each phase that an `end after` clause names, and when the flow finishes. An end check never happens while a resolution is suspended at an ask. So a game never ends in the middle of an effect.
 
 ### 12.5 Ask suspension and resumption
 

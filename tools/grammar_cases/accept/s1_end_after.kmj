@@ -1,0 +1,22 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  per player:
+    var after: int = 0
+
+  flow:
+    rounds 3:
+      phase scoring:
+        turns from players[0] once:
+          allow: score_up
+          actions: 1
+
+  action score_up():
+    do:
+      set current.after += 1
+
+  end after scoring when any(players, .after >= 2): rank by .after
+  end when current.after >= 3: winner current
+  end when flow_done: draw

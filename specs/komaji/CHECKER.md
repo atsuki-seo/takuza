@@ -606,7 +606,7 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 | Action | Each domain has a collection type: a zone, a cell, a list, a set, an enum type, a `Range`, or `subsets` ([SPEC.md section 9.1](SPEC.md#91-finite-domains)). Any other type is `E0302`. The parameter gets the element type. `when ⇐ Bool`. |
 | Function | The body checks against the return type. It is not a range entry ([section 4.9](#49-range-entry)). |
 | Trigger | Patterns as in [section 2.10](#210-event-patterns). `when ⇐ Bool`. |
-| End clause | `when ⇐ Bool`. `winner E`: `E` is `Player` or `Coll<Player>`, and a list literal checks as `List(Player)` ([section 4.3](#43-bidirectional-checking-and-coercions)). `rank by K`: each key `⇐ Int` over the player. `score E`: `E ⇐ Int`. |
+| End clause | `after P` names a phase (`E0102`). `when ⇐ Bool`. `winner E`: `E` is `Player` or `Coll<Player>`, and a list literal checks as `List(Player)` ([section 4.3](#43-bidirectional-checking-and-coercions)). `rank by K`: each key `⇐ Int` over the player. `score E`: `E ⇐ Int`. |
 
 ## 5. Call graph and termination
 
@@ -692,7 +692,7 @@ A body runs in one or more contexts. The context decides whether `current` exist
 | `FlowExpr` | A flow expression other than `actions: N` | No | No |
 | `Turn` | A turn action, `actions: N`, or a `turn_start` or `turn_end` trigger | Yes | Yes |
 | `Simul` | A simultaneous action | Yes | No |
-| `End` | An `end when` clause | No | No |
+| `End` | An `end when` clause | At a check point inside a turn ([SPEC.md section 11](SPEC.md#11-end-conditions)) | No |
 | `View` | A view expression | No | No |
 
 A body's context set `Ctx` is the set of kinds that it can run in.
@@ -739,7 +739,8 @@ For each `(body, kind)` pair, the checker records the edge that first added `kin
 
 ### 7.4 Checks
 
-- **`E0301`.** A `Name(current)` in a rules body whose `Ctx` holds `Setup`, `Init`, `FlowDo`, `FlowExpr`, `End`, or `View` is `E0301` ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). By the seeds of [section 7.2](#72-seeds), that covers every place that SPEC.md lists: `setup`, a flow `do` block, an `end when` clause, a variable initializer, every flow expression (`skip when`, `until`, `rounds N`, `repeat N`, `turns from E`, `turn E`, `for S`), a function that a view calls, and the procedures and functions called from those. It also covers a trigger whose event can be raised in one of them. The notes give the path, such as "`f` is called from the `end when` clause at line 112". A view expression itself is not checked, because `current` has type `Player?` in a view. A rules function called from a view is checked, because its body types `current` as `Player`.
+- **`E0301`.** A `Name(current)` in a rules body whose `Ctx` holds `Setup`, `Init`, `FlowDo`, `FlowExpr`, or `View` is `E0301` ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). By the seeds of [section 7.2](#72-seeds), that covers every place that SPEC.md lists: `setup`, a flow `do` block, a variable initializer, every flow expression (`skip when`, `until`, `rounds N`, `repeat N`, `turns from E`, `turn E`, `for S`), a function that a view calls, and the procedures and functions called from those. It also covers a trigger whose event can be raised in one of them. The notes give the path, such as "`f` is called from the `skip when` condition at line 112". A view expression itself is not checked, because `current` has type `Player?` in a view. A rules function called from a view is checked, because its body types `current` as `Player`.
+- **End clauses.** An end clause may read `current` ([SPEC.md section 11](SPEC.md#11-end-conditions)). The checker sets `reads_current` on an `EndDecl` whose condition or outcome reads `current`, directly or through a called function ([ir-schema.md section 10](ir-schema.md#10-end-clauses)). In check mode, it writes the field itself.
 - **`E0402`.** An `Ask` in a body whose `Ctx` holds `Setup` is `E0402` ([SPEC.md section 5.5](SPEC.md#55-setup)). That covers an ask in a procedure called from `setup` and an ask in a trigger that a `setup` effect can start.
 - **`E0305`.** An `EndTurn` in a body whose `Ctx` holds any kind other than `Turn` is `E0305` ([SPEC.md section 7](SPEC.md#7-effects)). That covers `setup`, a flow `do` block, a simultaneous action, and a trigger that such a body can fire. In a `turn_start` trigger, `end turn` is valid and ends the turn before its first decision.
 
@@ -1296,7 +1297,7 @@ The checker warns `W0701` when the flow can finish while no end clause holds ([S
 | `phase` | `F` of its last child |
 | Anything else | `true` |
 
-An end clause `E` holds at the finish when its condition, in negation normal form, has a top-level disjunct that is `flow_done` or `true`, or that is alpha-equivalent to `C`. For `NoMoveAll`, the checker also accepts this pattern: the node allows exactly one action, the action has one parameter, no `when`, and the domain `Z where P` with `Z` an expression that does not read `current`, and `E` has a disjunct `all(Z, ¬P)` or `not any(Z, P)` after negation normal form. `F` with two cases, such as `C ∨ NoMoveAll`, needs a clause for each case. When no clause holds at the finish, the checker warns at the `flow` line and names the formula it could not match.
+A clause with `after` or with `reads_current` is never checked at the finish, because no phase finishes there and no turn runs ([SPEC.md section 11](SPEC.md#11-end-conditions)). So only the other clauses count. An end clause `E` holds at the finish when its condition, in negation normal form, has a top-level disjunct that is `flow_done` or `true`, or that is alpha-equivalent to `C`. For `NoMoveAll`, the checker also accepts this pattern: the node allows exactly one action, the action has one parameter, no `when`, and the domain `Z where P` with `Z` an expression that does not read `current`, and `E` has a disjunct `all(Z, ¬P)` or `not any(Z, P)` after negation normal form. `F` with two cases, such as `C ∨ NoMoveAll`, needs a clause for each case. When no clause holds at the finish, the checker warns at the `flow` line and names the formula it could not match.
 
 In `tic_tac_toe.kmj`, `place(c in board where .empty)` and `end when all(board, not .empty): draw` match the pattern. In `honeycomb.kmj`, `not (.empty and not .blocked)` normalizes to `not .empty or .blocked`, which matches `end when all(board, not .empty or .blocked)`. `gem_market.kmj` has two allowed actions, so the pattern does not apply. Its clause `end when flow_done` holds at the finish, so the game has no `W0701`.
 

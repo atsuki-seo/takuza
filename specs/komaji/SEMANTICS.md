@@ -859,7 +859,7 @@ fn advance(s: &mut State, cx: &mut Cx) -> Result<(), Fault> {
 | --- | --- |
 | `Start` | Set stage `Body`. `raise(phase_start(name), None)`. |
 | `Body` | `step_body`. When the body is finished, set stage `End` and `raise(phase_end(name), None)`. |
-| `End` | Pop. |
+| `End` | `end_check_after(name)`. Pop. |
 
 **Rounds.**
 
@@ -938,14 +938,21 @@ The `Turns` frame keeps the seat of the next position (`seat`), the number of po
 ### 7.7 End checks
 
 ```rust
-fn end_check(s: &mut State, cx: &mut Cx) -> Result<(), Fault> {
+fn end_check(s: &mut State, cx: &mut Cx) -> Result<(), Fault> { check_clauses(s, cx, None) }
+
+fn end_check_after(s: &mut State, cx: &mut Cx, phase: &str) -> Result<(), Fault> { check_clauses(s, cx, Some(phase)) }
+
+fn check_clauses(s: &mut State, cx: &mut Cx, phase: Option<&str>) -> Result<(), Fault> {
+    let turn = current_of(s);                     // exec is empty, so this is the seat of the running turn, if any
     for (k, e) in ends().enumerate() {
-        if eval(&e.when, no_current)?.as_bool() {
+        if e.after.as_deref() != phase { continue }
+        if e.reads_current && turn.is_none() { continue }
+        if eval(&e.when, turn)?.as_bool() {
             let kind = match &e.outcome {
-                Winner(who) => Winners(sorted_unique_seats(eval(who, no_current)?)),
+                Winner(who) => Winners(sorted_unique_seats(eval(who, turn)?)),
                 Draw => Draw(Clause),
-                Rank(keys) => Ranks(rank(keys)?),
-                Score(value) => Score(eval(value, no_current)?.as_int()),
+                Rank(keys) => Ranks(rank(keys, turn)?),
+                Score(value) => Score(eval(value, turn)?.as_int()),
             };
             finish(s, Outcome { clause: Some(k), kind });
             return Ok(());
@@ -957,9 +964,11 @@ fn end_check(s: &mut State, cx: &mut Cx) -> Result<(), Fault> {
 
 `rank` evaluates every key for seat 0, then every key for seat 1, and so on. Key tuples compare lexicographically, larger first. The rank of a seat is 1 plus the number of seats with a strictly larger tuple, so equal tuples share a rank and the next rank skips: 1, 1, 3 ([SPEC.md section 11](SPEC.md#11-end-conditions)). `winner` with an empty collection gives `Winners([])`, which means that every player loses. `score` gives every seat rank 1 and keeps the value as the shared score ([SPEC.md section 11](SPEC.md#11-end-conditions)).
 
+`turn` is the current player of the clauses: the seat of the running turn when the top cursor frame is a `Turns` or `Single` frame with a turn, and absent otherwise. A clause with `reads_current` is skipped where it is absent ([SPEC.md section 11](SPEC.md#11-end-conditions)). `end_check_after` takes only the clauses whose `after` names the phase, and `end_check` only the clauses without `after`.
+
 `finish` sets `status = Finished(outcome)` and emits `Finished`. The cursor and `exec` keep whatever they hold. `exec` is always empty at an end check.
 
-End checks happen at exactly these points: `Turns` and `Single` stages `Done` and `Ended`, `Simultaneous` stage `Done`, `Do` stage `After`, the finished flow, and the end check after an answer ([section 7.2](#72-advance)).
+End checks happen at exactly these points: `Turns` and `Single` stages `Done` and `Ended`, `Simultaneous` stage `Done`, `Do` stage `After`, the finished flow, and the end check after an answer ([section 7.2](#72-advance)). `Phase` stage `End` runs `end_check_after`.
 
 ## 8. Decisions and moves
 

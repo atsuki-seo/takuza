@@ -532,7 +532,9 @@ The type of `PValue.value` must equal the type of its event parameter. So a `Pha
 
 | Field of `EndDecl` | Type | Meaning |
 | --- | --- | --- |
+| `after` | string | The phase name of `end after P`. Omitted when the source has none. |
 | `when` | `Expr` | The condition. |
+| `reads_current` | bool | `true` when the condition or the outcome reads `current`, directly or through a function. Omitted otherwise. The checker writes it ([CHECKER.md section 7.4](CHECKER.md#74-checks)). |
 | `outcome` | `Winner`, `Draw`, `Rank`, or `Score` | The result. |
 
 | Kind | Fields | Source |
