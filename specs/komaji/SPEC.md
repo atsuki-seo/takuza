@@ -546,7 +546,7 @@ Effects are the statements in `setup`, `do` blocks, procedures, and triggers. Ea
 | `shuffle Z` | Puts the pieces of `Z` in a uniformly random order. On a `slots` zone, the shuffle covers every slot, so empty slots move too. A spatial zone cannot be shuffled (`E0201`). |
 | `let x = roll [N] dK` | Rolls `N` dice (default 1) with `K` sides. With no count or the literal `1`, the result is an `int` from 1 to `K`. Any other count gives a `list of int`. Every player sees the result. |
 | `let x = random N from S` | Chooses `N` distinct elements of `S` uniformly at random. `N` given as the literal `1` returns one element. Any other `N` returns a list in the order of `S`. `N` larger than `S.count`, or below 0, is a rule fault. The choice is not announced. |
-| `reveal X to P` | Shows piece `X` (or each piece of a collection) to player `P` (or each player of a collection). The reveal lasts until the piece moves to another container or its zone is shuffled. |
+| `reveal X to P` | Shows piece `X` (or each piece of a collection) to player `P` (or each player of a collection). The reveal lasts until the piece's zone is shuffled, or the piece moves to another container and one of the two containers is neither `hidden` nor `owner_only` ([section 14.1](#141-zone-visibility)). |
 | `remove X` | Destroys a piece, or each piece of a collection. The fields of a removed piece stay readable, so a trigger on its `leave` can read them. Moving, revealing, setting a field of, removing, or reading `.location` or `.position` of a removed piece is a rule fault. Comparing it, binding it to a name, and storing it are not. |
 | `end turn` | Ends the turn once the current action finishes ([section 8.3](#83-turns)). The rest of the action still runs. In a `turn_start` trigger it ends the turn before the first decision. Where no turn can be running, such as in `setup` or a flow `do` block, it is an error (`E0305`). |
 | `let x = ask P: pick ...` | Asks player `P` to choose ([section 7.1](#71-ask)). |
@@ -924,7 +924,7 @@ The server holds the full state. For each viewer it computes a projection: the s
 
 For a per-player zone, the owner is the player who has the zone. For a global zone declared `owner_only`, the owner of each piece is its `owner` field, and the checker requires every component in the zone to have one (`E0801`). This rule supports boards where each player sees only their own pieces.
 
-`reveal X to P` adds `P` to the reveal set of `X`. A viewer in the reveal set sees `X` as `public`. Moving `X` to another container or shuffling its zone clears the set. In a spatial zone, each cell is a container. A reveal does not show a piece in a `count_only` zone. Every viewer learns that a reveal happened, and only the players in the set see the piece.
+`reveal X to P` adds `P` to the reveal set of `X`. A viewer in the reveal set sees `X` as `public`. Shuffling the zone of `X` clears the set. Moving `X` to another container clears the set too, unless both containers are `hidden` or `owner_only`. A move between two such containers keeps the set, and adds the owner of `X` in the old container when that container is `owner_only`. So every player who saw the face of `X` just before the move still sees it after the move. In a spatial zone, each cell is a container. A reveal does not show a piece in a `count_only` zone. Every viewer learns that a reveal happened, and only the players in the set see the piece.
 
 Cell fields are visible wherever the zone is not `count_only`.
 
@@ -943,7 +943,7 @@ Every piece has a stable id inside the engine. A viewer sees a piece in one of t
 - As its id, with its fields, when the piece is visible to that viewer.
 - As a handle, when it is not. A handle is an opaque token, made for that viewer only.
 
-The server gives a piece a new handle for a viewer each time one of these happens: the piece enters a container where the viewer cannot see it, the piece's zone is shuffled, or the piece's reveal for that viewer ends. A handle stays the same while the piece stays in one hidden container. Handles come from a keyed hash of the piece id, the viewer, and a counter, under a per-match secret key. That key is not the game seed.
+The server gives a piece a new handle for a viewer each time one of these happens: the piece enters a container where the viewer cannot see it, the piece's zone is shuffled, or the piece's reveal for that viewer ends. A handle stays the same while the piece stays in one hidden container. A move that keeps the reveal set ([section 14.1](#141-zone-visibility)) ends no reveal. A viewer in the set sees the piece as its id before and after the move, so the new handle reaches only the viewers who cannot see the piece. Handles come from a keyed hash of the piece id, the viewer, and a counter, under a per-match secret key. That key is not the game seed.
 
 A handle carries the component type of its piece and the public fields, so the client can choose the `back` look. A zone that holds several component types therefore shows which type each hidden piece is, as differently backed cards do at a real table.
 

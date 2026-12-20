@@ -124,8 +124,6 @@ rules:
         let taken = first(t.hand)
         move given to t.hand
         move taken to current.hand
-        reveal given to current
-        reveal taken to t
       handmaid, countess, princess:
         pass
 

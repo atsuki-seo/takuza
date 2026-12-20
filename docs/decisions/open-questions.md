@@ -459,9 +459,10 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Reveals across hidden moves
 
-- **Status.** Open.
-- **Choice.** A move between two `hidden` or `owner_only` containers keeps the reveal set of the piece. Source: [gap summary S14](../research/gaps/summary.md#s14).
-- **Alternatives.** Keep clearing the reveal set, and reveal the piece again by hand.
+- **Status.** Changed in 0.3.
+- **Choice.** A move between two containers that are each `hidden` or `owner_only` keeps the reveal set of the piece, and adds the owner of the piece in the old container when that container is `owner_only`. A shuffle still clears the set, and so does a move from or to any other zone. The piece still gets a new epoch, so only the viewers who cannot see it get a new handle. [SPEC.md section 14.1](../../specs/komaji/SPEC.md#141-zone-visibility), [section 14.3](../../specs/komaji/SPEC.md#143-piece-identity-in-projections), and [SEMANTICS.md section 5.4](../../specs/komaji/SEMANTICS.md#54-moving-a-piece). Source: [gap summary S14](../research/gaps/summary.md#s14).
+- **Why.** At a table, a card that passes face down from one hand to another stays known to everyone who saw it, and to the player who held it. The King of `love_letter.kmj` trades two hands, and a third player who saw one of the cards with a Priest keeps that knowledge. A shuffle still hides every card, because nobody can follow one through it.
+- **Alternatives.** Keep clearing the reveal set, and reveal the piece again by hand. Or keep the set without adding the old owner, so the player who gave the card needs a reveal to remember it.
 
 ## Views
 

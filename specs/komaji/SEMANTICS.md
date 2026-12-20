@@ -689,7 +689,11 @@ fn relocate(s: &mut State, cx: &mut Cx, id: u32, dest: Dest) -> Result<(), Fault
         Dest::Bottom(z) => { stack(z).insert(0, id); Place::zone(z) }
     };
     if container(to) != container(from) {
-        piece(id).reveal.clear();
+        if keeps_reveal(from.zone) && keeps_reveal(to.zone) {     // both Hidden or OwnerOnly
+            if let Some(o) = owner_seat(&leave_snap) { piece(id).reveal.insert(o) }   // ascending, no duplicates
+        } else {
+            piece(id).reveal.clear();
+        }
         piece(id).epoch += 1;
     }
     let enter_snap = snap(id, to);
@@ -703,6 +707,7 @@ fn relocate(s: &mut State, cx: &mut Cx, id: u32, dest: Dest) -> Result<(), Fault
 ```
 
 - The container of a piece in a container zone is the zone instance. The container of a piece in a spatial zone is its cell ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)).
+- `keeps_reveal(z)` holds when the visibility of `z` is `Hidden` or `OwnerOnly`. A move between two such containers keeps the reveal set. `owner_seat` is the owner of the piece in the container it left: the zone owner, or the `owner` field in a global zone, and only when that zone is `OwnerOnly`. So every seat that saw the face just before the move still sees it ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)). A shuffle and a move from or to any other zone clear the set.
 - A move into the same container still takes the piece out and puts it back, and raises `leave` and `enter`. A stack receives it on top again, a set at the end, and `slots` in the lowest empty slot. The reveal set and the epoch stay ([SPEC.md section 7](SPEC.md#7-effects)).
 - The piece reaches its destination before either event is raised. Both `when` conditions see the piece in the destination ([SPEC.md section 10.2](SPEC.md#102-patterns)).
 - The `zone` parameter of `leave` and `enter` is the zone instance, also for a spatial zone.
@@ -1371,7 +1376,7 @@ message = "komaji-handle-v1"            16 ASCII bytes
 
 `handle_key` is the per-match 32-byte key of the match host. It is not the seed.
 
-The epoch of a piece starts at 0 when `put` creates it. It grows by 1 each time the piece enters a different container ([section 5.4](#54-moving-a-piece)) and each time its zone is shuffled. [SPEC.md section 14.3](SPEC.md#143-piece-identity-in-projections) renews a handle in three cases: the piece enters a container the viewer cannot see, its zone is shuffled, or its reveal for that viewer ends. A reveal ends only through a move to another container or a shuffle. So each case comes with a new epoch. While a piece stays in one container, its epoch stays, so its handle for each viewer stays. Handles for different viewers differ, because the viewer is part of the message.
+The epoch of a piece starts at 0 when `put` creates it. It grows by 1 each time the piece enters a different container ([section 5.4](#54-moving-a-piece)) and each time its zone is shuffled. [SPEC.md section 14.3](SPEC.md#143-piece-identity-in-projections) renews a handle in three cases: the piece enters a container the viewer cannot see, its zone is shuffled, or its reveal for that viewer ends. A reveal ends only through a shuffle or a move that clears the reveal set ([section 5.4](#54-moving-a-piece)). So each case comes with a new epoch. A move between two `Hidden` or `OwnerOnly` containers keeps the set and still raises the epoch. A viewer in the set sees the piece as its id before and after the move, so the new epoch renews the handle only for the viewers who cannot see the piece. While a piece stays in one container, its epoch stays, so its handle for each viewer stays. Handles for different viewers differ, because the viewer is part of the message.
 
 Example: `handle_key` of 32 bytes `0x42`, piece 57, seat 1, epoch 3. The message is `6b6f6d616a692d68616e646c652d763100000039000000000100000003`, and the handle is `h:6055b7319373981028118b34822ef957`. This value comes from Python's `hmac` and `hashlib` modules.
 
