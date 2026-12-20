@@ -63,6 +63,7 @@ ERRORS = {
     'R024': 'skill front matter lacks name or description',
     'R025': 'skill name differs from its folder',
     'R026': 'row has the wrong number of cells',
+    'R027': 'hand trace section has no link to SPEC.md, CHECKER.md, or SEMANTICS.md',
 }
 
 MISSING = None
@@ -215,7 +216,32 @@ def pending_ok(where, rep, allow_pending):
         rep.add('R007', where)
 
 
+def section(path, title):
+    out, on, in_code = [], False, False
+    for line in open(path, encoding='utf-8').read().splitlines():
+        if line.startswith('```'):
+            in_code = not in_code
+        if not in_code and re.match(r'^#{1,2} ', line):
+            if on:
+                break
+            on = line == f'## {title}'
+            continue
+        if on:
+            out.append(line)
+    return '\n'.join(out)
+
+
+def check_hand_trace(path, root, rep):
+    specs = {os.path.join(root, 'specs', 'komaji', f) for f in ('SPEC.md', 'CHECKER.md', 'SEMANTICS.md')}
+    for t in links(section(path, 'Hand trace')):
+        dest, frag = resolve(path, t)
+        if not t.startswith('/') and dest in specs and frag and os.path.exists(dest) and frag in anchors(dest):
+            return
+    rep.add('R027', path)
+
+
 def check_gap(path, root, rep, allow_pending):
+    check_hand_trace(path, root, rep)
     slug = os.path.splitext(os.path.basename(path))[0]
     game = os.path.join(root, 'examples', f'{slug}.kmj')
     summary = os.path.join(root, GAPS_DIR, 'summary.md')

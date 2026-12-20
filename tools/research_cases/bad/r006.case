@@ -8,6 +8,10 @@ game foo:
 | Id | Mechanic | Class | Criterion | Workaround in the example | Proposal | New construct | Decision |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | G1 | Out-of-turn claims | spec-change | common-and-finite | A loop over seats | A claim window | `claim from` | later |
+
+## Hand trace
+
+Traced against [SPEC 14](../../../specs/komaji/SPEC.md#14-visibility).
 === docs/research/gaps/summary.md
 # Summary
 

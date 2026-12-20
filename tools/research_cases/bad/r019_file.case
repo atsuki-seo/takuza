@@ -13,7 +13,7 @@ game foo:
 
 ## Hand trace
 
-SPEC section 8.
+Traced against [SPEC 14](../../../specs/komaji/SPEC.md#14-visibility).
 === docs/research/gaps/summary.md
 # Summary
 

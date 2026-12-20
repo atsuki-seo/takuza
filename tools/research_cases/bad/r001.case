@@ -6,6 +6,10 @@ game foo:
 # foo
 
 No table here.
+
+## Hand trace
+
+Traced against [SPEC 14](../../../specs/komaji/SPEC.md#14-visibility).
 === docs/research/gaps/summary.md
 # Summary
 
