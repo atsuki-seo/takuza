@@ -628,8 +628,8 @@ Only these four kinds of line.
 
 - Start: `draft-0.3` cut from `main` at `a48b38a` on 2026-12-20. `G-03-CHECK` passes with `33/33 as expected` and `10/10 as expected`. `java` and `mise` are absent, and the six pstack skill files exist.
 - Phase gates: P1-G pushed `e6e78b2`, CI run 50632412871 passed `check`. P2-G pushed `9bb2a37`, CI run 50634786562 passed `check`. P3-G pushed `3f06db8`, CI run 50653357785 passed `check`. P4-G pushed `b3bc500`, CI run 50665544778 passed `check` and `model`.
-- Changed outputs: (P5-3: files changed outside section 4.9, expected none)
-- End: (P5-3: merge commit, one-line result)
+- Changed outputs: outside section 4.9, `tools/grammar_cases/` gained the cases of the grammar changes of P3-3 and the ambiguity self-test of P5-2, `tools/vectors/` was recomputed for the tokens of S3, and `docs/architecture.md` follows the spectator rule of S08 (`9bbb84c`) and says draft 0.3.
+- End: `draft-0.3` merges into `main` with `--no-ff` after every goal of section 5 passed on it. Draft 0.3 settles every language question, has sixteen reference games, a checked TLA+ model, and 27 probes that guard the fixes of 15 interrogate findings.
 
 ---
 
