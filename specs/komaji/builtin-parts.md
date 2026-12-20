@@ -118,7 +118,7 @@ Lays out its children top to bottom.
 
 ### Stack
 
-Draws its children on top of one another, the last on top.
+Draws its children on top of one another, the last on top. A tap goes to the topmost child that has a live element under the pointer ([section 1.5](#15-highlighting)). A child without a live element there lets the tap pass to the children below it. So in a `Stack` of two `Graph` parts, the upper graph takes a tap on a node only while a binding or a pending ask is live on its element there, and the lower graph takes the tap otherwise.
 
 ### Free
 
