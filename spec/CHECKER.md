@@ -425,7 +425,7 @@ The member rule comes before the collection rule ([SPEC.md section 4.8](SPEC.md#
 | `Call(f, args)` | Argument count equals parameter count. Each argument is checked against its parameter type as a range entry. Named arguments are `E0201`. | The return type |
 | `BCall` | [Section 4.6](#46-built-in-functions) | [Section 4.6](#46-built-in-functions) |
 
-The equality types are `Bool`, `Int`, ranges, enums, pieces, `Player`, cells, zones, and optional forms of these ([SPEC.md section 6.1](SPEC.md#61-precedence)). Lists, sets, maps, `Phase`, and `Action` are not equality types. The ordering operators take only integers. Provisional: a comparison with `none` on a type that is not optional is `E0201`, because it is always false ([Q30](#q30-comparing-a-value-that-is-not-optional-with-none)).
+The equality types are `Bool`, `Int`, ranges, enums, pieces, `Player`, cells, zones, and optional forms of these ([SPEC.md section 6.1](SPEC.md#61-precedence)). Lists, sets, maps, `Phase`, and `Action` are not equality types. The ordering operators take only integers. A comparison with `none` on a type that is not optional is `E0201`, because it is always false ([Q30](#132-settled-by-the-second-answers)).
 
 `Is` does not narrow `v` ([SPEC.md section 4.3](SPEC.md#43-components-and-pieces)). A field of a piece of type `Piece(A)` must exist in every component of `A`, with one type and one field kind. Otherwise the field access is `E0201`.
 
@@ -564,9 +564,9 @@ A literal stored into a range place must lie in the range. A literal outside it 
 
 A constant that must fit a range does not clamp. The checker evaluates an option default and an enum data value. A value outside the range is `E0204` for a literal and `E0201` for any other constant expression, because the lobby offers only values of the type.
 
-Provisional: an argument of a function or procedure and the body of a function are not range entries, because [SPEC.md section 4.1](SPEC.md#41-primitive-types) lists the stores and these are not among them. The engine clamps no argument and no result ([SEMANTICS.md section 4.6](SEMANTICS.md#46-stores-and-clamping)). So such a position checks against the range type by subtyping. A literal in the range is accepted, a literal outside it is `E0204`, and any other `Int` is `E0201` ([Q6](#q6-range-entry-outside-stores)).
+An argument of a function or procedure and the body of a function are not range entries, because [SPEC.md section 4.1](SPEC.md#41-primitive-types) lists the stores and these are not among them. The engine clamps no argument and no result ([SEMANTICS.md section 4.6](SEMANTICS.md#46-stores-and-clamping)). So such a position checks against the range type by subtyping. A literal in the range is accepted, a literal outside it is `E0204`, and any other `Int` is `E0201` ([Q6](#132-settled-by-the-second-answers)).
 
-Provisional: an element added to a `list of` or `set of` a range type is not a range entry either. `set xs += 12` with `xs: list of 0..9` is `E0201` ([Q6](#q6-range-entry-outside-stores)).
+An element added to a `list of` or `set of` a range type is not a range entry either. `set xs += 12` with `xs: list of 0..9` is `E0201` ([Q6](#132-settled-by-the-second-answers)).
 
 ### 4.10 Declarations
 
@@ -1100,7 +1100,7 @@ Atoms are equal when their collection expressions are alpha-equivalent: the same
 
 If some element satisfies `Q`, that element satisfies `P`. If none does, `not any(S', Q')` is true for every element. Either way the filter is not empty when `S` is not empty. The checker stops inlining at 1,000 IR nodes and then does not apply the lemma, which keeps the result sound.
 
-**Fact 4: a flow condition.** The flow position is public: phase labels, turn order, round numbers, and the end of the game. The checker computes the label of each flow condition with the reads of [section 9.4](#94-read-labels) and warns at the condition when the label is not `Public`. The flow conditions are `repeat until C`, `turns ... until C`, `skip when P` for each player, and the condition of each `end when` clause. Provisional: `rounds N`, `repeat N`, `turns from E`, `actions: N`, and `simultaneous ... for S` are checked the same way, because their values are as visible as a condition ([Q31](#q31-flow-expressions-that-are-not-conditions)). The outcome of an end clause, `winner E` or `rank by`, is not checked, because players see it only when the match is over.
+**Fact 4: a flow condition.** The flow position is public: phase labels, turn order, round numbers, and the end of the game. The checker computes the label of each flow condition with the reads of [section 9.4](#94-read-labels) and warns at the condition when the label is not `Public`. The flow conditions are `repeat until C`, `turns ... until C`, `skip when P` for each player, and the condition of each `end when` clause. The flow expressions that are not conditions, `rounds N`, `repeat N`, `turns from E`, `actions: N`, and `simultaneous ... for S`, are checked the same way, because their values are as visible as a condition ([Q31](#132-settled-by-the-second-answers)). The outcome of an end clause, `winner E` or `rank by`, is not checked, because players see it only when the match is over.
 
 ### 9.10 Functions called from views (E0803)
 
@@ -1167,7 +1167,7 @@ The checker resolves each layout node from the top.
 3. Outside `Table`, a name with children is a container (`Row`, `Column`, `Stack`, `Free`) or a part with children. `Row:` with children is the container. `Row(zone)` is the zone part and takes no children.
 4. Children of a part are allowed only for `PlayerArea` ([builtin-parts.md section 4](builtin-parts.md#4-value-and-status-parts)). Children of any other part, custom parts included, are `E0906`.
 5. `as NAME` names an instance. Two instances with one name in one layout are `E0908`, and so is `as` inside a layout `for each`, because it would name several instances.
-6. A layout with more than one `Prompt` or more than one `ActionBar` is `E0907`. Provisional: the checker counts nodes in the layout tree. So a `Prompt` in each branch of an `if` is `E0907`, and so is a `Prompt` inside a layout `for each` ([Q32](#q32-prompt-and-actionbar-under-if-and-for-each)).
+6. A layout that can show more than one `Prompt` or more than one `ActionBar` at once is `E0907`. The two branches of one layout `if` may each hold one, and a layout `for each` may hold none ([Q32](#132-settled-by-the-second-answers)).
 
 ### 10.3 Part calls (E0905, E0912)
 
@@ -1326,7 +1326,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0903` | 11 | A view with `extends` declares something other than `layout`. | [10.1](#101-views-and-extends-e0903-e0909) |
 | `E0905` | 11 | A part call passes a prop that the part does not declare. | [10.3](#103-part-calls-e0905-e0912) |
 | `E0906` | 11 | A layout gives children to a part that takes none. | [10.2](#102-layout-structure-e0901-e0906-e0907-e0908) |
-| `E0907` | 11 | A layout has more than one `Prompt` or more than one `ActionBar`. | [10.2](#102-layout-structure-e0901-e0906-e0907-e0908) |
+| `E0907` | 11 | A layout can show more than one `Prompt` or more than one `ActionBar` at once. The two branches of one `if` may each hold one. A layout `for each` may hold none. | [10.2](#102-layout-structure-e0901-e0906-e0907-e0908) |
 | `E0908` | 11 | Two instances in one layout share an `as` name, or `as` appears inside a layout `for each`. | [10.2](#102-layout-structure-e0901-e0906-e0907-e0908) |
 | `E0909` | 11 | A view extends a view that itself extends another. | [10.1](#101-views-and-extends-e0903-e0909) |
 | `E0910` | 11 | A look template cannot draw its target, or one target has two looks. | [10.4](#104-looks-e0910) |
@@ -1371,20 +1371,11 @@ The first draft of this document asked SPEC.md 29 questions. SPEC.md, [grammar.e
 | Q28 | Where is `ActionBar` defined? | With the decision parts. | [builtin-parts.md 5](builtin-parts.md#5-decision-parts) |
 | Q29 | How does the IR hold options and `public_options`? | `rules.options`, `OptionRef`, and `Ask.public_options`. | [ir-schema.md 1.2](ir-schema.md#12-rules), [7.2](ir-schema.md#72-ask) |
 
-### 13.2 Open
+### 13.2 Settled by the second answers
 
-#### Q6. Range entry outside stores
-
-[SPEC.md section 4.1](SPEC.md#41-primitive-types) clamps every store into a range-typed place and lists the stores: `set`, a field value in `put`, and an initializer. It does not say what happens when a function argument, a procedure argument, or a function result has a range type, or when an element is added to a `list of a..b`. [SEMANTICS.md section 4.6](SEMANTICS.md#46-stores-and-clamping) clamps no argument and no result. Provisional: these positions are not range entries. A literal in the range is accepted, a literal outside it is `E0204`, and any other `Int` is `E0201`. A later decision could let them clamp with `W0205` instead.
-
-#### Q30. Comparing a value that is not optional with none
-
-[SPEC.md section 6.1](SPEC.md#61-precedence) says that either side of `==` may be optional, so `x == none` works. It does not say whether `x == none` is valid when `x` is not optional, for example after narrowing. Provisional: `E0201`, because the comparison is always false.
-
-#### Q31. Flow expressions that are not conditions
-
-[SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages) extends `W0804` to "a flow condition such as `repeat until`, `skip when`, or `end when`". `rounds N`, `repeat N`, `turns from E`, `actions: N`, and `simultaneous ... for S` are not conditions, but every player sees their values too. Provisional: the checker warns for them as for conditions.
-
-#### Q32. Prompt and ActionBar under if and for each
-
-[SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages) makes more than one `Prompt` or `ActionBar` in a layout `E0907`. A layout `if` can hold one in each branch, of which only one shows, and a layout `for each` can repeat one. Provisional: the checker counts nodes in the layout tree, so both cases are `E0907`.
+| # | Answer | SPEC.md |
+| --- | --- | --- |
+| Q6 | Range-typed arguments, function results, and list elements are not stores. A literal in the range is accepted, a literal outside it is `E0204`, and any other `Int` is `E0201`. | [section 4.9](SPEC.md#49-subtyping-and-conversions) |
+| Q30 | `x == none` with a non-optional `x` is `E0201`. | [section 4.9](SPEC.md#49-subtyping-and-conversions) |
+| Q31 | Every flow expression counts for `W0804`, conditions and numbers alike. | [section 17](SPEC.md#17-static-checks-and-error-messages) |
+| Q32 | The two branches of one layout `if` may each hold one `Prompt` and one `ActionBar`. A layout `for each` may hold none. Anything else is `E0907`. | [section 17](SPEC.md#17-static-checks-and-error-messages) |

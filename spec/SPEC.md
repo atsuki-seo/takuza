@@ -313,7 +313,8 @@ So `pick 1 from market` picks a piece and `place(c in board where .empty)` range
 - A range type is a subtype of `int` and of any range that contains it.
 - `T` is a subtype of `T?`.
 - `list of T` converts to `set of T` where a set is expected. The conversion drops duplicates.
-- Komaji has no other implicit conversions. `int` never converts to `bool`.
+- Komaji has no other implicit conversions. `int` never converts to `bool`, and `int` converts to a range type only through a store, which clamps ([section 4.1](#41-primitive-types)). An argument passed to a range-typed parameter, a function result of a range type, and an element of a list of a range type must already have that type (`E0201`).
+- `x == none` needs an optional `x` (`E0201`).
 
 ## 5. Rules declarations
 
@@ -377,7 +378,7 @@ Variable visibility is `public` (the default), `owner_only` (per-player variable
 
 ### 5.5 Setup
 
-`setup:` holds effects that run once, after the variables are initialized and before the flow starts. Setup cannot `ask` (`E0402`), because no player can be asked before the game starts. A trigger with an `ask` that an event of `setup` can start is also `E0402`. Setup can use randomness. A rule fault in an initializer or in `setup` stops the match before it starts, and the platform reports it to the creator.
+`setup:` holds effects that run once, after the variables are initialized and before the flow starts. Setup cannot `ask` (`E0402`), because no player can be asked before the game starts. A trigger with an `ask` that an event of `setup` can start is also `E0402`. Setup can use randomness. A rule fault in an initializer, in `setup`, or in the flow before the first decision stops the match before it starts, and the platform reports it to the creator.
 
 ### 5.6 Functions
 
@@ -495,7 +496,7 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | `others(p)` | `list of Player` | Every player except `p`, in seat order starting after `p`. |
 | `left_of(p)`, `right_of(p)` | `Player` | The next player clockwise or counterclockwise. |
 | `adjacent(c)` | `list of Cell` | The cells adjacent to `c`, in canonical order. |
-| `lines(z, n)` | `list of list of Cell` | Every straight run of `n` consecutive cells in grid or hex zone `z`. Grids include rows, columns, and both diagonals. Hex zones include the three axes. |
+| `lines(z, n)` | `list of list of Cell` | Every straight run of `n` consecutive cells in grid or hex zone `z`. Grids include rows, columns, and both diagonals. Hex zones include the three axes. [SEMANTICS.md](SEMANTICS.md) fixes the order. `n` below 1 gives an empty list. |
 | `groups(S)` | `list of list of Cell` | `S` split into connected groups, using the adjacency of their zone. Groups are ordered by their first cell. |
 | `connected(a, b, S)` | `bool` | Whether a path of adjacent cells from `S` joins cell `a` to cell `b`. `a` and `b` must be in `S`. |
 | `distance(a, b)` | `int` | The number of adjacency steps between two cells of one grid or hex zone, ignoring contents. |
@@ -518,7 +519,7 @@ Effects are the statements in `setup`, `do` blocks, procedures, and triggers. Ea
 | `let x = roll [N] dK` | Rolls `N` dice (default 1) with `K` sides. With no count or the literal `1`, the result is an `int` from 1 to `K`. Any other count gives a `list of int`. Every player sees the result. |
 | `let x = random N from S` | Chooses `N` distinct elements of `S` uniformly at random. `N` given as the literal `1` returns one element. Any other `N` returns a list in the order of `S`. `N` larger than `S.count`, or below 0, is a rule fault. The choice is not announced. |
 | `reveal X to P` | Shows piece `X` (or each piece of a collection) to player `P` (or each player of a collection). The reveal lasts until the piece moves to another container or its zone is shuffled. |
-| `remove X` | Destroys a piece, or each piece of a collection. The fields of a removed piece stay readable, so a trigger on its `leave` can read them. Any other use of a removed piece is a rule fault. |
+| `remove X` | Destroys a piece, or each piece of a collection. The fields of a removed piece stay readable, so a trigger on its `leave` can read them. Moving, revealing, setting a field of, removing, or reading `.location` or `.position` of a removed piece is a rule fault. Comparing it, binding it to a name, and storing it are not. |
 | `end turn` | Ends the turn once the current action finishes ([section 8.3](#83-turns)). The rest of the action still runs. In a `turn_start` trigger it ends the turn before the first decision. Where no turn can be running, such as in `setup` or a flow `do` block, it is an error (`E0305`). |
 | `let x = ask P: pick ...` | Asks player `P` to choose ([section 7.1](#71-ask)). |
 | `if C: ... elif C: ... else: ...` | Conditional. |
@@ -673,7 +674,7 @@ Each pattern matches one event parameter.
 | A new name, such as `g` | Anything, and binds the value to the name. |
 | A zone name, such as `market` | That global zone. |
 | `p.vault` | Any player's zone `vault`, and binds that player to `p`. |
-| An enum member, phase name, or action name | That value. |
+| A phase name or an action name | That value. |
 
 The `when` condition is evaluated when the event is raised, with the pattern names bound. For `leave` and `enter`, the piece is already in its new place when the condition is evaluated. If the condition is false, the trigger does not run for this event.
 
@@ -1223,9 +1224,9 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0004` | The header or the file structure is wrong: a missing or unknown header key, a bad value, no `flow` or two, or two `setup` blocks. |
 | `E0101` | `rules` names something that only views can see. |
 | `E0102` | A name is unknown. |
-| `E0103` | A declaration shadows a built-in name. |
+| `E0103` | A declaration shadows a built-in name, or uses the name of a built-in member such as `seat`, `location`, or `top`. |
 | `W0106` | An identifier mixes scripts. |
-| `E0104` | A bare enum member name is ambiguous. |
+| `E0104` | A bare enum member name is ambiguous, or an enum member has the name of a declaration in the `rules` namespace. |
 | `E0105` | Two declarations in one namespace have the same name. |
 | `E0107` | A reserved keyword is used as a name that expressions or statements refer to. |
 | `E0108` | Two asks have the same full name. |
@@ -1236,7 +1237,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0203` | A `match` does not cover every member. |
 | `E0204` | A literal is outside the range type it is stored into. |
 | `E0206` | `as` is written outside the collection argument of a built-in with per-element arguments. |
-| `E0207` | A value that must be constant reads state: enum data, a field default, or an option default. |
+| `E0207` | A value that must be constant reads state or calls a function: enum data, a field default, or an option default. |
 | `E0208` | The target of `set` is not a place that can be set, such as an option, a face field, a local name, or a list element. |
 | `E0209` | Two `match` cases name the same member. |
 | `W0205` | A store into a range-typed place can clamp. |
@@ -1244,7 +1245,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0302` | An action parameter has no finite domain. |
 | `E0303` | A simultaneous action is in `allow`, or a turn action is in a `simultaneous` node. |
 | `E0305` | `end turn` can run where no turn is running. |
-| `W0304` | A decision can have more legal moves than the move budget. |
+| `W0304` | A decision can have more move tree nodes than the move budget. |
 | `E0402` | `setup` contains an `ask`, or can start a trigger that contains one. |
 | `E0501` | A function or procedure calls itself, directly or indirectly. |
 | `E0601` | An `ask` is inside an unnamed trigger, or directly in a `do` block outside every phase. |
@@ -1255,13 +1256,13 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0802` | An action's or ask's options depend on information the deciding player cannot see. |
 | `E0803` | A view calls a rules function that reads non-public state. |
 | `E0805` | A global variable is declared `owner_only`. |
-| `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move, whether a player is left out of a simultaneous node, or a flow condition such as `repeat until`, `skip when`, or `end when`. Other players can see each of these. |
+| `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move, whether a player is left out of a simultaneous node, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. |
 | `E0901` | A layout uses an unknown slot. |
 | `W0902` | An action has no gesture binding and no generated binding can reach it. |
 | `E0903` | A view with `extends` declares something other than `layout`. |
 | `E0905` | A part call passes a prop that the part does not declare. |
 | `E0906` | A layout gives children to a part that takes none. |
-| `E0907` | A layout has more than one `Prompt` or more than one `ActionBar`. |
+| `E0907` | A layout can show more than one `Prompt` or more than one `ActionBar` at once. The two branches of one `if` may each hold one. A layout `for each` may hold none. |
 | `E0908` | Two instances in one layout share an `as` name, or `as` appears inside a layout `for each`. |
 | `E0909` | A view extends a view that itself extends another. |
 | `E0910` | A look template cannot draw its target, or one target has two looks. |
@@ -1368,5 +1369,5 @@ The examples in [examples/](../examples/) were written before this specification
 | [gem_market.kmj](../examples/gem_market.kmj) | Gem Market | An `option` for the winning score, `owner_only` hands, `slots` market, `refill from`, `ask` in the middle of an effect, asks to another player, a named trigger with an `ask`, `subsets` with `select`, `drag`, `prompt for`, full desktop layout. |
 | [harvest_hall.kmj](../examples/harvest_hall.kmj) | Harvest Hall | Worker placement. `rounds` and `phase`, `turns ... until ... skip when`, `graph` zone, `map` variables, enums with data, `roll`, asks from a flow `do` block, `rank by` with a tie-break. |
 | [lead_and_follow.kmj](../examples/lead_and_follow.kmj) | Lead and Follow | Trick taking. Must-follow in a `where` domain, `turns from leader ... once`, the trick winner leads the next trick, `count_only` zones, dealing with `draw`. |
-| [sealed_bids.kmj](../examples/sealed_bids.kmj) | Sealed Bids | `simultaneous action`, resolution after the reveal, `timeout`, two custom parts (`BidDial` with events and `legalTargets`, `Hourglass` without events), `fallback`, `view desktop` and `view mobile extends desktop`. |
+| [sealed_bids.kmj](../examples/sealed_bids.kmj) | Sealed Bids | `simultaneous action`, resolution after the reveal, `timeout`, two custom parts (`BidDial` with events and `legalTargets`, `Hourglass` without events), `fallback`, `view desktop` and `view mobile extends desktop`. The checker gives one expected `W0205` at `set buyer.coins -= top`: it cannot prove that a bid never exceeds the buyer's coins, and a clamp there would do nothing. |
 | [honeycomb.kmj](../examples/honeycomb.kmj) | Honeycomb | `hex` zone, cell fields, `random` in setup, `groups` for connected regions, `actions:` with an expression, `look Cell of`, a view calling a public `fn`. |

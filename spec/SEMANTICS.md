@@ -484,7 +484,7 @@ A rule fault has a kind. These are all the kinds.
 | `RandomCount` | `random N from S` with `N > S.count`, or `N < 0` ([SPEC.md section 7](SPEC.md#7-effects)). |
 | `StepLimit` | The step counter exceeds the limit. |
 | `PieceLimit` | A `put` would create the piece with id 10,000 ([SPEC.md section 18](SPEC.md#18-limits)). |
-| `Removed` | A removed piece is moved, revealed, removed again, written, or asked for its `location` or `position` ([SPEC.md section 7](SPEC.md#7-effects)). Other uses do not fault. Provisional ([Q32](#142-open)). |
+| `Removed` | A removed piece is moved, revealed, removed again, written, or asked for its `location` or `position` ([SPEC.md section 7](SPEC.md#7-effects)). Other uses do not fault ([Q32](#142-settled-by-the-second-answers)). |
 | `SetupAsk` | An ask is reached during `init`. A checked document never reaches it (`E0402`). |
 | `Shuffle` | `shuffle` of a spatial zone. A checked document never reaches it (`E0201`). |
 | `StreamEnd` | The random stream passes block 2³² − 1 ([section 10.1](#101-the-stream)). |
@@ -1164,7 +1164,7 @@ fn init(ir: &Ir, options: &Options, seed: [u8; 32]) -> Result<(State, Vec<Record
 - Options that the lobby does not give take their default. A value outside its type, or a player count outside the header range, is an error of the call, not a rule fault.
 - The enum data values are constants. Evaluating them first lets every later expression read them.
 - A cell field default is evaluated once per zone instance and stored in every cell of it, through `coerce`.
-- `init` is one resolution with its own step counter. A rule fault in an initializer or in `setup` stops the match before it starts ([SPEC.md section 5.5](SPEC.md#55-setup)). Provisional: so does a fault in the rest of `init`, the flow up to the first decision ([Q33](#142-open)).
+- `init` is one resolution with its own step counter. A rule fault in an initializer or in `setup` stops the match before it starts ([SPEC.md section 5.5](SPEC.md#55-setup)). So does a fault in the rest of `init`, the flow up to the first decision ([Q33](#142-settled-by-the-second-answers)).
 - `setup` drains the queue after each statement like any block ([section 6.2](#62-drain-points)). The end clauses are not checked after `setup`, because SPEC.md lists no end check there.
 
 ## 10. Randomness
@@ -1430,7 +1430,7 @@ The first draft of this document asked SPEC.md and ir-schema.md 31 questions. Th
 | Q10 | Do statements inside `if` and `match` bodies drain the queue? | Yes, every simple statement at any depth. | [SPEC.md 12.4](SPEC.md#124-resolving-a-move) |
 | Q11 | What does `end turn` do outside a turn action? | Outside a turn it is `E0305`. In a `turn_start` trigger it ends the turn before the first decision. | [SPEC.md 7](SPEC.md#7-effects) |
 | Q12 | What happens when a trigger asks during `setup`? | The checker rejects it (`E0402`). | [SPEC.md 5.5](SPEC.md#55-setup) |
-| Q13 | What does a rule fault in an initializer or in `setup` do? | The match does not start, and the platform reports it to the creator. [Q33](#142-open) covers the rest of `init`. | [SPEC.md 5.5](SPEC.md#55-setup) |
+| Q13 | What does a rule fault in an initializer or in `setup` do? | The match does not start, and the platform reports it to the creator. [Q33](#142-settled-by-the-second-answers) covers the rest of `init`. | [SPEC.md 5.5](SPEC.md#55-setup) |
 | Q14 | Which collection work costs steps? | Each element that a built-in, a range, a filter, or a collection store visits. | [SPEC.md 12.8](SPEC.md#128-step-limit) |
 | Q15 | May early evaluation change the step count, and what does a fault in the move tree do? | No. The canonical evaluation decides the count. A fault in the move tree stops the match. | [SPEC.md 13.2](SPEC.md#132-how-each-construct-becomes-finite) |
 | Q16 | Does the piece limit count live or created pieces? | Created pieces. | [SPEC.md 18](SPEC.md#18-limits) |
@@ -1450,9 +1450,9 @@ The first draft of this document asked SPEC.md and ir-schema.md 31 questions. Th
 | Q30 | What happens when the move limit is reached while an ask waits? | The match ends in a draw at once. | [SPEC.md 18](SPEC.md#18-limits) |
 | Q31 | When is the end check after an answer to an ask in a flow event trigger? | When the resumed work finishes. | [SPEC.md 12.4](SPEC.md#124-resolving-a-move) |
 
-### 14.2 Open
+### 14.2 Settled by the second answers
 
-| # | Question | Where | Provisional answer |
-| --- | --- | --- | --- |
-| Q32 | [SPEC.md section 7](SPEC.md#7-effects) makes every use of a removed piece other than reading its fields a rule fault. It does not say whether comparing the piece with `==`, testing it with `is` or `in`, binding it to a local, or storing it in a variable is a use. | [SPEC.md 7](SPEC.md#7-effects) | Only moving, revealing, removing, writing a field, and reading `location` or `position` fault. |
-| Q33 | [SPEC.md section 5.5](SPEC.md#55-setup) stops the match for a rule fault in an initializer or in `setup`. `init` also runs the flow up to the first decision, where a `do` block or a trigger can fault, and no state before a move exists to return to. | [SPEC.md 5.5](SPEC.md#55-setup), [12.10](SPEC.md#1210-rule-faults) | A fault anywhere in `init` stops the match before it starts. |
+| # | Answer | SPEC.md |
+| --- | --- | --- |
+| Q32 | Moving, revealing, removing, writing a field of, or reading `.location` or `.position` of a removed piece faults. Comparing, testing, binding, and storing it do not. | [section 7](SPEC.md#7-effects) |
+| Q33 | A fault anywhere in `init`, including the flow before the first decision, stops the match before it starts. | [section 5.5](SPEC.md#55-setup) |
