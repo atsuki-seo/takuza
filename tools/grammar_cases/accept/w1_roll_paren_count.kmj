@@ -1,0 +1,20 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  per player:
+    var dice: 1..5 = 2
+    var total: int = 0
+
+  flow:
+    turns from players[0]:
+      allow: throw
+
+  action throw():
+    do:
+      let one = roll d6
+      let two = roll 2d6
+      let some = roll (current.dice) d6
+      let more = roll (max(current.dice, 3)) d8
+      set current.total = one + sum(two, it) + sum(some, it) + sum(more, it)
