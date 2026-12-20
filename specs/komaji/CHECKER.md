@@ -144,7 +144,7 @@ A bare name in an expression resolves in this order. The first match wins.
 
 1. The local scopes, innermost first.
 2. The rules namespace. A phase, an action, or a named trigger is not a value, so such a match in an expression is `E0201`. The first argument of `can_act` is the exception: it names an action ([section 4.6](#46-built-in-functions)).
-3. The built-in names that the position allows. In `rules`, a view-only name (`me`, `timer`, `width`, `height`) is `E0101`. `owner` is a built-in name only in a `shown to` set and in a `lobby` condition ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). Elsewhere a bare `owner` goes on to the next steps.
+3. The built-in names that the position allows. In `rules`, a view-only name (`me`, `timer`, `width`, `height`) is `E0101`. In a view, a call of the rules-only function `can_act` is `E0101`. `owner` is a built-in name only in a `shown to` set and in a `lobby` condition ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). Elsewhere a bare `owner` goes on to the next steps.
 4. The enum members. A name that exactly one enum declares becomes an `EnumRef`. A name that two or more enums declare is `E0104`.
 5. In `rules`, a name declared only in a view, such as a part or an instance name, is `E0101`.
 6. Anything else is `E0102`. The help names the closest declared name, by edit distance, when one is within distance 2.
@@ -173,6 +173,8 @@ These names are built in. A declaration with one of these names, in a namespace 
 | Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `values`, `distinct`, `concat`, `reduce`, `subsets`, `bags`, `min`, `max`, `abs`, `can_act`, `others`, `left_of`, `right_of`, `adjacent`, `corners`, `sides`, `lines`, `groups`, `connected`, `group_of`, `neighbors`, `between`, `distance`, `longest_trail`, `bottom` | The same |
 | Types | `bool`, `int`, `Player`, `Cell`, `Corner`, `Side`, `text`, `color` | The same |
 | Parts and templates | Every name in [builtin-parts.md section 8](builtin-parts.md#8-summary), plus `Table`, `Column`, `Stack`, `Free`, `CardFace`, `CardBack`, `Tile` | The view namespace |
+
+`can_act` is a rules-only function. It runs the legal move search on the full state, which a view does not have. So a view that calls it is `E0101` ([section 2.3](#23-lookup-of-a-bare-name)), and a rules function that calls it cannot be called from a view ([section 9.10](#910-functions-called-from-views-e0803)). The name stays reserved in the view namespace.
 
 A custom part prop is read as a bare name in `fallback:`, so a prop with one of these names is `E0103` ([SPEC.md section 3.5](SPEC.md#35-keywords)). The props of built-in parts, the events of every part, and the fields of components, cells, and enums are never read as bare names, so this table does not restrict them. A part or template name is a layout name only, so a component may share it. `lead_and_follow.kmj` declares `component Card`, and `Card` is also a built-in part.
 
@@ -1298,7 +1300,7 @@ For example, a per-player `var gold: int = 5, owner_only` and `simultaneous acti
 
 ### 9.10 Functions called from views (E0803)
 
-A view may call a rules function only when every read in it is public ([SPEC.md section 15.2](SPEC.md#152-view-scope)). For each `Call` in a view expression, the checker evaluates the body of the function with each parameter bound to a `Public` value of `Unknown` origin. A read with a label other than `Public` is `E0803`. A face field of a `shown to` zone has a `Group` label, so a function that reads one is `E0803`, even for a `me` in the set. The diagnostic points at the call and names the read in a note. A function that reads `current` is `E0301` from stage 8 instead ([section 7.4](#74-checks)).
+A view may call a rules function only when every read in it is public ([SPEC.md section 15.2](SPEC.md#152-view-scope)). For each `Call` in a view expression, the checker evaluates the body of the function with each parameter bound to a `Public` value of `Unknown` origin. A read with a label other than `Public` is `E0803`. A face field of a `shown to` zone has a `Group` label, so a function that reads one is `E0803`, even for a `me` in the set. The diagnostic points at the call and names the read in a note. A function that reads `current` is `E0301` from stage 8 instead ([section 7.4](#74-checks)). A function whose body calls `can_act`, directly or through another function, is `E0803`, with the call of `can_act` in the note, because a view cannot run the search on the full state ([section 2.5](#25-built-in-names-e0103)).
 
 In `honeycomb.kmj`, `territory(p)` reads the cells of `board` and `.top?.owner`, which are public. So `Counter(territory(p))` is valid.
 
@@ -1407,7 +1409,7 @@ The checker types view expressions with the rules of [section 4](#4-typing-rules
 - An expression inside `{}` has type `Int`, `Bool`, an enum, or `Opt` of one of them ([SPEC.md section 3.6](SPEC.md#36-literals)). Any other type is `E0201`.
 - A `display` prop accepts `Text`, `Int`, an enum, or `Opt` of one of them. A `color` prop accepts `Color` or a string literal. The string is `#rrggbb` or one of the theme color names of [builtin-parts.md section 1.2](builtin-parts.md#12-prop-types). Any other string is `E0201`. A conditional `a if c else b` is accepted by a prop when the prop accepts both `a` and `b`.
 - The `group_by` prop of `Row` reads each piece of the row through the implicit subject, as a look does, and has type `Int`, `Bool`, or an enum. A field that is not public is `E0201`, as in a `back` look ([section 10.4](#104-looks-e0910)), because the row also groups handles.
-- A call to a rules function is checked by [section 9.10](#910-functions-called-from-views-e0803).
+- A call to a rules function is checked by [section 9.10](#910-functions-called-from-views-e0803). A call of `can_act` is `E0101` ([section 2.5](#25-built-in-names-e0103)).
 
 **Fields that may be hidden from `me`.** For a field read `x.f` in a view, where `f` is a face field or a variable field that is not public, the checker computes `face(x)` with the origins of [section 9.3](#93-origins-of-pieces) and the facts of [section 9.2](#92-player-terms). When `face(x)` is not visible to `me`, the field reads as `Opt(T)`. A face look is the exception, as [section 10.4](#104-looks-e0910) says.
 
@@ -1495,7 +1497,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0002` | 2 | A syntax error. | [1.1](#11-stages) |
 | `E0003` | 5 | An IR document does not match the schema, or a recorded type differs from the computed one. | [4.3](#43-bidirectional-checking-and-coercions) |
 | `E0004` | 2, 5 | The header or the file structure is wrong: a missing or unknown header key, a bad value, no `flow` or two, or two `setup` blocks. | [4.10](#410-declarations) |
-| `E0101` | 3 | `rules` names something that only views can see. | [2.3](#23-lookup-of-a-bare-name) |
+| `E0101` | 3 | `rules` names something that only views can see, or a view calls `can_act`, which only rules can call. | [2.3](#23-lookup-of-a-bare-name) |
 | `E0102` | 3, 5, 11 | A name is unknown. | [2.3](#23-lookup-of-a-bare-name) |
 | `E0103` | 3 | A declaration shadows a built-in name. A per-player variable, zone, or option, a component field, or a cell field has the name of a built-in member of its owner, such as `seat`, `location`, or `top`. A custom part prop has a built-in name. | [2.5](#25-built-in-names-e0103) |
 | `W0106` | 3 | An identifier mixes scripts. | [2.11](#211-mixed-scripts-w0106) |
@@ -1530,7 +1532,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `W0702` | 12 | An action is never allowed: no `turns` node allows it and no `simultaneous` node lists it. | [11.2](#112-actions-never-allowed-w0702) |
 | `E0801` | 5 | An `owner_only` global zone holds a component without an `owner` field. | [4.10](#410-declarations) |
 | `E0802` | 10 | An action's or ask's options depend on information the deciding player cannot see. | [9.7](#97-the-option-rule-e0802) |
-| `E0803` | 10 | A view calls a rules function that reads non-public state. | [9.10](#910-functions-called-from-views-e0803) |
+| `E0803` | 10 | A view calls a rules function that reads non-public state or calls `can_act`. | [9.10](#910-functions-called-from-views-e0803) |
 | `E0805` | 5 | A global variable is declared `owner_only`. | [4.10](#410-declarations) |
 | `E0806` | 6 | A `shown to` set or a `lobby` condition reads something that the lobby does not fix or reads `owner` where it has no owner, or a `shown to` set is not a list of players. | [5.4](#54-seat-sets-and-lobby-conditions-e0806) |
 | `W0804` | 10 | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move or by `end turn`, whether a player is left out of a simultaneous node or an element is dropped from a sheet, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. | [9.9](#99-observable-facts-w0804) |

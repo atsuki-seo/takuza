@@ -550,6 +550,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Choice.** A view may call a rules `fn` only when every read in it is public (`E0803`).
 - **Alternatives.** Allow reads that are visible to `me`, which needs the checker to prove visibility for `me` as it does for the deciding player.
 
+### `can_act` in views
+
+- **Status.** Changed in 0.3.
+- **Choice.** `can_act` is a rules-only built-in. A view that calls it is `E0101`, and a view that calls a rules `fn` that calls it is `E0803`. [CHECKER.md section 2.5](../../specs/komaji/CHECKER.md#25-built-in-names-e0103), [section 9.10](../../specs/komaji/CHECKER.md#910-functions-called-from-views-e0803), and [SPEC.md section 15.2](../../specs/komaji/SPEC.md#152-view-scope). Source: [interrogate S6](../research/interrogate-secrecy.md).
+- **Why.** `can_act(play, p)` for another player reads the hand of `p` through the option set of `play`. The view has only the projection of `me`, so the client cannot compute the value, and a host that computed it would send `me` a fact about that hand. No source game calls `can_act` in a view.
+- **Alternatives.** Allow it when the label of the option set is `Public` for `me`, which needs the client to run the legal move search on its projection. Or let the host send `can_act` of the viewer's own actions, which the move tree of the decision already gives.
+
 ### Types for text and colors in views
 
 - **Status.** Changed in 0.2.

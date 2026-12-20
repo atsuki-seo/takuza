@@ -545,7 +545,7 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | `subsets(S, a..b)` | `list of list of T` | Every sub-list of `S` with a size from `a` to `b`, by size, then in order of first position in `S`. |
 | `bags(S, a..b)` | `list of list of T` | Every multiset of elements of `S` with a size from `a` to `b`, each as a list in the order of `S`, by size, then in order of positions in `S`. Repeated elements of `S` count once. `bags(Resource, 1..2)` holds `[brick]`, `[lumber]`, and the others of size 1, then `[brick, brick]`, `[brick, lumber]`, and so on. |
 | `min(a, b)`, `max(a, b)`, `abs(a)` | `int` | Integer arithmetic. |
-| `can_act(A, p)` | `bool` | Whether action `A` has at least one legal move with `p` as the current player ([section 9](#9-actions)). The engine decides it with the canonical search ([section 13.3](#133-canonical-order)) and counts every step of that search. It does not test whether a turn allows `A`. |
+| `can_act(A, p)` | `bool` | Whether action `A` has at least one legal move with `p` as the current player ([section 9](#9-actions)). Only rules may call it ([section 15.2](#152-view-scope)). The engine decides it with the canonical search ([section 13.3](#133-canonical-order)) and counts every step of that search. It does not test whether a turn allows `A`. |
 | `others(p)` | `list of Player` | Every player except `p`, in seat order starting after `p`. |
 | `left_of(p)`, `right_of(p)` | `Player` | The next player clockwise or counterclockwise. |
 | `adjacent(c)` | `list of Cell of Z` | The cells adjacent to `c`, in canonical order. A corner gives corners, and a side gives sides. `adjacent(c, E)` on a graph zone follows only the edges of edge set `E` ([section 5.3](#53-zones)). |
@@ -1129,7 +1129,7 @@ A view reads the projection of `me`. In a view:
 
 - The checker types every value that might be hidden from `me` as optional: a face field of a piece, another player's `owner_only` variable, a `shown to` variable whose set may not hold `me`, and a `hidden` variable. For example, in `Hand(p.hand)` for another player `p`, `.suit` has type `Suit?`. In a `back` look ([section 15.4](#154-looks)) the checker allows only public fields.
 - A view may call a rules `fn` only when every read in it is public (`E0803`). `Counter(territory(p))` in `honeycomb.kmj` is allowed because the board is public.
-- A view cannot run effects, roll dice, or declare actions.
+- A view cannot run effects, roll dice, or declare actions. It cannot call `can_act`, which runs the legal move search on the full state (`E0101`), and it cannot call a rules `fn` that calls `can_act` (`E0803`).
 - In a view, `==` on two pieces is true only when both are the same visible piece, or the same handle, or the same token. Two hidden pieces from different places compare as different, even when they are one piece.
 - A spectator has no `me`. The checker still types `me` as `Player`, and the client leaves out every layout node whose expression reads `me`.
 - Views have two value types that rules do not have. `text` is a plain string or a localized text literal ([section 3.7](#37-labels-and-localized-text)). `color` is a seat color such as `p.color`, a theme color name such as `"accent"`, or a string `"#rrggbb"`. Part props and custom part props can have these types.
@@ -1403,7 +1403,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0002` | A syntax error. |
 | `E0003` | An IR document does not match the schema, or a recorded type differs from the computed one. |
 | `E0004` | The header or the file structure is wrong: a missing or unknown header key, a bad value, no `flow` or two, or two `setup` blocks. |
-| `E0101` | `rules` names something that only views can see. |
+| `E0101` | `rules` names something that only views can see, or a view calls `can_act`, which only rules can call. |
 | `E0102` | A name is unknown. |
 | `E0103` | A declaration shadows a built-in name. A per-player variable, zone, or option, a component field, or a cell field has the name of a built-in member of its owner, such as `seat`, `location`, or `top`. A custom part prop has a built-in name. |
 | `W0106` | An identifier mixes scripts. |
@@ -1438,7 +1438,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `W0702` | An action is never allowed: no `turns` node allows it and no `simultaneous` node lists it. |
 | `E0801` | An `owner_only` global zone holds a component without an `owner` field. |
 | `E0802` | An action's or ask's options depend on information the deciding player cannot see. |
-| `E0803` | A view calls a rules function that reads non-public state. |
+| `E0803` | A view calls a rules function that reads non-public state or calls `can_act`. |
 | `E0805` | A global variable is declared `owner_only`. |
 | `E0806` | A `shown to` set or a `lobby` condition reads something that the lobby does not fix or reads `owner` where it has no owner, or a `shown to` set is not a list of players. |
 | `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move or by `end turn`, whether a player is left out of a simultaneous node or an element is dropped from a sheet, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. |
