@@ -381,8 +381,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Multiset domains
 
-- **Status.** Open.
-- **Choice.** A domain built-in for the multisets of a collection up to a size. Source: [gap summary S23](../research/gaps/summary.md#s23).
+- **Status.** Changed in 0.3.
+- **Choice.** `bags(S, a..b)` lists every multiset of elements of `S` with a size from `a` to `b`, each as a list in the order of `S`. It can stand as an action domain, like `subsets`, and the checker bounds it by the number of multisets. [SPEC.md section 6.5](../../specs/komaji/SPEC.md#65-built-in-functions) and [CHECKER.md section 8.4](../../specs/komaji/CHECKER.md#84-collection-bounds). Source: [gap summary S23](../research/gaps/summary.md#s23).
+- **Why.** An offer of two wool and a grain names a multiset of resources. `subsets` of the cards in a hand lists equal offers once per pair of equal cards, and a list of counts per resource has no finite domain.
 - **Alternatives.** Keep offers of one item.
 
 ### Precision of `W0804`

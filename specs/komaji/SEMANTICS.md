@@ -414,6 +414,7 @@ The collection argument of a built-in is evaluated first, in the enclosing scope
 | `first(S)`, `last(S)` | The first or last element. Empty `S`: the fault `Empty`. | 0 |
 | `sort_by(S, f)` | Evaluates `f` once per element in order, then sorts stably by ascending key. | `S.count` |
 | `subsets(S, a..b)` | Every sub-list with a size from `max(a, 0)` to `min(b, S.count)`. By ascending size, then by the positions in `S` in lexicographic order. The second argument is a `Range` node. The engine evaluates its bounds and charges the node, but builds no list. | The sum of the sizes of the produced sub-lists |
+| `bags(S, a..b)` | Drops repeated elements of `S`, keeping the first of each. Then every multiset with a size from `max(a, 0)` to `b`, each a list in the order of `S`, by ascending size, then by the positions in `S` in lexicographic order. The second argument is a `Range` node, as for `subsets`. | `S.count` plus the sum of the sizes of the produced lists |
 | `min(a, b)`, `max(a, b)` | Integer minimum and maximum. | 0 |
 | `abs(a)` | Checked absolute value. `abs` of `-2147483648` is the fault `Overflow`. | 0 |
 | `can_act(A, p)` | Runs `search` of [section 8.2](#82-domains-and-the-canonical-search) for action `A` with `p` as the current player, and is true when it finds a legal move. Candidate faults remove candidates as in that section. | The steps that the search charges |
@@ -1007,7 +1008,7 @@ The domain of an action parameter is split into a source and a filter. If `Binde
 Two kinds of source produce their elements lazily during a search:
 
 - a `Range` node: charge 1 for the node, evaluate `lo` and `hi`, then produce the integers in order, charging 1 for each,
-- a `BCall` of `subsets`: charge 1 for the `BCall` and 1 for its `Range` argument, evaluate the collection and the bounds, then produce the sub-lists in canonical order, charging the size of each.
+- a `BCall` of `subsets` or `bags`: charge 1 for the `BCall` and 1 for its `Range` argument, evaluate the collection and the bounds, then produce the lists in canonical order, charging the size of each. `bags` also charges the count of the collection before the first list.
 
 Every other source is evaluated fully with the charges of [section 4](#4-expression-evaluation).
 
@@ -1033,7 +1034,7 @@ fn search(s: &State, cx: &mut Cx, a: u32, p: u32, args: &mut Vec<Value>) -> Resu
     let (src, pred) = split_domain(&params[args.len()]);
     if pred.is_some() { cx.charge(1)? }                   // the Filter node
     let Some(vs) = candidate(cx, a, |cx| candidates(src, args, p, cx))? else { return Ok(false) };
-    for v in vs {                                         // lazy for Range and subsets
+    for v in vs {                                         // lazy for Range, subsets, and bags
         if let Some(f) = pred {
             cx.charge(1)?;                                // the element charge of Filter
             let keep = candidate(cx, a, |cx| eval_lambda(f, &v, args, p, cx))?;
@@ -1097,6 +1098,8 @@ fn check_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<
             Range(lo, hi) => { cx.charge(1)?; let (l, h) = (eval(lo)?, eval(hi)?); is_int_in(v, l, h) }
             Subsets(coll, lo, hi) => { cx.charge(2)?; let c = eval(coll)?; let (l, h) = (eval(lo)?, eval(hi)?);
                                       cx.charge(c.len())?; is_sublist_in_order(v, &c) && size_in(v, l, h, c.len()) }
+            Bags(coll, lo, hi) => { cx.charge(2)?; let c = dedupe(eval(coll)?); let (l, h) = (eval(lo)?, eval(hi)?);
+                                      cx.charge(c.len())?; is_multiset_in_order(v, &c) && size_in(v, l, h, i32::MAX) }
             other => { let c = eval(other, &bound, p)?; contains_charging(&c, v, cx)? }
         };
         if !member { return Ok(false) }
@@ -1110,9 +1113,9 @@ fn check_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<
 }
 ```
 
-Validation tests a lazy source directly. A `Range` source costs its node and its bounds, with no element charge. A `subsets` source costs its two nodes, its arguments, and one step per element of the collection. This is the direct check of a full selection that [SPEC.md section 13.4](SPEC.md#134-budget) asks for.
+Validation tests a lazy source directly. A `Range` source costs its node and its bounds, with no element charge. A `subsets` or `bags` source costs its two nodes, its arguments, and one step per element of the collection. This is the direct check of a full selection that [SPEC.md section 13.4](SPEC.md#134-budget) asks for.
 
-`contains_charging` compares `v` with each element in order, charges 1 per comparison, and stops at the first equal element. `is_sublist_in_order` is true when `v` is a list of distinct positions of `c` in increasing order, compared by equality.
+`contains_charging` compares `v` with each element in order, charges 1 per comparison, and stops at the first equal element. `is_sublist_in_order` is true when `v` is a list of distinct positions of `c` in increasing order, compared by equality. `is_multiset_in_order` is the same with positions that may repeat, in non-decreasing order.
 
 A fault anywhere in `check_args` makes the move not legal, as for any candidate. The move is rejected, the diagnostics hold the fault, and the state stays as it was ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
 

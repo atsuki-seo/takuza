@@ -441,6 +441,8 @@ rules:
   fn on_hex(p: Player, c: Cell of land) -> bool = any(Hex where hex_cell(it) == c, any(corners(it), town[it].top?.owner == p))
 
   fn has(p: Player, res: Resource, n: int) -> bool = count(p.hand, .kind == res) >= n
+  fn holds(p: Player, b: list of Resource) -> bool = all(Resource as r, count(b, it == r) <= count(p.hand, .kind == r))
+  fn disjoint(a: list of Resource, b: list of Resource) -> bool = not any(a, it in b)
 
   fn cost(b: Build, res: Resource) -> int = b.brick if res == brick else b.lumber if res == lumber else b.wool if res == wool else b.grain if res == grain else b.ore
 
@@ -550,21 +552,22 @@ rules:
       hand_over(current, give_res, rate(current, give_res))
       grant(current, get_res, 1)
 
-  action offer(give_res in Resource where has(current, give_res, 1), give_n in 1..min(4, count(current.hand, .kind == give_res)), get_res in Resource where get_res != give_res, get_n in 1..4):
+  action offer(give in bags(Resource, 1..4) where holds(current, give), get in bags(Resource, 1..4) where disjoint(get, give)):
     label en: "Offer a trade", ja: "交易を申し出る"
     when rolled
     do:
       set takers = []
       for each p in others(current):
-        let reply = ask p: pick 1 from Reply where it == decline or has(p, get_res, get_n)
+        let reply = ask p: pick 1 from Reply where it == decline or holds(p, get)
           label en: "Accept the trade?", ja: "交易を受ける?"
         if reply == accept:
           set takers += p
       if takers.count > 0:
         let partner = ask current: pick 1 from takers
           label en: "Trade with whom?", ja: "誰と交易する?"
-        swap(current, partner, give_res, give_n)
-        swap(partner, current, get_res, get_n)
+        for each r in Resource:
+          swap(current, partner, r, count(give, it == r))
+          swap(partner, current, r, count(get, it == r))
 
   action pass():
     label en: "End the turn", ja: "手番を終える"

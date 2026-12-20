@@ -165,7 +165,7 @@ These names are built in. A declaration with one of these names, in a namespace 
 | Kind | Names | Reserved in |
 | --- | --- | --- |
 | Values | `players`, `player_count`, `current`, `turn_number`, `round_number`, `flow_done`, `it`, `me`, `timer`, `width`, `height` | The rules namespace, enum members, locals, the view namespace, and custom part props |
-| Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `subsets`, `min`, `max`, `abs`, `can_act`, `others`, `left_of`, `right_of`, `adjacent`, `lines`, `groups`, `connected`, `distance`, `bottom` | The same |
+| Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `subsets`, `bags`, `min`, `max`, `abs`, `can_act`, `others`, `left_of`, `right_of`, `adjacent`, `lines`, `groups`, `connected`, `distance`, `bottom` | The same |
 | Types | `bool`, `int`, `Player`, `Cell`, `text`, `color` | The same |
 | Parts and templates | Every name in [builtin-parts.md section 8](builtin-parts.md#8-summary), plus `Table`, `Column`, `Stack`, `Free`, `CardFace`, `CardBack`, `Tile` | The view namespace |
 
@@ -498,6 +498,7 @@ first(S: Coll<T>) -> T
 last(S: Coll<T>) -> T
 sort_by(S: Coll<T>, f: Fn(T) -> Int) -> List(T)
 subsets(S: Coll<T>, r: Range) -> List(List(T))      // r is a Range node
+bags(S: Coll<T>, r: Range) -> List(List(T))         // r is a Range node
 min(a: Int, b: Int) -> Int
 max(a: Int, b: Int) -> Int
 abs(a: Int) -> Int
@@ -516,7 +517,7 @@ bottom(z: Zone(Some(Z))) -> Position                 // Z stack
 These rules apply to every call.
 
 - A wrong argument count, a named argument other than `default:`, or `default:` on another function is `E0201`.
-- `subsets` takes a `Range` node as its second argument. Any other expression is `E0201`.
+- `subsets` and `bags` take a `Range` node as their second argument. Any other expression is `E0201`.
 - `can_act` takes an `ActionRef` as its first argument, a turn action or a simultaneous action. Any other expression is `E0201`.
 - `Position` is accepted only as the destination of `move`, `put`, and `draw`. Anywhere else it is `E0201`.
 - The cells of `groups`, `connected`, and `distance` must come from one zone, so `Z` is one zone id. `Cell(None)` is `E0201`.
@@ -607,7 +608,7 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 | Variable | The initializer checks against the type as a range entry. A map type takes a `MapFill`. `owner_only` on a global variable is `E0805`. |
 | Option | The type is well formed ([section 4.1](#41-well-formed-types)). The default is a constant expression (`E0207`) of the type. |
 | Flow | `rounds N` and `repeat N`: `N ⇐ Int`. `repeat until C` and `until C`: `C ⇐ Bool`. `turns from E` and `turn E`: `E ⇐ Player`. `skip when P`: `P ⇐ Bool` over the player. `actions: N`: `N ⇐ Int`. `allow` and `free` name turn actions. A simultaneous action in `allow` or `free` is `E0303`. `simultaneous A, B for S` names simultaneous actions, and a turn action there is `E0303`. `S: Coll<Player>`. |
-| Action | Each domain has a collection type: a zone, a cell, a list, a set, an enum type, a `Range`, or `subsets` ([SPEC.md section 9.1](SPEC.md#91-finite-domains)). Any other type is `E0302`. The parameter gets the element type. `when ⇐ Bool`. |
+| Action | Each domain has a collection type: a zone, a cell, a list, a set, an enum type, a `Range`, `subsets`, or `bags` ([SPEC.md section 9.1](SPEC.md#91-finite-domains)). Any other type is `E0302`. The parameter gets the element type. `when ⇐ Bool`. |
 | Function | The body checks against the return type. It is not a range entry ([section 4.9](#49-range-entry)). |
 | Trigger | Patterns as in [section 2.10](#210-event-patterns). `when ⇐ Bool`. |
 | End clause | `after P` names a phase (`E0102`). `when ⇐ Bool`. `winner E`: `E` is `Player` or `Coll<Player>`, and a list literal checks as `List(Player)` ([section 4.3](#43-bidirectional-checking-and-coercions)). `rank by K`: each key `⇐ Int` over the player. `score E`: `E ⇐ Int`. |
@@ -835,6 +836,7 @@ A per-player zone has the bound of its declaration for every player, since all p
 | `ListLit` with `n` items | `n` |
 | `Filter(S, _)`, `sort_by(S, _)`, `groups(S)` | `bound(S)` |
 | `subsets(S, lo..hi)` | `Σ C(n, k)` for `k` from `max(0, lo.lo)` to `min(n, hi.hi)`, with `n = bound(S)` |
+| `bags(S, lo..hi)` | `Σ C(n + k - 1, k)` for `k` from `max(0, lo.lo)` to `hi.hi`, with `n = bound(S)`, the number of multisets. `Unbounded` when `hi` is `TOP`. |
 | `adjacent(c)` | 4 on a grid, 6 on a hex zone, the largest node degree on a graph |
 | `lines(z, n)` | The exact line count when `n` is a constant, otherwise `4 * cells` on a grid and `3 * cells` on a hex zone |
 | A variable of type `set of T` | The cardinality of `T`: 2 for `bool`, the member count of an enum, `b - a + 1` for `a..b`, `pmax` for `Player`, `pieces` summed over the components of a piece type, the cell count for a cell type |
@@ -946,7 +948,7 @@ The origin of a piece expression is the set of zone instances that the piece can
 | `Elements(Z)`, `Z.pieces`, `Z.top`, `Z[i]` for a global zone | `{Z}` |
 | The same for `PlayerZone(p, Z)` | `{(Z, canon(p))}` |
 | `Elements(c)`, `c.pieces`, `c.top` for a cell of `Z` | The instance of `Z` |
-| `Filter(S, _)`, `first`, `last`, `max_by`, `min_by`, `sort_by`, `random`, a `subsets` element | The origin of `S` |
+| `Filter(S, _)`, `first`, `last`, `max_by`, `min_by`, `sort_by`, `random`, a `subsets` or `bags` element | The origin of `S` |
 | A binder over `S`: `for each`, a parameter, a lambda, an ask answer | The origin of `S` |
 | A `let` binder | The origin of its value |
 | `C if c else D`, a list literal | The union |
@@ -1108,6 +1110,9 @@ fn empty_atoms(d: &Expr) -> Vec<Atom> {
         Subsets(s, Range(IntLit(1), _)) => empty_atoms(s),
         Subsets(_, Range(IntLit(0), _)) => vec![],                       // [] is always a value
         Subsets(s, Range(lo, hi)) => vec![Atom::Opaque(join(elems(s), join(label(lo), label(hi))))],
+        Bags(s, Range(IntLit(1), _)) => empty_atoms(s),
+        Bags(_, Range(IntLit(0), _)) => vec![],                          // [] is always a value
+        Bags(s, Range(lo, hi)) => vec![Atom::Opaque(join(elems(s), join(label(lo), label(hi))))],
         Range(lo, hi) => vec![Atom::Opaque(join(label(lo), label(hi)))],
         EnumAll(_) | Name(players) => vec![],                           // never empty
         s => vec![Atom::Empty(canon_coll(s))],
@@ -1318,7 +1323,7 @@ For each effective view and each allowed action `A`, the checker decides whether
 2. **Generated.** When the view has no binding to `A`, the generated binding reaches `A` when every parameter can be prompted.
 3. **Inactive.** When every binding to `A` is inactive, as after `W0904`, step 2 applies.
 
-A parameter can be prompted when its element type is an enum, `Player`, `Int`, or `Bool`, because the prompt shows such options as buttons ([SPEC.md section 15.6](SPEC.md#156-highlighting-and-blocking)). A parameter of pieces, cells, or lists of them can be prompted when the display table displays its source zone. The source zone is the zone under `Filter`, `sort_by`, `subsets`, and `Elements`, with `current` read as `Me`, since the deciding player of a turn or simultaneous action is the viewer. When the domain has no source zone, the checker treats the parameter as promptable, because it cannot tell.
+A parameter can be prompted when its element type is an enum, `Player`, `Int`, or `Bool`, because the prompt shows such options as buttons ([SPEC.md section 15.6](SPEC.md#156-highlighting-and-blocking)). A parameter of pieces, cells, or lists of them can be prompted when the display table displays its source zone. The source zone is the zone under `Filter`, `sort_by`, `subsets`, `bags`, and `Elements`, with `current` read as `Me`, since the deciding player of a turn or simultaneous action is the viewer. When the domain has no source zone, the checker treats the parameter as promptable, because it cannot tell.
 
 When `A` is not reached, the checker warns `W0902` at the action, and names the view and the zone that no part displays.
 

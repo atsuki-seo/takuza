@@ -498,6 +498,7 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | `first(S)`, `last(S)` | `T` | The first or last element. An empty `S` is a rule fault. |
 | `sort_by(S, f)` | `list of T` | `S` sorted by `f` ascending. The sort is stable. |
 | `subsets(S, a..b)` | `list of list of T` | Every sub-list of `S` with a size from `a` to `b`, by size, then in order of first position in `S`. |
+| `bags(S, a..b)` | `list of list of T` | Every multiset of elements of `S` with a size from `a` to `b`, each as a list in the order of `S`, by size, then in order of positions in `S`. Repeated elements of `S` count once. `bags(Resource, 1..2)` holds `[brick]`, `[lumber]`, and the others of size 1, then `[brick, brick]`, `[brick, lumber]`, and so on. |
 | `min(a, b)`, `max(a, b)`, `abs(a)` | `int` | Integer arithmetic. |
 | `can_act(A, p)` | `bool` | Whether action `A` has at least one legal move with `p` as the current player ([section 9](#9-actions)). The engine decides it with the canonical search ([section 13.3](#133-canonical-order)) and counts every step of that search. It does not test whether a turn allows `A`. |
 | `others(p)` | `list of Player` | Every player except `p`, in seat order starting after `p`. |
@@ -651,7 +652,7 @@ A move `NAME(a, b)` is legal when every argument is in its domain, as evaluated 
 
 ### 9.1 Finite domains
 
-A domain must have a collection type: a zone, a cell, a list, a set, an enum type, a range expression, or `subsets(...)`. A type such as `int` or `bool` is not a domain (`E0302`). Since every collection is finite, every action has finitely many legal moves at any time.
+A domain must have a collection type: a zone, a cell, a list, a set, an enum type, a range expression, `subsets(...)`, or `bags(...)`. A type such as `int` or `bool` is not a domain (`E0302`). Since every collection is finite, every action has finitely many legal moves at any time.
 
 ### 9.2 Who may act
 
@@ -870,6 +871,7 @@ The engine removes every branch that has no leaf. So a highlighted element alway
 | `x in a..b` | The integers from `a` to `b`. |
 | `x in players` and other lists | The elements. |
 | `xs in subsets(S, a..b)` | Every sub-list of size `a` to `b`. |
+| `xs in bags(S, a..b)` | Every multiset of size `a` to `b`, as a list in the order of `S`. |
 | `D where P` | The elements of `D` for which `P` holds. |
 | `when C` | Complete argument tuples for which `C` holds. |
 | `pick N from S` | Every `N`-element combination of `S`. |
@@ -882,7 +884,7 @@ A rule fault while the engine evaluates one candidate, in its domain, its `where
 
 ### 13.3 Canonical order
 
-Moves have a fixed order: actions in declaration order, then each parameter's values in domain order. Domain order is the order of the collection: zone order, cell order, enum order, ascending integers, and for subsets, by size, then by position. Timeouts ([section 12.9](#129-timeouts)) and the move tree use this order.
+Moves have a fixed order: actions in declaration order, then each parameter's values in domain order. Domain order is the order of the collection: zone order, cell order, enum order, ascending integers, and for subsets and bags, by size, then by position. Timeouts ([section 12.9](#129-timeouts)) and the move tree use this order.
 
 ### 13.4 Budget
 

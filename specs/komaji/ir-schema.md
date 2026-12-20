@@ -485,6 +485,7 @@ A `Lambda` is not an expression and has no `t`. It appears only where this docum
 | `max_by`, `min_by`, `sort_by` | `S, f` | 2 |
 | `first`, `last` | `S` | none |
 | `subsets` | `S, a..b` (a `Range`) | none |
+| `bags` | `S, a..b` (a `Range`) | none |
 | `min`, `max` | `a, b` | none |
 | `abs` | `a` | none |
 | `can_act` | `A, p`, with `A` an `ActionRef` | none |
