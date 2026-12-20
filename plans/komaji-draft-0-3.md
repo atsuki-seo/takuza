@@ -243,6 +243,17 @@ After P4-1, `time tools/model/check.sh` must stay under 5 minutes, the CI limit 
 
 Files in `tools/` and `tools/probes/` are limited to the extensions `.py`, `.sh`, `.tla`, `.cfg`, `.case`, `.kmj`, `.md`, and `.txt`, so that no engine code hides there.
 
+
+### 4.10 Facts found during the run
+
+The run added these claims. Each has a goal or a check in section 5.3.
+
+- **S42** `tools/check.sh` runs every probe in `tools/probes/`, and every probe exits 0. A probe exits 1 while its defect is present.
+- **S43** No statement runs while a resolution waits at an ask. The TLA+ model has no property for it, so `tools/probes/determinism/ask_wait.py` and `ask_wait_guard.py` check the guards of SEMANTICS sections 5.2, 7.2, and 9.2.
+- **S44** `tools/revert_check.sh` reverts a commit at its own position and exits 0 when a check that passed fails. It exits 1 for a commit that no check guards, such as `ce9d717`.
+- **S45** `tools/check.sh` runs the research checks of `G-03-RESEARCH`, so every push checks the reports.
+- **S46** Every example follows the writing rules of `komaji-port-game`: no comments, two-space indentation, labels on the game and on each action, and a view. `doc_check.py` checks them.
+
 ---
 
 ## 5. Goals
@@ -261,7 +272,13 @@ echo "$out" | grep -E '^[0-9]+/[0-9]+ as expected$'
 test $rc -eq 0 && echo "$out" | grep -qx "$accept/$accept as expected" && echo "$out" | grep -qx "$reject/$reject as expected"
 ```
 
-Passes when the last command exits 0.
+Passes when the last command exits 0. The run added a second command, which checks that every part of `tools/check.sh` ran and that the probe count equals the number of probes:
+
+```bash
+for line in '0 problems,' 'computed vector values appear in SEMANTICS.md' 'selftest: 0 failures' 'parts-api.d.ts type-checks' "$(ls tools/probes/*/*.py | wc -l) probes run"; do echo "$out" | grep -q "$line" || echo "check.sh: no line with $line"; done
+```
+
+It passes when it prints nothing.
 
 #### G-03-GAMES
 
@@ -363,7 +380,22 @@ test -n "$id" && gh run watch "$id" --exit-status >/dev/null
 gh run view "$id" --json jobs --jq '[.jobs[] | select(.conclusion=="success") | .name] | sort | join(",")'
 ```
 
-Passes when the last command prints `check,model`. Before P4-1, it prints `check`.
+Passes when the last command prints `check,model`. Before P4-1, it prints `check`. The job `model` must run all three modes:
+
+```bash
+for mode in 'tools/model/check.sh$' 'tools/model/check.sh --mutants' 'tools/model/check.sh --witnesses'; do grep -qE "$mode" .github/workflows/check.yml || echo "check.yml: $mode"; done
+```
+
+It passes when it prints nothing.
+
+#### G-03-REVERT
+
+```bash
+tools/revert_check.sh ce9d717; test $? -eq 1 || echo "revert_check: ce9d717 should change no check"
+for c in 98f57ad 808203a b282a41 47cc1dc c37c880 50647e5 30f4670 ec1a71d a23bc8d 0a504db 6f18e3c 2b9f2b9 91216e5 2595263 3afac3e; do tools/revert_check.sh "$c" >/dev/null || echo "no regression check for $c"; done
+```
+
+Passes when it prints nothing. The commits are the fixes of the 15 interrogate findings S1 to S8 and D1 to D7.
 
 #### G-03-MERGE
 
@@ -415,9 +447,9 @@ Machines check the syntax of every game, the consistency of every document, the 
 | S10 | Side effect | `G-03-CHECK`, because `doc_check.py` skips `.case` files | Rename a case to `.md` | P1-1 |
 | S11 | Normal | `G-03-GAMES` | Leave one slug out | P2-2 |
 | S12 | Normal | `G-03-CHECK` | Write an ambiguous `if` in a layout | P2-2 |
-| S12 | Boundary | `G-03-CHECK` fails on two readings | Run the parser with `ambiguity='resolve'` | P2-2 |
+| S12 | Boundary | `G-03-CHECK` runs the ambiguous grammar of `tools/grammar_cases/ambiguous/` with `--expect-fail` | Run the parser with `ambiguity='resolve'` | P2-2, P5-2 |
 | S13 | Data integrity | `G-03-GAMES`, `G-03-RESEARCH` | Delete one report | P2-2 |
-| S14 | Data integrity | `G-03-GAMES` | Delete the hand trace section | P2-2 |
+| S14 | Data integrity | `G-03-GAMES`, and `G-03-RESEARCH` gap mode requires a link to SPEC, CHECKER, or SEMANTICS in the hand trace | Replace the hand trace with one word | P2-2, P5-2 |
 | S15 | Doc agreement | the SPEC section 19 check in `G-03-CHECK` | Drop one row from section 19 | P3-4 |
 | S16 | Data integrity | `G-03-RESEARCH` summary mode | List one source twice | P2-3 |
 | S17 | Data integrity | `G-03-RESEARCH` summary mode follows each link and reads the Status | Leave a `spec-change` entry at Open | P3-1, P3-3 |
@@ -428,7 +460,7 @@ Machines check the syntax of every game, the consistency of every document, the 
 | S22 | Real path | `G-03-CHECK` after every commit of P3-3 | Remove a construct without rewriting its examples | P3-3 |
 | S23 | Data integrity | `G-03-RESEARCH` prior-art mode | Leave a cell empty, or a row without an `http` link | P2-1 |
 | S23 | Content | §8 (Why a command cannot decide: whether a mapping between two fields is apt is a judgment of meaning) | — | — |
-| S24 | Normal | `G-03-MODEL` witnesses mode | Remove the simultaneous actions from `Next`, and `SimultaneousResolved` is no longer violated | P4-1 |
+| S24 | Normal | `G-03-MODEL` witnesses mode, with witnesses for timeouts, replacement, and ending by a clause | Remove the simultaneous actions or `TimeOut` from `Next`, and a witness is no longer violated | P4-1, P5-2 |
 | S25 | Safety | `G-03-MODEL` | Let a lower counter replace the stored submission | P4-1 |
 | S26 | Safety | `G-03-MODEL` | Allow the end check while asking | P4-1 |
 | S27 | Safety | `G-03-MODEL` | Add a nondeterministic branch to `Apply` | P4-1 |
@@ -438,7 +470,7 @@ Machines check the syntax of every game, the consistency of every document, the 
 | S31 | Real path | `G-03-CI` prints `check,model`, and `G-03-MODEL-SYNC` | Remove the job, or change SEMANTICS.md without resyncing | P4-1, P4-4 |
 | S32 | Data integrity | `G-03-RESEARCH` interrogate mode, and `doc_check.py` for the probe links | Link a proof to a missing script | P4-2, P4-3 |
 | S33 | Data integrity | `G-03-RESEARCH` interrogate mode | Leave a Resolution empty | P4-4 |
-| S34 | Real path | `G-03-CHECK` or `G-03-MODEL` runs every regression artifact | Remove a probe from `tools/check.sh` | P4-4 |
+| S34 | Real path | `G-03-CHECK` counts the probes that `tools/check.sh` runs, and `G-03-RESEARCH` interrogate mode accepts only a probe, a grammar case, or a model property that a runner runs | Remove the probe loop from `tools/check.sh`, or name `the` as a regression | P4-4, P5-2 |
 | S35 | Real path | `tools/revert_check.sh <fix>` exits 0 for every fix commit | Make a fix that its artifact does not detect | P4-4 |
 | S36 | Normal | `G-03-DRAFT` | Leave `grammar.ebnf` at draft 0.2 | P5-1 |
 | S37 | Normal | `G-03-OPEN` | Leave Logs deferred | P5-1 |
@@ -446,6 +478,11 @@ Machines check the syntax of every game, the consistency of every document, the 
 | S39 | Doc agreement | `G-03-DOCS` | Add a script without a README row | P5-1 |
 | S40 | Real path | `G-03-CI` on `draft-0.3` and on `main` | Push a commit that breaks a grammar case | P5-3 |
 | S41 | Normal | `G-03-MERGE` | Merge with fast-forward | P5-3 |
+| S42 | Real path | `G-03-CHECK` counts the probes | Make one probe exit 1 | P4-4 |
+| S43 | Safety | `tools/probes/determinism/ask_wait.py` and `ask_wait_guard.py` in `G-03-CHECK` | Remove the guard of SEMANTICS section 9.2 | P4-3 |
+| S44 | Self-test | `G-03-REVERT` requires exit 1 for `ce9d717` | Make `revert_check.sh` exit 0 always | P4-4 |
+| S45 | Real path | `G-03-CHECK`, because `tools/check.sh` runs the commands of `G-03-RESEARCH` | Leave a gap row on a wrong class | P5-2 |
+| S46 | Doc agreement | `doc_check.py` inside `G-03-CHECK` | Add a comment line to an example | P5-2 |
 
 Coverage check, run after P0 and in P5-2. Both commands print nothing and 0:
 
@@ -457,9 +494,27 @@ sed -n '/^## 8\./,/^## 9\./p' plans/komaji-draft-0-3.md | grep '^- ' | grep -vc 
 
 The independent audit of the first version found 31 problems, and every one is taken into this version: commands moved out of tables (A1), the corrected facts of section 3.1 and D10 (A2, A9), case files that `doc_check.py` skips and worktrees outside the repository (A3), `pending` decisions and links to summary rows (A4), the order of the phase 1 tasks and of P4-2 after P4-1 (A5, A7), example rewrites in the same commit (A6), job names in `G-03-CI` (A8), the file list of `G-03-DRAFT` (A10), the download of D4 and the CI install of D5 (A11), witnesses (B1), error ids per bad case and good cases (B2), presence checks in `research_check.py` (B3), the `Sources` column and Status checks (B4), the `New construct` column (B5), prior-art completeness (B6), `revert_check.sh` (B7), slug-based checks (B8), the hand trace section (B9), the allow list and the clean status in `G-03-NO-IMPL` (B10), `.gitignore` for TLC output (B11), `G-03-MODEL-SYNC` (B12), one mutant per property and `StateIsReplay` (B13), the checks of D1, D5, D6, D7, D8, and D9 (C1), the `Criterion` column and the arena columns (C2), the commands of section 3.4 (C3), `G-03-DOCS` (C4), and `G-03-RECORD` with the plan committed before P0-2 (C5).
 
-Findings of the audit in P5-2 that are not taken, with the reason:
+An independent audit in P5-2 ran every goal on `6181f32`, replayed `tools/check.sh` at each of the 114 commits of the branch, reverted each fix at its own position, and broke copies of the tree. It found these gaps. The ones taken became checks in P5-2:
 
-- None yet.
+- Taken: a hand trace with no spec link passed (S14). `research_check.py` gap mode now requires one.
+- Taken: `ambiguity='resolve'` passed every case (S12). An ambiguous grammar case now fails it.
+- Taken: any word passed as a regression, and removing the probe loop changed nothing (S34). Regressions must name a probe or grammar case that a runner runs, or a model property, and `G-03-CHECK` counts the probes.
+- Taken: removing `TimeOut` from the model kept every mode green (S24). New witnesses cover timeouts, replacement, and ending by a clause.
+- Taken: a gap row could stay `pending` without `--allow-pending`, which also skipped S20. Gap mode now needs the flag for `pending`.
+- Taken: a changed gap row with `-` as its new construct checked nothing (S20). Such a row now needs a pattern or `rule-only`.
+- Taken: only the linked open-questions entries were checked for three lines (S18). `doc_check.py` now checks every entry with a 0.3 status.
+- Taken: `G-03-CHECK` read only the exit code and the grammar counts. It now checks every summary line of `tools/check.sh`, and `tools/check.sh` runs the research checks (S45).
+- Taken: the model job could drop a mode unnoticed (S31). `G-03-CI` greps the three modes.
+- Taken: no command listed the fixes for S35. `G-03-REVERT` runs `revert_check.sh` on each fix and checks its exit 1 on `ce9d717`.
+- Taken: an arena row could name a base outside its candidates (S19). Arena mode checks it.
+- Taken: the writing rules of the examples had no check (section 8). `doc_check.py` checks them (S46).
+- Taken: the port-game skill still said "draft 0.2", and so did docs/architecture.md, which draft 0.3 changed. Both are updated.
+- Taken: the probe witness games in `tools/probes/secrecy/cases/` ran through no check. `tools/check.sh` parses them.
+- Not taken: the skill paths of S2, S3, and S5 are not grepped. `G-03-GAMES` found every game and report that the workers wrote with the skill, which is the real path, and the skill files pass `--skill`.
+- Not taken: `G-03-DOCS` matches script names by substring, and `G-03-OPEN` names the language sections. No script name is a substring of another one, and the section list follows open-questions.md, which the plan keeps.
+- Not taken: the defects D01 to D18 of the gap summary have no claim of their own. Each names the commit that fixed it, and the audit confirmed that every such commit is on the branch and changes `specs/`.
+- Not taken: the three game fixes that the hand traces found (`0d71ea6`, `ce9d717`, `3f06db8`) have no regression check. Without an engine, the meaning of a game is checked by hand, and section 8 hands this over.
+- Not taken: the links of prior-art.md are not checked on each push, because CI should not depend on outside sites. A run on 2026-12-21 opened all 26 links with status 200.
 
 ---
 
@@ -559,9 +614,10 @@ P2-1 runs in parallel with P2-2. P4-2 and P4-3 run in parallel. The phase 1 task
 
 The plan covers what a command can decide. The owner reviews the rest.
 
-- Read two or three of the rewritten stress games and judge whether a creator would find them natural to write. — Why a command cannot decide: readability for a human author is a judgment, and no metric stands in for it.
+- Read two or three of the rewritten stress games and judge whether a creator would find them natural to write. `doc_check.py` already checks the writing rules of the port-game skill. — Why a command cannot decide: readability for a human author is a judgment, and no metric stands in for it.
+- Read the hand traces of one or two gap reports against their games. The traces found and fixed three game errors (`0d71ea6`, `ce9d717`, `3f06db8`). — Why a command cannot decide: no engine exists, so whether a game means what its rules say is checked by reading.
 - Review the out-of-scope rows of the gap summary and confirm that D3 drew the line where the owner wants it. — Why a command cannot decide: `research_check.py` checks that each row names a criterion, but whether the criterion fits the product is a product choice.
-- Skim `docs/research/prior-art.md` and judge whether the mappings are apt. — Why a command cannot decide: whether two concepts from different fields match is a judgment of meaning.
+- Skim `docs/research/prior-art.md` and judge whether the mappings are apt. Every link opened on 2026-12-21. — Why a command cannot decide: whether two concepts from different fields match is a judgment of meaning.
 - Review each arena decision at the phase gate and reverse any that does not fit the intended language. — Why a command cannot decide: the arena judge scores against a rubric, and the rubric cannot hold every intent of the owner.
 
 ---
