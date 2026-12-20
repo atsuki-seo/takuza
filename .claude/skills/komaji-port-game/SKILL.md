@@ -42,7 +42,7 @@ The report opens with a title and one paragraph on the game. The first table of 
 | `Criterion` | `common-and-finite` for `spec-change` and `built-in`. `free-text`, `real-time`, or `unbounded-choice` for `out-of-scope`. `-` for `covered`. |
 | `Workaround in the example` | What the game file does now instead. |
 | `Proposal` | The smallest change to the language that would remove the workaround. |
-| `New construct` | Each piece of text, in backticks, that the game would contain after the change, such as `` `claim` ``. Write `-` when there is none. |
+| `New construct` | Each piece of text, in backticks, that the game would contain after the change, such as `` `claim` ``. Write `-` when there is none yet. Once the linked decision is "Changed in 0.3", a row of class `spec-change` or `built-in` holds a pattern that the game contains, or `rule-only` when the change is to a rule, the checker, or a part and leaves the game text as it is. |
 | `Decision` | `pending`. The gap summary links it later. |
 
 Classify by draft 0.3 decision D3 of `plans/komaji-draft-0-3.md`:
