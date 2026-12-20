@@ -28,7 +28,7 @@ An IR document is one JSON object. It holds one game.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `ir_version` | string | The IR schema version, such as `"0.2"` ([section 15](#15-versioning)). |
+| `ir_version` | string | The IR schema version, such as `"0.3"` ([section 15](#15-versioning)). |
 | `kind` | `"Game"` | The node kind. |
 | `id` | string | `game:` followed by the game name. |
 | `header` | object | The game header ([SPEC 2.2](SPEC.md#22-game-header)). |
@@ -75,7 +75,7 @@ This skeleton is the top level of `tic_tac_toe.kmj`. It leaves `options`, `actio
 
 ```json
 {
-  "ir_version": "0.2",
+  "ir_version": "0.3",
   "kind": "Game",
   "id": "game:tic_tac_toe",
   "header": {"name": "tic_tac_toe", "label": [["en", "Tic-Tac-Toe"], ["ja", "三目並べ"]], "version": "0.1.0", "players": {"min": 2, "max": 2}},
@@ -337,6 +337,7 @@ Notes:
 | `delete` | `set of T` | `T` | `set L -= E` |
 | `delete_all` | `set of T` | a collection of `T` | `set L -= E` |
 | `append` | `list of T` | `T` | `set L += E` |
+| `append_all` | `list of T` | a collection of `T` | `set L += E` |
 
 A store into a range-typed target clamps the result to the nearest bound ([SPEC 4.1](SPEC.md#41-primitive-types)). This holds for `assign`, `add`, and `sub`. The IR has no node for the clamp, and the engine records each clamp in the match diagnostics for the creator.
 
@@ -1167,7 +1168,7 @@ Two versions apply to a game.
 
 | Version | Field | Meaning |
 | --- | --- | --- |
-| IR schema version | `ir_version` | The version of this schema. This document defines `"0.2"`. |
+| IR schema version | `ir_version` | The version of this schema. This document defines `"0.3"`. |
 | Game version | `header.version` | The version of one game, in semantic versioning. A published game version is immutable. |
 
 `ir_version` is `MAJOR.MINOR`. These rules apply:

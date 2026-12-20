@@ -564,8 +564,9 @@ Each statement costs its node charge of 1 when it starts, plus the expression ch
 | `delete` | Remove the element if the set holds it. Missing elements are no error. | 0 |
 | `delete_all` | `delete` each element in order. | Elements of the value |
 | `append` | Add the element at the end of the list. | 0 |
+| `append_all` | `append` each element in order. | Elements of the value |
 
-The new value goes through `coerce` ([section 4.6](#46-stores-and-clamping)). For `insert` and `append`, the element is coerced to the element type first. Writing a field of a removed piece is the fault `Removed`.
+The new value goes through `coerce` ([section 4.6](#46-stores-and-clamping)). For `insert`, `append`, and each element of `insert_all` and `append_all`, the element is coerced to the element type first. Writing a field of a removed piece is the fault `Removed`.
 
 **`Move`.** Evaluate `item`, then `to`. If `item` is a piece, move it. If it is a collection, move each piece in collection order. Each piece is one `relocate` ([section 5.4](#54-moving-a-piece)). Element charge: the number of pieces.
 
@@ -1450,7 +1451,7 @@ This shape is for `tic_tac_toe.kmj`. The `init` entry is the vector of [section 
 {
   "golden": 1,
   "package": "<sha256 of the game package>",
-  "ir_version": "0.2",
+  "ir_version": "0.3",
   "state_format": 1,
   "player_count": 2,
   "options": {},
