@@ -1015,7 +1015,7 @@ These formats belong to the engine and the client. They refer to IR ids. Each us
 | bool | `true` or `false` |
 | enum member | the member id, such as `"enum:Color.ruby"` |
 | Player | `{"player": seat}` |
-| piece | `{"piece": id}`, or `{"handle": string}` where the viewer cannot see the piece |
+| piece | `{"piece": id}`, or `{"handle": string}` for a piece in a zone where the viewer cannot see it, or `{"token": string}` for a piece in a variable or a field that the viewer cannot see |
 | cell | `{"cell": zone id, "at": coordinates}`, plus `"player": seat` for a per-player zone. `at` is `[x, y]` for a grid, `[q, r]` for a hex zone, and a member id for a graph. |
 | zone | `{"zone": zone id}`, plus `"player": seat` for a per-player zone |
 | list, set | an array, in collection order |
@@ -1023,7 +1023,9 @@ These formats belong to the engine and the client. They refer to IR ids. Each us
 | `"action"` | the action id |
 | `none` | `null` |
 
-A piece id is an integer that the engine assigns. A handle is an opaque string ([SPEC 14.3](SPEC.md#143-piece-identity-in-projections)). Handles appear only in messages between the server and one viewer. Engine state, the history, and continuations hold piece ids only.
+A piece id is an integer that the engine assigns. A handle and a token are opaque strings ([SPEC 14.3](SPEC.md#143-piece-identity-in-projections)). A handle starts with `h:` and a token with `t:`, so the two never match. Handles and tokens appear only in messages between the server and one viewer. Engine state, the history, and continuations hold piece ids only.
+
+In a projection, a piece held in a variable, a variable field, or a cell field is `{"piece": id}` when the viewer can see it. Otherwise it is `{"token": string}`, made for that place and that viewer, and so is a piece in a `count_only` zone and a removed piece. A token carries no component and no field, and it never equals a zone handle ([SEMANTICS.md section 11.4](SEMANTICS.md#114-project)). A move names a piece by an id that the viewer sees or by a handle, never by a token ([SEMANTICS.md section 11.6](SEMANTICS.md#116-pieces-in-incoming-moves)).
 
 ### 14.2 Move records
 
@@ -1038,11 +1040,12 @@ A move answers one decision ([SPEC 12.2](SPEC.md#122-decision-points)). `seq` is
 | `args` | For `act` and `submit`, one value per parameter, in parameter order. |
 | `ask` | For `answer`, the ask id. |
 | `choice` | For `answer`, one value for `pick 1`, or an array in the order of the option collection. |
+| `counter` | For `submit`, the submitter's own counter ([SPEC 12.2](SPEC.md#122-decision-points)). It starts at 1 in each simultaneous node and grows with each submission. |
 | `timeout` | `true` when a timeout chose the move ([SPEC 12.9](SPEC.md#129-timeouts)). Omitted otherwise. |
 
 The history ([SPEC 12.3](SPEC.md#123-the-history)) is an array of accepted move records.
 
-A participant of a simultaneous decision can submit again before the reveal ([SPEC 12.6](SPEC.md#126-simultaneous-resolution)). Each `submit` has the same `seq` as the first. The newest record of a player replaces the older ones for that player, and the reveal resolves only the newest. The history keeps every record in the order the engine accepted them. A `submit` with `timeout` never follows another `submit` of the same player, because a timeout chooses a move only for a participant without a submission. In the example below, player 2 submits 4 and then 7, so the reveal resolves 7.
+A participant of a simultaneous decision can submit again before the reveal ([SPEC 12.6](SPEC.md#126-simultaneous-resolution)). Each `submit` has the same `seq` as the first. The engine accepts a `submit` only when its `counter` is above the counter of the player's last accepted `submit` in that node, and ignores any other. So a delayed copy of an old submission cannot replace a newer one. An ignored `submit` never enters the history. The newest accepted record of a player replaces the older ones for that player, and the reveal resolves only the newest. The history keeps every accepted record in the order the engine accepted them. A `submit` with `timeout` never follows another `submit` of the same player, because a timeout chooses a move only for a participant without a submission. Its `counter` is the player's last accepted counter plus 1. In the example below, player 2 submits 4 with counter 1 and then 7 with counter 2, so the reveal resolves 7. A copy of the first message that arrives late has counter 1, and the engine ignores it.
 
 ```json
 [
@@ -1050,24 +1053,21 @@ A participant of a simultaneous decision can submit again before the reveal ([SP
  {"seq": 30, "player": 0, "move": "act", "action": "act:play", "args": [{"piece": 12}]},
  {"seq": 31, "player": 0, "move": "answer", "ask": "ask:play.victim", "choice": {"player": 1}},
  {"seq": 32, "player": 1, "move": "answer", "ask": "ask:play.loot", "choice": {"piece": 31}},
- {"seq": 55, "player": 2, "move": "submit", "action": "act:bid", "args": [4]},
- {"seq": 55, "player": 2, "move": "submit", "action": "act:bid", "args": [7]},
- {"seq": 55, "player": 0, "move": "submit", "action": "act:bid", "args": [0], "timeout": true}
+ {"seq": 55, "player": 2, "move": "submit", "action": "act:bid", "args": [4], "counter": 1},
+ {"seq": 55, "player": 2, "move": "submit", "action": "act:bid", "args": [7], "counter": 2},
+ {"seq": 55, "player": 0, "move": "submit", "action": "act:bid", "args": [0], "counter": 1, "timeout": true}
 ]
 ```
 
 ### 14.3 Continuation frames
 
-A suspended resolution is saved as a continuation ([SPEC 12.5](SPEC.md#125-ask-suspension-and-resumption)). The continuation is server state. It never appears in a projection.
+A suspended resolution is saved as a continuation ([SPEC 12.5](SPEC.md#125-ask-suspension-and-resumption)). The continuation is server state. It never appears in a projection. Its JSON is a view of `Exec` in [SEMANTICS.md section 2.2](SEMANTICS.md#22-the-state-record), field by field, for logs and traces. The engine stores and hashes the state record itself.
 
 | Field | Meaning |
 | --- | --- |
-| `ask` | The id of the waiting `Ask` node. |
-| `seq` | The sequence number of the ask decision. |
-| `player` | The seat of the asked player. |
-| `current` | The seat of the current player of the suspended resolution. Omitted in a flow `do` block. |
 | `frames` | The frame stack, bottom first. |
-| `queue` | The pending trigger queue. Each entry is `{"trigger": trigger id, "bindings": {binder id: value}}`. |
+| `queue` | The pending trigger queue, first entry first. |
+| `waiting` | The waiting ask. Omitted when no ask waits. |
 
 Each frame describes one running block.
 
@@ -1076,25 +1076,32 @@ Each frame describes one running block.
 | `block` | The id of the `Block` node. |
 | `next` | The index in `stmts` of the next statement to run. |
 | `locals` | The local bindings of the block, keyed by binder id. |
-| `loop` | For the body block of a running `ForEach`, `{"for": ForEach id, "remaining": [values]}`. Omitted otherwise. |
+| `current` | The seat of the current player of the block. Omitted when no player is current, as in a flow `do` block. |
+| `trigger` | The trigger id, only on the frame of a trigger body run from the queue. |
+| `each` | For the body block of a running `ForEach`, `{"stmt": ForEach id, "remaining": [values]}`. Omitted otherwise. |
 
-In the top frame, the statement at `next - 1` is the waiting ask. In a lower frame, the statement at `next - 1` is the `If`, `ForEach`, `Match`, or `CallProc` that runs the frame above it. A frame whose block is the body of a `TriggerDecl` is a trigger run from the queue. The block id tells the engine which body it is: an action body, a procedure body, a trigger body, a flow `do` block, or a nested block.
+Each queue entry is `{"trigger": trigger id, "bindings": {binder id: value}, "current": seat}`, with `current` omitted when the event was raised while no player was current.
 
-This continuation waits for `loot` in [section 13.2](#132-gem-market-thief-asks). `b_play` is the body of `play`. Its statement 1 is the `Match` whose `thief` case runs `b_thief`.
+The waiting ask is `{"ask": ask id, "seq": number, "player": seat, "options": [values], "count": count}`. `options` holds the evaluated options, without duplicates, in option order. `count` is `{"mode": "one"}` for `pick 1`, and `{"lo": number, "hi": number}` for the clipped sizes otherwise.
+
+In the top frame, the statement at `next - 1` is the waiting ask. In a lower frame, the statement at `next - 1` is the `If`, `ForEach`, `Match`, or `CallProc` that runs the frame above it. The block id tells the engine which body it is: an action body, a procedure body, a trigger body, a flow `do` block, or a nested block.
+
+This continuation waits for `loot` in [section 13.2](#132-gem-market-thief-asks). Player 0 played the thief order `12` and chose player 1, whose vault holds the gems `31` and `34`. `b_play` is the body of `play`. Its statement 1 is the `Match` whose `thief` case runs `b_thief`. Both frames have player 0 as current, and neither is a trigger body.
 
 ```json
-{"ask": "ask:play.loot", "seq": 32, "player": 1, "current": 0,
- "frames": [
-  {"block": "b_play", "next": 2, "locals": {"act:play.o": {"piece": 12}}},
-  {"block": "b_thief", "next": 2, "locals": {"n1": {"player": 1}}}],
- "queue": []}
+{"frames": [
+  {"block": "b_play", "next": 2, "locals": {"act:play.o": {"piece": 12}}, "current": 0},
+  {"block": "b_thief", "next": 2, "locals": {"n1": {"player": 1}}, "current": 0}],
+ "queue": [],
+ "waiting": {"ask": "ask:play.loot", "seq": 32, "player": 1,
+  "options": [{"piece": 31}, {"piece": 34}], "count": {"mode": "one"}}}
 ```
 
 When the answer arrives, the engine binds it to the ask's binder `n13` in the top frame and continues at `next`.
 
 ### 14.4 Projected events
 
-The server sends each viewer the events in projected form ([SPEC 14.4](SPEC.md#144-events-and-log-in-projections)). An event is an object with `event` and one field per parameter, named as in [SPEC 10.1](SPEC.md#101-events): `piece`, `zone`, `player`, `total`, `p`, `n`, and `name`. A projected `rolled` event also has `values`, the list of each die's value, for display. A projected `enter` from `put` has `created: true`, and a projected `leave` from `remove` has `removed: true`. Values use the encoding in [section 14.1](#141-values).
+The server sends each viewer the events in projected form ([SPEC 14.4](SPEC.md#144-events-and-log-in-projections)). Each viewer's stream numbers its own events without gaps ([PLATFORM 6](PLATFORM.md#6-client-protocol)). An event is an object with `event` and one field per parameter, named as in [SPEC 10.1](SPEC.md#101-events): `piece`, `zone`, `player`, `total`, `p`, `n`, and `name`. A projected `rolled` event also has `values`, the list of each die's value, for display. A projected `enter` from `put` has `created: true`, and a projected `leave` from `remove` has `removed: true`. Values use the encoding in [section 14.1](#141-values).
 
 A piece appears in one of two forms. Both carry the component, so the client can choose the look or the `back` look ([SPEC 14.3](SPEC.md#143-piece-identity-in-projections)).
 
@@ -1102,6 +1109,8 @@ A piece appears in one of two forms. Both carry the component, so the client can
 | --- | --- | --- |
 | Id | `piece`, `comp`, `fields` with every field | The viewer can see the piece. |
 | Handle | `handle`, `comp`, `fields` with the public fields only | The viewer cannot see the piece. |
+
+A move event never carries a token. A token appears only where a variable or a field holds a piece ([section 14.1](#141-values)), and for a removed piece in the record of a decision ([SEMANTICS.md section 11.5](SEMANTICS.md#115-records-and-projected-events)).
 
 `comp` is the component id. `fields` is keyed by field id. A handle stays the same while the piece stays in one hidden container. The server makes a new handle when the piece enters a container the viewer cannot see, when its zone is shuffled, and when its reveal for that viewer ends ([SPEC 14.3](SPEC.md#143-piece-identity-in-projections)). In a spatial zone, each cell is a container ([SPEC 14.1](SPEC.md#141-zone-visibility)).
 
