@@ -208,11 +208,9 @@ rules:
 
   component Settlement:
     owner: Player
-    size: 1..2 = 1
 
   component City:
     owner: Player
-    size: 1..2 = 2
 
   component Road:
     owner: Player
@@ -358,7 +356,7 @@ rules:
     zone hand: set of Card, owner_only
     zone devs: set of DevCard, owner_only
     zone played: set of DevCard, public
-    zone settlement_supply: set of Settlement or City, public
+    zone settlement_supply: set of Settlement, public
     zone city_supply: set of City, public
     zone road_supply: set of Road, public
 
@@ -433,7 +431,7 @@ rules:
 
   fn yields(t: Terrain, res: Resource) -> bool = t == hills and res == brick or t == forest and res == lumber or t == pasture and res == wool or t == fields and res == grain or t == mountains and res == ore
 
-  fn held(p: Player, v: Corner) -> int = sum(town[v].pieces where .owner == p, .size)
+  fn held(p: Player, v: Corner) -> int = sum(town[v].pieces where .owner == p, 2 if it is City else 1)
 
   fn hex_cell(h: Hex) -> Cell of land = land[h.q, h.r]
 
@@ -528,12 +526,14 @@ rules:
       pay(current, settlement)
       move first(current.settlement_supply) to c
 
-  action build_city(c in town where .top?.owner == current and .top?.size == 1):
+  action build_city(c in town where .top?.owner == current and any(it, it is Settlement)):
     label en: "Build a city", ja: "都市を建設する"
     when rolled and affords(current, city) and current.city_supply.count > 0
     do:
       pay(current, city)
-      move c.pieces to current.settlement_supply
+      let s = first(c)
+      if s is Settlement:
+        move s to current.settlement_supply
       move first(current.city_supply) to c
 
   action buy_dev():

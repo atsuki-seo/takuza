@@ -141,8 +141,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Narrowing with `is`
 
-- **Status.** Open.
-- **Choice.** `x is C` narrows a local to a piece of `C` in the true branch, as `x != none` narrows an optional. Source: [gap summary S07](../research/gaps/summary.md#s07).
+- **Status.** Changed in 0.3.
+- **Choice.** Where `x is C` is true, a local `x` has the type of a piece of `C`, as `x != none` narrows an optional. The false branch is not narrowed. The element type of `S where P` is narrowed by the facts that `P` proves, so `S where it is C` is a list of `C` and `S where it != none` is a list of `T`. [SPEC.md section 4.3](../../specs/komaji/SPEC.md#43-components-and-pieces) and [CHECKER.md section 4.7](../../specs/komaji/CHECKER.md#47-narrowing). Source: [gap summary S07](../research/gaps/summary.md#s07).
+- **Why.** One zone can then hold several components, and a rule can still move or read the right one. Locals are never reassigned, so the test stays true for the rest of the branch.
 - **Alternatives.** Keep separate zones per component, or one component with optional fields.
 
 ### Ranges that fault

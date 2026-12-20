@@ -219,7 +219,7 @@ The checker resolves every name before it writes IR. The IR has no implicit subj
 7. **Options resolve.** A name that names an option becomes an `OptionRef` ([section 8.2](#82-references)).
 8. **Members resolve.** `p.hand` becomes `PlayerZone`, `p.coins` becomes `PlayerVar`, `g.color` becomes `Field`, and `market.count` becomes `Member`. The checker applies the rule that zone members come before the collection coercion ([SPEC 4.8](SPEC.md#48-zones-as-collections)).
 9. **Constant defaults are explicit.** `turns` without a direction has `"dir": "clockwise"`. `simultaneous` without `for` has a `for` of `players`. `put` and `roll` without a count have a count of `1`. A default that depends on other declarations stays absent. A `Turns` node without `allow` allows every turn action ([SPEC 8.3](SPEC.md#83-turns)).
-10. **Narrowing is recorded on references.** Inside `if x != none:`, each `Local` that refers to `x` has type `T`, not `T?` ([SPEC 4.6](SPEC.md#46-optional-types)).
+10. **Narrowing is recorded on references.** Inside `if x != none:`, each `Local` that refers to `x` has type `T`, not `T?` ([SPEC 4.6](SPEC.md#46-optional-types)). Inside `if x is C:`, each `Local` that refers to `x` has the type of a piece of `C` ([SPEC 4.3](SPEC.md#43-components-and-pieces)). A `Filter` has the narrowed element type of its predicate.
 11. **Layout slots resolve.** A name with children inside a container that declares that slot becomes a `Slot` node. Otherwise it becomes a `PartNode` with children ([SPEC 15.3](SPEC.md#153-layout)).
 
 IR written directly by a tool must pass the same static checks ([SPEC 17](SPEC.md#17-static-checks-and-error-messages)). The checker runs on the IR, so a tool and the parser share one checker.

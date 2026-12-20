@@ -66,7 +66,7 @@ rules:
   option epidemics: 3..5 = 4
     label en: "Epidemic cards", ja: "エピデミックの枚数"
 
-  zone world: graph City of Cube, public:
+  zone world: graph City of Cube or Pawn, public:
     cell var station: bool = false
     edge atlanta, chicago
     edge atlanta, washington
@@ -85,7 +85,6 @@ rules:
     edge cairo, istanbul
     edge cairo, baghdad
     edge istanbul, baghdad
-  zone pawns: graph City of Pawn, public
   zone supply: set of Cube, public
   zone outbreaks: stack of Outbreak, public
   zone infection_deck: stack of InfectionCard, hidden, refill from infection_discard
@@ -119,7 +118,7 @@ rules:
       put PlayerCard(kind: event_card, event: e) to stock
     set world[atlanta].station = true
     for each p in players:
-      put Pawn(owner: p) to pawns[atlanta]
+      put Pawn(owner: p) to world[atlanta]
       let r = random 1 from Role where not any(players as q, q.role == it)
       set p.role = r
     shuffle infection_deck
@@ -162,13 +161,13 @@ rules:
           set active = left_of(active)
           set actions_left = 4
 
-  fn pawn_of(p: Player) -> Pawn = first(pawns.pieces where .owner == p)
+  fn pawn_of(p: Player) -> Pawn = first(world.pieces where it is Pawn and .owner == p)
   fn here(p: Player) -> City? = pawn_of(p).position?.node
   fn has_station(c: City?) -> bool = c != none and world[c].station
-  fn cubes(c: City?, d: Disease) -> int = 0 if c == none else count(world[c], .color == d)
-  fn cubes_here(p: Player, d: Disease) -> list of Cube = world.pieces where .color == d and .position?.node == here(p)
-  fn eradicated(d: Disease) -> bool = d in cured and not any(world.pieces, .color == d)
-  fn protected(c: City, d: Disease) -> bool = d in cured and any(pawns[c], .owner.role == medic)
+  fn cubes(c: City?, d: Disease) -> int = 0 if c == none else count(world[c] where it is Cube, .color == d)
+  fn cubes_here(p: Player, d: Disease) -> list of Cube = world.pieces where it is Cube and .color == d and .position?.node == here(p)
+  fn eradicated(d: Disease) -> bool = d in cured and not any(world.pieces where it is Cube, .color == d)
+  fn protected(c: City, d: Disease) -> bool = d in cured and any(world[c] where it is Pawn, .owner.role == medic)
   fn holds(p: Player, c: City?) -> bool = c != none and any(p.hand, .city == c)
   fn can_give(p: Player, card: PlayerCard) -> bool = card.city == here(p) or (p.role == researcher and card.city != none)
   fn need(p: Player) -> int = 3 if p.role == scientist else 4
@@ -180,7 +179,7 @@ rules:
   fn lost() -> bool = outbreaks.count >= 8 or out_of_cubes or deck_out
   fn nobody() -> list of Player = []
 
-  action drive(dest in pawns where any(adjacent(world[.node]), .node == here(current))):
+  action drive(dest in world where any(adjacent(it), .node == here(current))):
     label en: "Drive or ferry", ja: "車・フェリーで移動"
     when ready()
     do:
@@ -195,9 +194,9 @@ rules:
       move card to player_discard
       let c = card.city
       if c != none:
-        move pawn_of(current) to pawns[c]
+        move pawn_of(current) to world[c]
 
-  action charter_flight(card in current.hand where .city == here(current), dest in pawns where .node != here(current)):
+  action charter_flight(card in current.hand where .city == here(current), dest in world where .node != here(current)):
     label en: "Charter flight", ja: "チャーター便"
     when ready()
     do:
@@ -205,7 +204,7 @@ rules:
       move card to player_discard
       move pawn_of(current) to dest
 
-  action shuttle_flight(dest in pawns where world[.node].station and .node != here(current)):
+  action shuttle_flight(dest in world where .station and .node != here(current)):
     label en: "Shuttle flight", ja: "シャトル便"
     when ready() and has_station(here(current))
     do:
@@ -291,15 +290,15 @@ rules:
     if e != none:
       match e:
         airlift:
-          let mover = ask p: pick 1 from pawns.pieces
+          let mover = ask p: pick 1 from world.pieces where it is Pawn
             label en: "Airlift which pawn?", ja: "どの駒を空輸する?"
-          let dest = ask p: pick 1 from pawns where mover not in it
+          let dest = ask p: pick 1 from world where mover not in it
             label en: "Airlift to which city?", ja: "どの都市へ空輸する?"
           move mover to dest
         government_grant:
-          let site = ask p: pick 1 from pawns where not world[.node].station
+          let site = ask p: pick 1 from world where not .station
             label en: "Build a station where?", ja: "どこに研究所を建てる?"
-          set world[site.node].station = true
+          set site.station = true
         one_quiet_night:
           set quiet = true
         resilient_population:
@@ -372,10 +371,11 @@ rules:
     for each n in adjacent(world[o.city]):
       infect_one(n.node, o.disease)
 
-  on enter(m, pawns) when m.owner.role == medic:
-    for each d in cured:
-      let found = cubes_here(m.owner, d)
-      move found to supply
+  on enter(m, world):
+    if m is Pawn and m.owner.role == medic:
+      for each d in cured:
+        let found = cubes_here(m.owner, d)
+        move found to supply
 
   end when won(): winner players
   end when lost(): winner nobody()
@@ -390,9 +390,7 @@ view:
               Token(shape: "seal", title: p.role)
               Hand(p.hand)
       center:
-        Stack:
-          Graph(world, background: "art/map.png", layout: "layouts/map.json")
-          Graph(pawns, layout: "layouts/map.json")
+        Graph(world, background: "art/map.png", layout: "layouts/map.json")
         Row:
           Deck(player_deck)
           Pile(player_discard)
@@ -420,9 +418,9 @@ view:
   look InfectionCard as CardFace(title: .city, image: "art/infection.png")
   look InfectionCard back as CardBack(image: "art/infection_back.png")
   look Outbreak as Token(shape: "cross", title: .city)
-  on tap c in pawns -> drive(c)
+  on tap c in world -> drive(c)
   on tap card in me.hand -> direct_flight(card)
-  on drag card in me.hand to c in pawns -> charter_flight(card, c)
+  on drag card in me.hand to c in world -> charter_flight(card, c)
   on drag card in me.hand to player_discard -> play_event(card)
   on select cards in me.hand, confirm {en: "Discover a cure", ja: "治療薬を開発する"} -> discover_cure(cards)
   on button {en: "Shuttle flight", ja: "シャトル便"} -> shuttle_flight()

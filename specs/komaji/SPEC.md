@@ -249,7 +249,7 @@ Each piece also has these built-in members:
 | `.location` | zone | The zone that holds the piece. |
 | `.position` | `Cell of Z?` or `Cell?` | The cell that holds the piece, if the zone is spatial. The type is `Cell of Z?` when `Z` is the only spatial zone that can hold a piece of this type, and `Cell?` otherwise ([section 4.5](#45-cells)). |
 
-`x is Card` tests whether a piece is of a component type. It does not narrow the type of `x`. A zone that holds several component types uses `or`, as in `of Stone or Rock`.
+`x is Card` tests whether a piece is of a component type. Where the test is true, a local name `x` has the type `Card`, as `x != none` narrows an optional ([section 4.6](#46-optional-types)). So `if s is Settlement: move s to supply` is valid when `supply` holds only `Settlement`. In `S where it is Card`, every element is a `Card`, so the result is a `list of Card`. A zone that holds several component types uses `or`, as in `of Stone or Rock`.
 
 ### 4.4 Players
 
@@ -278,7 +278,7 @@ A zone can declare variable fields on its cells, such as `cell var blocked: bool
 
 `T?` is the type of a value that is either a `T` or `none`. Use `?.` to read a member of an optional value: `c.top?.owner` is `none` when `c.top` is `none`. Plain `.` on a `T?` is a type error (`E0201`). The comparison `x == none` tests for `none`.
 
-After `if x != none:`, the checker treats `x` as `T` inside the block. Optional types do not nest: `a?.b` where `b` is already `U?` has type `U?`.
+After `if x != none:`, the checker treats `x` as `T` inside the block. In the same way, `S where it != none` is a `list of T`. Optional types do not nest: `a?.b` where `b` is already `U?` has type `U?`.
 
 ### 4.7 Collections
 

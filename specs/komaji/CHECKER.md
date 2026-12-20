@@ -433,13 +433,13 @@ The member rule comes before the collection rule ([SPEC.md section 4.8](SPEC.md#
 | `Is(v, C)` | `v` has type `Piece(A)`, `C` is a component | `Bool` |
 | `Range(lo, hi)` | `lo ⇐ Int`, `hi ⇐ Int` | `List(Int)` |
 | `Cond(c, a, b)` | `c ⇐ Bool`, `join(a, b)` exists | `join(a, b)` |
-| `Filter(S, Lambda(x, P))` | `S: Coll<T>`, `x: T`, `P ⇐ Bool` | `List(T)` |
+| `Filter(S, Lambda(x, P))` | `S: Coll<T>`, `x: T`, `P ⇐ Bool` | `List(T')`, with `T'` the type of `x` narrowed by `pos(P)` ([section 4.7](#47-narrowing)) |
 | `Call(f, args)` | Argument count equals parameter count. Each argument is checked against its parameter type as a range entry. Named arguments are `E0201`. | The return type |
 | `BCall` | [Section 4.6](#46-built-in-functions) | [Section 4.6](#46-built-in-functions) |
 
 The equality types are `Bool`, `Int`, ranges, enums, pieces, `Player`, cells, zones, and optional forms of these ([SPEC.md section 6.1](SPEC.md#61-precedence)). Lists, sets, maps, `Phase`, and `Action` are not equality types. The ordering operators take only integers. A comparison with `none` on a type that is not optional is `E0201`, because it is always false ([Q30](#132-settled-by-the-second-answers)).
 
-`Is` does not narrow `v` ([SPEC.md section 4.3](SPEC.md#43-components-and-pieces)). A field of a piece of type `Piece(A)` must exist in every component of `A`, with one type and one field kind. Otherwise the field access is `E0201`.
+`Is` narrows a local `v` where it is true ([section 4.7](#47-narrowing)). A field of a piece of type `Piece(A)` must exist in every component of `A`, with one type and one field kind. Otherwise the field access is `E0201`.
 
 ### 4.5 Member access
 
@@ -517,14 +517,22 @@ These rules apply to every call.
 
 ### 4.7 Narrowing
 
-Narrowing turns a local of type `Opt(T)` into `T` where a condition proves it is not `none` ([SPEC.md section 4.6](SPEC.md#46-optional-types)). Only `Local` nodes narrow, because locals are never reassigned. A variable, a field, or a member is never narrowed, because an effect can change it between the test and the use.
+Narrowing refines the type of a local where a condition proves a fact about it. A fact is one of two kinds.
 
-For a condition `c`, the checker computes two sets of binders: `pos(c)` is narrowed where `c` is true, and `neg(c)` where `c` is false.
+- `x: some` turns `Opt(T)` into `T`. The condition `x != none` proves it ([SPEC.md section 4.6](SPEC.md#46-optional-types)).
+- `x: C` turns `Piece(A)` into `Piece({C})` when `C` is in `A`. The condition `x is C` proves it ([SPEC.md section 4.3](SPEC.md#43-components-and-pieces)).
+
+The checker applies the `some` fact of a local first, then its component facts. Two component facts with different components leave the piece type as it is.
+
+Only `Local` nodes narrow, because locals are never reassigned. A variable, a field, or a member is never narrowed, because an effect can change it between the test and the use.
+
+For a condition `c`, the checker computes two sets of facts: `pos(c)` holds where `c` is true, and `neg(c)` where `c` is false.
 
 | `c` | `pos(c)` | `neg(c)` |
 | --- | --- | --- |
-| `x != none`, `none != x` | `{x}` | `{}` |
-| `x == none`, `none == x` | `{}` | `{x}` |
+| `x != none`, `none != x` | `{x: some}` | `{}` |
+| `x == none`, `none == x` | `{}` | `{x: some}` |
+| `x is C` | `{x: C}` | `{}` |
 | `a and b` | `pos(a) ∪ pos(b)` | `neg(a) ∩ neg(b)` |
 | `a or b` | `pos(a) ∩ pos(b)` | `neg(a) ∪ neg(b)` |
 | `not a` | `neg(a)` | `pos(a)` |
@@ -538,6 +546,7 @@ The sets apply in these places.
 | `a and b` | `b` | |
 | `a or b` | | `b` |
 | `A if c else B` | `A` | `B` |
+| `Filter(S, Lambda(x, P))` | The element type of the result, which is the type of `x` under the facts of `pos(P)` about `x` | |
 | `if c1: B1 elif c2: B2 ... else: E` | `B1` gets `pos(c1)`. `ci` and `Bi` get `neg(c1) ∪ ... ∪ neg(c(i-1))`, and `Bi` also gets `pos(ci)`. | `E` gets `neg(c1) ∪ ... ∪ neg(cn)` |
 
 Narrowing does not cross a statement boundary. After `if x == none: end turn`, the statements that follow see `x` as optional, because `end turn` does not stop the action ([SPEC.md section 7](SPEC.md#7-effects)). Narrowing is recorded on each `Local` node as its `t`.
@@ -1378,7 +1387,7 @@ The first draft of this document asked SPEC.md 29 questions. SPEC.md, [grammar.e
 | Q4 | May a declaration take the name of a built-in member, such as `seat` or `top`? | No, `E0103`. | [SPEC.md 3.5](SPEC.md#35-keywords) |
 | Q5 | Can a pattern or a `prompt for` line name a reserved keyword, and can a pattern be an integer? | Both take `any_name`, and a pattern can be an integer literal. | [SPEC.md 10.2](SPEC.md#102-patterns), [grammar.ebnf](grammar.ebnf) |
 | Q7 | Is `default:` evaluated per element? | No. A named argument is evaluated once, in the enclosing scope. | [SPEC.md 6.3](SPEC.md#63-implicit-subject) |
-| Q8 | Does `is` narrow? | No. | [SPEC.md 4.3](SPEC.md#43-components-and-pieces) |
+| Q8 | Does `is` narrow? | No in draft 0.2. Since draft 0.3, `x is C` narrows a local to a piece of `C` where it is true. | [SPEC.md 4.3](SPEC.md#43-components-and-pieces) |
 | Q9 | Which types do `==` and `<` take? | `==` and `!=` take one scalar type, optional or not. The ordering operators take integers only. | [SPEC.md 6.1](SPEC.md#61-precedence) |
 | Q10 | Is `?.` valid on a value that is not optional? | No, `E0201`. | [SPEC.md 6.1](SPEC.md#61-precedence) |
 | Q11 | What does `end turn` do outside a turn? | It is `E0305`. In a `turn_start` trigger it ends the turn before the first decision. | [SPEC.md 7](SPEC.md#7-effects) |
