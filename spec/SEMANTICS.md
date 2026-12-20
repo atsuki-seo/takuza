@@ -28,7 +28,7 @@ Where this document and SPEC.md disagree, SPEC.md decides, and the difference is
 The pseudo-code is Rust-like.
 
 - `s` is the working state. `cx` is the context of one call of `init` or `apply`: the step counter, the output records, the diagnostics, and the flag `resumed` ([section 2.5](#25-data-outside-the-state)).
-- `?` passes a rule fault to the caller. `fault(kind)` raises one. A rule fault ends the whole `apply` or `init` call ([section 9.1](#91-rollback)).
+- `?` passes a rule fault to the caller. `fault(kind)` raises one. A rule fault ends the whole `apply` or `init` call ([section 9.1](#91-rollback)). The one exception is a fault inside the check of one candidate move, which `candidate` catches ([section 8.2](#82-domains-and-the-canonical-search)).
 - `charge(n)` adds `n` steps to the step counter of the running call ([section 4.2](#42-steps)).
 - `emit(record)` appends a record to the output of the running call ([section 11.5](#115-records-and-projected-events)).
 - `raise(event, current)` raises a trigger event ([section 6.1](#61-raising-an-event)). For the flow events and `action_done`, `raise` first emits the matching record. The statements emit the records of `enter`, `leave`, `shuffled`, `revealed`, and `rolled` themselves, because those records carry piece snapshots.
@@ -162,7 +162,7 @@ enum FlowFrame {
     Turns { node: String, stage: TurnsStage, seat: u32, idle: u32, positions: u32, turn: Option<Turn> },
     Do { node: String, stage: DoStage },
     Simultaneous { node: String, stage: SimStage, participants: Vec<u32>,
-                   subs: Vec<Option<Submission>>, replacements: Vec<u32>, i: u32 },
+                   subs: Vec<Option<Submission>>, replacements: Vec<u32>, counters: Vec<u32>, i: u32 },
 }
 enum PhaseStage { Start, Body, End }
 enum LoopStage { Start, Next, Body }
@@ -175,6 +175,8 @@ struct Submission { action: u32, args: Vec<Value> }
 ```
 
 A new flow frame starts with stage `Start` (or `Check` for `RepeatUntil`), every number at 0, every list empty, and `turn` absent.
+
+In a `Simultaneous` frame, `counters` holds the last accepted submit counter of each participant, 0 before the first ([SPEC.md section 12.2](SPEC.md#122-decision-points)).
 
 The statement machine holds the running blocks, the trigger queue, and the waiting ask. Together they are the continuation of [SPEC.md section 12.5](SPEC.md#125-ask-suspension-and-resumption).
 
@@ -222,7 +224,7 @@ These belong to one call of `init` or `apply` and are not part of the state:
 
 - the step counter,
 - the output records ([section 11.5](#115-records-and-projected-events)),
-- the diagnostics, such as clamp records ([section 4.6](#46-stores-and-clamping)),
+- the diagnostics, such as clamp records ([section 4.6](#46-stores-and-clamping)) and candidate faults ([section 8.2](#82-domains-and-the-canonical-search)),
 - the flag `resumed`, which is true during an `apply` of an answer ([section 7.2](#72-advance)).
 
 The handle key belongs to the match host and never enters the state ([PLATFORM.md section 3](PLATFORM.md#3-the-engine-library)).
@@ -345,7 +347,7 @@ Element charges of statements are in [section 5.3](#53-statements). Raising an e
 | `EnumAll` | `List` of every member in order. |
 | `PhaseRef` | `Phase` of the name. |
 | `ActionRef` | `Action` of the action index. |
-| `Field` | Evaluate `obj`. With `opt` and `None`, the result is `None`. On a piece, the field value. On a cell, the cell field value. On an enum member, the member's data value ([section 9.3](#93-init)). |
+| `Field` | Evaluate `obj`. With `opt` and `None`, the result is `None`. On a piece, the field value. On a cell, the cell field value. On an enum member, the member's data value ([section 9.4](#94-enum-data)). |
 | `Member` | See the member table below. |
 | `Index` | Evaluate `obj`, then `args` in order. See the index table below. |
 | `Bin` `and` | Evaluate `l`. If it is false, the result is false and `r` is not evaluated. Otherwise the result is `r`. |
@@ -575,11 +577,13 @@ The new value goes through `coerce` ([section 4.6](#46-stores-and-clamping)). Fo
 for _ in 0..max(n, 0) {
     if zone_is_empty(z) {
         if let Some(r) = refill_zone(z) {             // the same player's zone when both are per-player
-            for p in zone_pieces(r) {                 // a snapshot, in zone order
-                relocate(s, cx, p, Dest::Zone(z))?;   // pushes onto the top of z
-                cx.charge(1)?;
+            if !zone_is_empty(r) {
+                for p in zone_pieces(r) {             // a snapshot, in zone order
+                    relocate(s, cx, p, Dest::Zone(z))?;   // pushes onto the top of z
+                    cx.charge(1)?;
+                }
+                shuffle_zone(s, cx, z)?;              // charges its own count
             }
-            shuffle_zone(s, cx, z)?;                  // charges its own count
         }
         if zone_is_empty(z) { break }
     }
@@ -587,6 +591,8 @@ for _ in 0..max(n, 0) {
     cx.charge(1)?;
 }
 ```
+
+When the refill zone is empty too, the draw stops without a shuffle. It takes no random word and raises no `shuffled` event ([SPEC.md section 5.3](SPEC.md#53-zones)).
 
 **`Shuffle`.** Evaluate `zone`. Run `shuffle_zone`.
 
@@ -656,9 +662,10 @@ fn relocate(s: &mut State, cx: &mut Cx, id: u32, dest: Dest) -> Result<(), Fault
         piece(id).epoch += 1;
     }
     let enter_snap = snap(id, to);
-    emit(Leave { piece: leave_snap, removed: false, .. });
+    let (leave_count, enter_count) = (piece_count(from.zone), piece_count(to.zone));   // after the whole move
+    emit(Leave { piece: leave_snap, removed: false, count: leave_count });
     raise(leave(id, from.zone), current);
-    emit(Enter { piece: enter_snap, created: false, .. });
+    emit(Enter { piece: enter_snap, created: false, count: enter_count });
     raise(enter(id, to.zone), current);
     Ok(())
 }
@@ -668,6 +675,7 @@ fn relocate(s: &mut State, cx: &mut Cx, id: u32, dest: Dest) -> Result<(), Fault
 - A move into the same container still takes the piece out and puts it back, and raises `leave` and `enter`. A stack receives it on top again, a set at the end, and `slots` in the lowest empty slot. The reveal set and the epoch stay ([SPEC.md section 7](SPEC.md#7-effects)).
 - The piece reaches its destination before either event is raised. Both `when` conditions see the piece in the destination ([SPEC.md section 10.2](SPEC.md#102-patterns)).
 - The `zone` parameter of `leave` and `enter` is the zone instance, also for a spatial zone.
+- Both counts are taken once the piece is in its destination. So `Leave.count` is the piece count of the zone instance it left after the whole `relocate`. For a move inside one zone instance, both counts equal the count before the move.
 
 ### 5.5 Asks
 
@@ -908,13 +916,13 @@ The `Turns` frame keeps the seat of the next position (`seat`), the number of po
 
 | Stage | Step |
 | --- | --- |
-| `Start` | Evaluate `for` with no current player. Drop duplicate players and sort by seat. For each player in seat order, search for a first legal move among the actions of the node in declaration order, with that player current. A player with none is left out: `emit(LeftOut { p })`. If nobody is left, pop. Otherwise set `participants`, set `subs` to one `None` and `replacements` to one 0 per participant, set stage `Collect { seq: new_seq(s) }`, and return `Stop::Decision`. |
+| `Start` | Evaluate `for` with no current player. Drop duplicate players and sort by seat. For each player in seat order, search for a first legal move among the actions of the node in declaration order, with that player current. A player with none is left out: `emit(LeftOut { p })`. If nobody is left, pop. Otherwise set `participants`, set `subs` to one `None` and `replacements` and `counters` to one 0 per participant, set stage `Collect { seq: new_seq(s) }`, and return `Stop::Decision`. |
 | `Collect` | Only `apply` leaves this stage. |
-| `Resolve` | If `i == participants.len()`, pop. Otherwise validate `subs[i]` against the state now, with `participants[i]` current ([section 8.4](#84-validating-a-move)). If it is not legal, `emit(Void { .. })` and `i += 1`. If it is legal, push a frame for the action body with the parameters bound and current `participants[i]`, and set stage `Body`. |
+| `Resolve` | If `i == participants.len()`, pop. Otherwise validate `subs[i]` against the state now, with `participants[i]` current ([section 8.4](#84-validating-a-move)). If it is not legal, also because its check faults ([section 8.2](#82-domains-and-the-canonical-search)), `emit(Void { .. })` and `i += 1`. If it is legal, push a frame for the action body with the parameters bound and current `participants[i]`, and set stage `Body`. |
 | `Body` | Set stage `Done`. `raise(action_done(action, p), Some(p))` for the submission at `i`. |
 | `Done` | `end_check`. `i += 1`. Set stage `Resolve`. |
 
-`apply` stores each submission at stage `Collect`. Every participant may submit again until the reveal, and the new submission replaces the old one ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). `replacements` counts the replacements of each participant. `apply` rejects a replacement after the 20th, and no replacement counts toward the move limit. When every participant has one, `apply` emits one `SubmissionShown` record per participant in seat order, sets `i = 0`, and sets stage `Resolve` ([section 9.2](#92-the-procedure)). Resolution therefore runs in seat order from seat 0 ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). A void submission raises no `action_done` and gets no end check.
+`apply` stores each submission at stage `Collect`. Every participant may submit again until the reveal, and the new submission replaces the old one ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Each `submit` carries the submitter's counter. `apply` ignores a `submit` whose counter is not above the participant's entry in `counters`, and stores the counter of each accepted one ([SPEC.md section 12.2](SPEC.md#122-decision-points)). `replacements` counts the replacements of each participant. `apply` rejects a replacement after the 20th, and no replacement counts toward the move limit. When every participant has one, `apply` emits one `SubmissionShown` record per participant in seat order, sets `i = 0`, and sets stage `Resolve` ([section 9.2](#92-the-procedure)). Resolution therefore runs in seat order from seat 0 ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). A void submission raises no `action_done` and gets no end check.
 
 ### 7.7 End checks
 
@@ -987,14 +995,19 @@ fn first_legal(s: &State, cx: &mut Cx, actions: &[u32], p: u32) -> Result<Option
 fn search(s: &State, cx: &mut Cx, a: u32, p: u32, args: &mut Vec<Value>) -> Result<bool, Fault> {
     let params = &action(a).params;
     if args.len() == params.len() {
-        return Ok(match &action(a).when { Some(w) => eval(w, args, p)?.as_bool(), None => true });
+        return Ok(match &action(a).when {
+            Some(w) => candidate(cx, a, |cx| eval(w, args, p, cx))?.map_or(false, |v| v.as_bool()),
+            None => true,
+        });
     }
     let (src, pred) = split_domain(&params[args.len()]);
     if pred.is_some() { cx.charge(1)? }                   // the Filter node
-    for v in candidates(src, args, p, cx)? {              // lazy for Range and subsets
+    let Some(vs) = candidate(cx, a, |cx| candidates(src, args, p, cx))? else { return Ok(false) };
+    for v in vs {                                         // lazy for Range and subsets
         if let Some(f) = pred {
             cx.charge(1)?;                                // the element charge of Filter
-            if !eval_lambda(f, &v, args, p)?.as_bool() { continue }
+            let keep = candidate(cx, a, |cx| eval_lambda(f, &v, args, p, cx))?;
+            if !keep.map_or(false, |k| k.as_bool()) { continue }
         }
         args.push(v);
         if search(s, cx, a, p, args)? { return Ok(true) }
@@ -1002,9 +1015,24 @@ fn search(s: &State, cx: &mut Cx, a: u32, p: u32, args: &mut Vec<Value>) -> Resu
     }
     Ok(false)
 }
+
+// One candidate check: a domain for a prefix of arguments, a `where` for one value, or `when` for a tuple.
+fn candidate<T>(cx: &mut Cx, a: u32, check: impl FnOnce(&mut Cx) -> Result<T, Fault>) -> Result<Option<T>, Fault> {
+    match check(cx) {
+        Ok(v) => Ok(Some(v)),
+        Err(StepLimit) => Err(StepLimit),                 // Provisional (Q34): ends the call
+        Err(kind) => { cx.diagnostics.push(CandidateFault { action: a, kind }); Ok(None) }
+    }
+}
 ```
 
-The search runs with `p` as the current player. During a resolution, every search this document calls for charges its steps to the resolution, and a fault inside it is a rule fault of the resolution. Engines must follow this procedure during a resolution, including the order of `where` and `when`. SPEC.md lets an implementation evaluate conditions early when it builds the move tree, but inside a resolution the step count follows this canonical evaluation ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
+The search runs with `p` as the current player. During a resolution, every search this document calls for charges its steps to the resolution. Engines must follow this procedure during a resolution, including the order of `where` and `when`. SPEC.md lets an implementation evaluate conditions early when it builds the move tree, but inside a resolution the step count follows this canonical evaluation ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
+
+**Candidate faults.** A rule fault while the engine checks one candidate makes that candidate not legal, and the search goes on ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). A fault in the domain of a parameter, given the arguments before it, removes every value of that parameter. A fault in `where` removes that value. A fault in `when` removes that argument tuple. The engine records each such fault in the diagnostics of the call, as `CandidateFault { action, kind }`. The steps that the check charged before the fault stay charged. The canonical search, the move tree ([section 8.3](#83-the-move-tree)), and validation ([section 8.4](#84-validating-a-move)) all follow this rule. So a player whose move would make the check fault gets a rejection, and the match goes on.
+
+`StepLimit` is the exception (Provisional, [Q34](#143-open)). The step counter belongs to the whole call, so after it passes the limit every later check would fault too. So `StepLimit` inside a candidate check still ends the call as a rule fault.
+
+For example, a hand holds cards of rank 3 and rank 5, and an action has the domain `c in current.hand where c.rank // (c.rank - 5) > 0`. The filter faults with `DivZero` on the rank 5 card. That card is not legal, the diagnostics hold one `CandidateFault`, and the rank 3 card is tested as usual. The match does not stop.
 
 ### 8.3 The move tree
 
@@ -1013,9 +1041,9 @@ The search runs with `p` as the current player. During a resolution, every searc
 - For a turn or a simultaneous decision, the children of the root are the actions with a legal move, in declaration order. The children of an action, or of a parameter value, are the legal values of the next parameter in domain order. A child is listed only when the canonical search below it finds a leaf.
 - For an ask, the children of the root are the valid answers: each option for `pick 1`, and each selection by ascending size and then by positions in lexicographic order otherwise.
 - `start` and `limit` select a run of children. The page reports whether more children follow. The host picks `limit` to stay within the move budget of [SPEC.md section 18](SPEC.md#18-limits).
-- Values in the page are projected for the player ([section 11.4](#114-project)).
+- Values in the page are projected for the player. A piece is a piece view of its current container ([section 11.2](#112-visibility-of-a-piece)), an id or a zone handle, so the client can name it in a move ([section 11.6](#116-pieces-in-incoming-moves)). A removed piece is a token ([section 11.4](#114-project)), which no move can name.
 
-Building the tree outside a resolution may use any order of evaluation, as long as the children are the same. A rule fault met while building the tree is returned to the host, which stops the match as faulted ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
+Building the tree outside a resolution may use any order of evaluation, as long as the children are the same. A rule fault in a candidate check removes that candidate, as in the canonical search ([section 8.2](#82-domains-and-the-canonical-search)). The page carries these candidate faults, and the host adds them to the match diagnostics. The match goes on ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
 
 ### 8.4 Validating a move
 
@@ -1023,8 +1051,12 @@ Validation decides whether a move is in the legal set of the current decision. I
 
 ```rust
 fn valid_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<bool, Fault> {
+    if args.len() != action(a).params.len() { return Ok(false) }
+    Ok(candidate(cx, a, |cx| check_args(s, cx, a, p, args))?.unwrap_or(false))   // section 8.2
+}
+
+fn check_args(s: &State, cx: &mut Cx, a: u32, p: u32, args: &[Value]) -> Result<bool, Fault> {
     let params = &action(a).params;
-    if args.len() != params.len() { return Ok(false) }
     let mut bound = vec![];
     for (k, v) in args.iter().enumerate() {
         let (src, pred) = split_domain(&params[k]);
@@ -1049,17 +1081,26 @@ Validation tests a lazy source directly. A `Range` source costs its node and its
 
 `contains_charging` compares `v` with each element in order, charges 1 per comparison, and stops at the first equal element. `is_sublist_in_order` is true when `v` is a list of distinct positions of `c` in increasing order, compared by equality.
 
-An answer is valid when it matches the waiting ask. For `Count::One`, the choice equals one of the options. For `Count::Sizes { lo, hi }`, the choice is a list whose size is in `lo..=hi`, whose elements equal options at strictly increasing positions. Validation of an answer charges 1 per option compared.
+A fault anywhere in `check_args` makes the move not legal, as for any candidate. The move is rejected, the diagnostics hold the fault, and the state stays as it was ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
+
+An answer is valid when it matches the waiting ask. Validation reads only the options that the waiting ask holds, so it cannot fault except by `StepLimit`.
+
+- For `Count::One`, the choice equals one of the options. The engine compares the choice with each option in order and stops at the first equal one. It charges 1 per comparison.
+- For `Count::Sizes { lo, hi }`, the choice is a list whose size is in `lo..=hi`, whose elements equal options at strictly increasing positions. The engine first checks the size, which costs nothing. Then it walks the options and the choice with two indices, `i` over the options and `j` over the choice, both from 0. While `j` is below the size of the choice: if `i` has reached the end of the options, the answer is not valid. Otherwise it compares option `i` with element `j` and charges 1, adds 1 to `j` when they are equal, and adds 1 to `i`. The answer is valid when `j` reaches the size of the choice.
+
+So the charge is the number of comparisons. For the options `[a, b, c, d]` and the choice `[b, d]`, the engine compares `a` with `b`, `b` with `b`, `c` with `d`, and `d` with `d`, which charges 4 steps.
 
 ### 8.5 Moves
 
-A move is the record of [ir-schema.md section 14.2](ir-schema.md#142-move-records) with piece ids, never handles ([section 11.6](#116-handles-in-incoming-moves)).
+A move is the record of [ir-schema.md section 14.2](ir-schema.md#142-move-records) with piece ids, never handles ([section 11.6](#116-pieces-in-incoming-moves)).
 
 ```rust
 struct Move { seq: u32, player: u32, kind: MoveKind, timeout: bool }
 enum MoveKind { Act { action: u32, args: Vec<Value> }, Answer { ask: String, choice: Value },
-                Submit { action: u32, args: Vec<Value> } }
+                Submit { action: u32, args: Vec<Value>, counter: u32 } }
 ```
+
+`counter` is the submitter's own counter ([SPEC.md section 12.2](SPEC.md#122-decision-points)). It starts at 1 in each simultaneous node and grows with each submission. A timeout submission takes the participant's last accepted counter plus 1.
 
 ## 9. Applying a move
 
@@ -1087,6 +1128,7 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
     match (&mv.kind, d) {
         (Act { action, args }, Turn { player, .. }) if mv.player == player => {
             if !turn_allows(&s, *action) { return Err(Reject(Illegal)) }
+            // valid_args returns Err only for StepLimit (Q34). Any other fault makes the move illegal.
             if !valid_args(&s, &mut cx, *action, player, args).map_err(Fault)? { return Err(Reject(Illegal)) }
             s.move_count += 1;
             cx.emit(Act { player, action: *action, args: snaps(args) });
@@ -1102,16 +1144,18 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
             s.exec.waiting = None;
             cx.resumed = true;
         }
-        (Submit { action, args }, Simultaneous { participants, submitted, .. }) if participants.contains(&mv.player) => {
+        (Submit { action, args, counter }, Simultaneous { participants, submitted, .. }) if participants.contains(&mv.player) => {
             let k = index_of(&participants, mv.player);
+            if *counter <= counters(&s)[k] { return Err(Ignored) }   // an old or repeated submission
             let replaced = submitted.contains(&mv.player);
             if mv.timeout && replaced { return Err(Reject(Illegal)) }
             if replaced && replacements(&s)[k] >= 20 { return Err(Reject(ReplaceLimit)) }
             if !node_lists(&s, *action) { return Err(Reject(Illegal)) }
             if !valid_args(&s, &mut cx, *action, mv.player, args).map_err(Fault)? { return Err(Reject(Illegal)) }
             if replaced { replacements_mut(&mut s)[k] += 1 } else { s.move_count += 1 }
+            counters_mut(&mut s)[k] = *counter;
             subs_mut(&mut s)[k] = Some(Submission { action: *action, args: args.clone() });
-            cx.emit(Submitted { player: mv.player, replaced, action: *action, args: snaps(args) });
+            cx.emit(Submitted { player: mv.player, replaced, counter: *counter, action: *action, args: snaps(args) });
             if subs(&s).iter().all(Option::is_some) {
                 for (k, p) in participants.iter().enumerate() {
                     let sub = subs(&s)[k].as_ref().unwrap();
@@ -1133,6 +1177,7 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
 - `push_body` pushes a frame for the action body with each parameter binder bound to its argument and the given current player.
 - The step counter covers validation, the effects, the triggers, and the flow up to the next decision. That is the resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit).
 - A submission that is not the last one only stores the move. `advance` then finds the `Collect` stage and returns at once.
+- `Ignored` is not a rejection of the move as illegal. It means that the engine already accepted this submission or a newer one from that participant. The state does not change, and the move does not enter the history ([SPEC.md section 12.2](SPEC.md#122-decision-points)). The counter check comes before every other check of a submission, so it charges no step. A rejected submission does not move the counter.
 - The move count includes every accepted act, answer, and first submission. A replacement does not count, and a participant may replace at most 20 times in one node ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). The move limit ends the match in a draw at once, also while a resolution waits at an ask ([SPEC.md section 18](SPEC.md#18-limits)).
 - The `timeout` mark is metadata of the history. It does not enter the state.
 
@@ -1144,7 +1189,6 @@ fn init(ir: &Ir, options: &Options, seed: [u8; 32]) -> Result<(State, Vec<Record
     let mut cx = Cx::new(max_steps());
     let mut s = State { format: 1, player_count, options: option_values(ir, options),
                         status: Running, rng: Rng { key: seed, position: 0 }, ..empty };
-    eval_enum_data(&mut s, &mut cx)?;           // MemberDecl.values, in declaration order
     create_zones(&mut s, &mut cx)?;             // canonical order, each cell field default evaluated once per instance
     for slot in variable_slots() {              // canonical variable slot order
         let v = eval(&slot.decl.init, no_current)?;
@@ -1162,10 +1206,18 @@ fn init(ir: &Ir, options: &Options, seed: [u8; 32]) -> Result<(State, Vec<Record
 ```
 
 - Options that the lobby does not give take their default. A value outside its type, or a player count outside the header range, is an error of the call, not a rule fault.
-- The enum data values are constants. Evaluating them first lets every later expression read them.
+- Enum data values are constants of the IR, not part of the state ([section 9.4](#94-enum-data)). `init` does not evaluate them.
 - A cell field default is evaluated once per zone instance and stored in every cell of it, through `coerce`.
 - `init` is one resolution with its own step counter. A rule fault in an initializer or in `setup` stops the match before it starts ([SPEC.md section 5.5](SPEC.md#55-setup)). So does a fault in the rest of `init`, the flow up to the first decision ([Q33](#142-settled-by-the-second-answers)).
 - `setup` drains the queue after each statement like any block ([section 6.2](#62-drain-points)). The end clauses are not checked after `setup`, because SPEC.md lists no end check there.
+
+### 9.4 Enum data
+
+The data values of enum members, `MemberDecl.values` ([ir-schema.md section 5](ir-schema.md#5-declarations)), are constants of the IR. The checker requires each to be a constant expression (`E0207`) and evaluates it ([CHECKER.md section 4.9](CHECKER.md#49-range-entry)).
+
+- An engine evaluates every value once when it loads the IR, before any match. That evaluation charges no step and belongs to no call of `init` or `apply`. A fault there stops the load, so no match of that document starts.
+- The values are not in the state record. They do not enter the canonical bytes or the state hash, and two matches of one document share them.
+- A `Field` node on an enum member reads the loaded value. It costs the node charge of `Field` and of `obj`, like any field read.
 
 ## 10. Randomness
 
@@ -1271,9 +1323,33 @@ Example: `handle_key` of 32 bytes `0x42`, piece 57, seat 1, epoch 3. The message
 - `player_count`, the options, `turn_number`, `round_number`, `current_of(state)`, the status and outcome, and the seed hash,
 - each variable slot that the viewer may see ([SPEC.md section 14.2](SPEC.md#142-variable-visibility)): a `public` slot for everyone, an `owner_only` slot for its owner, and no `hidden` slot,
 - each zone instance in canonical order. A `count_only` zone gives its count. Any other container zone gives its entries in zone order, each a piece view, with `None` for an empty slot. A spatial zone gives each cell with its pieces as piece views and its cell field values, which every viewer sees ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)),
-- the decision: the seats it waits for, which are the turn player, the asked player, or the participants without a submission. In a simultaneous node, every viewer also gets the seats that have submitted. The deciding player alone gets the sequence number, the kind, the ask id and count for an ask, its own submission in a simultaneous node, and the first page of its move tree ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)).
+- the decision: the seats it waits for, which are the turn player, the asked player, or the participants without a submission. In a simultaneous node, every viewer also gets the seats that have submitted. The deciding player alone gets the sequence number, the kind, the ask id and count for an ask, its own submission and its last accepted counter in a simultaneous node, and the first page of its move tree ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)).
 
-Every piece inside a projected value, such as a variable that holds a piece, appears as a piece view by its current container. The projection holds nothing from `rng`, `exec`, or the cursor beyond what this list names.
+The projection holds nothing from `rng`, `exec`, or the cursor beyond what this list names.
+
+**Pieces in values.** A piece held in a variable slot, a variable field, or a cell field is projected by its own rule, not as a piece view ([SPEC.md section 14.3](SPEC.md#143-piece-identity-in-projections)). This holds at any depth inside a list, a set, or a map. If `sees` holds for the piece in its current container, the value is its id alone. Otherwise the value is a token. A piece in a `count_only` zone and a removed piece are always tokens.
+
+```
+token   = "t:" + lowercase_hex(HMAC-SHA256(handle_key, message)[0..16])
+message = "komaji-token-v1"             15 ASCII bytes
+        ‖ place                         below
+        ‖ u32 piece id                  big-endian
+        ‖ u8 viewer kind                0 for a seat, 1 for a spectator
+        ‖ u32 seat                      big-endian, 0 for a spectator
+```
+
+| Place of the value | `place` bytes |
+| --- | --- |
+| A variable slot | `00`, then the slot index in canonical variable slot order as `u32` |
+| A variable field of a piece | `01`, then the piece id and the field index as `u32` |
+| A cell field | `02`, then the zone instance index in canonical order, the cell index, and the field index, each as `u32` |
+| A value in a record ([section 11.5](#115-records-and-projected-events)) | `03` |
+
+- A token starts with `t:` and a handle with `h:`, so a token never equals a zone handle. A token carries no component and no field.
+- A token depends on the place, the piece, and the viewer, and on nothing that a move or a shuffle changes. So a variable that keeps pointing at one card keeps one token through every shuffle, while the zone handles of that card change. The token links the variable to no zone position.
+- Two tokens are equal only for one piece in one place. A view that compares two pieces sees two tokens as different when they come from different places.
+
+Example: `handle_key` of 32 bytes `0x42`, the token of piece 57 in variable slot 2 for seat 1. The message is `6b6f6d616a692d746f6b656e2d76310000000002000000390000000001`, and the token is `t:cba11a50d4858600b51ec23df9c07782`. This value comes from Python's `hmac` and `hashlib` modules, as the handle example of [section 11.3](#113-handles) does.
 
 ### 11.5 Records and projected events
 
@@ -1295,7 +1371,7 @@ enum Record {
     ActionDone { action: u32, p: u32 },
     Act { player: u32, action: u32, args: Vec<SnapValue> },
     Answer { player: u32, ask: String, choice: SnapValue, auto: bool },
-    Submitted { player: u32, replaced: bool, action: u32, args: Vec<SnapValue> },
+    Submitted { player: u32, replaced: bool, counter: u32, action: u32, args: Vec<SnapValue> },
     SubmissionShown { player: u32, action: u32, args: Vec<SnapValue> },
     Void { player: u32, action: u32, args: Vec<SnapValue> },
     NoLegalMove { p: u32 },
@@ -1303,10 +1379,10 @@ enum Record {
     Finished { outcome: Outcome },
 }
 
-struct PieceSnap { id: u32, comp: u32, fields: Vec<Value>, zone: ZoneInst, cell: Option<u32>, reveal: Vec<u32>, epoch: u32 }
+struct PieceSnap { id: u32, comp: u32, removed: bool, fields: Vec<Value>, zone: ZoneInst, cell: Option<u32>, reveal: Vec<u32>, epoch: u32 }
 ```
 
-A snapshot is the piece as it was at one moment: before it left, for `Leave`, and after it entered, for `Enter`. `count` is the piece count of the snapshot's zone instance after the event. `SnapValue` is `Value` with each `Piece(id)` replaced by the snapshot of that piece, taken when the record is made. It encodes as `Value` does, with tag `0x05` followed by the snapshot.
+A snapshot is the piece as it was at one moment: before it left, for `Leave`, and after it entered, for `Enter`. The snapshot of a removed piece has `removed = true` and the zone instance and cell it last left. `count` is the piece count of the snapshot's zone instance once the statement step is done: after the whole `relocate` for a move ([section 5.4](#54-moving-a-piece)), after the new piece is placed for `put`, and after the piece is taken out for `remove`. `SnapValue` is `Value` with each `Piece(id)` replaced by the snapshot of that piece, taken when the record is made. It encodes as `Value` does, with tag `0x05` followed by the snapshot.
 
 | Record | Viewers | Projected form |
 | --- | --- | --- |
@@ -1317,22 +1393,30 @@ A snapshot is the piece as it was at one moment: before it left, for `Leave`, an
 | `Rolled` | All | `total` and `values`. |
 | `TurnStart`, `TurnEnd`, `RoundStart`, `RoundEnd`, `PhaseStart`, `PhaseEnd`, `ActionDone` | All | As in [ir-schema.md section 14.4](ir-schema.md#144-projected-events). |
 | `Act` | All | The action and the arguments as piece views. |
-| `Answer` with `auto: false` | The answering seat | The ask and the choice ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)). |
+| `Answer` with `auto: false` | All | The player and the choice, with each chosen element projected for the viewer: an enum member, a number, or a player as itself, and a piece as a piece view. The answering seat also gets the ask id. Other viewers do not, because only the deciding player sees the ask name ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)). |
 | `Answer` with `auto: true` | The asked seat | The automatic answer ([SPEC.md section 7.1](SPEC.md#71-ask)). |
-| `Submitted` with `replaced: false` | All | Every viewer sees that the seat submitted. The submitter also sees the action and arguments. |
-| `Submitted` with `replaced: true` | The submitter | The new submission. Other viewers get nothing ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). |
+| `Submitted` with `replaced: false` | All | Every viewer sees that the seat submitted. The submitter also sees the counter, the action, and the arguments. |
+| `Submitted` with `replaced: true` | The submitter | The counter and the new submission. Other viewers get nothing ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). |
 | `SubmissionShown` | All | One log entry per submission at the reveal. |
 | `Void` | All | The submission was void. |
 | `NoLegalMove`, `LeftOut` | All | The turn ended without a legal move, or the seat was left out. |
 | `Finished` | All | The result. |
 
-A piece view in an event follows [section 11.2](#112-visibility-of-a-piece) on its snapshot. So a card drawn from a hidden deck into the viewer's own hand leaves as a handle and enters as an id, and another viewer sees two unrelated handles ([ir-schema.md section 14.4](ir-schema.md#144-projected-events)).
+A piece view in an event follows [section 11.2](#112-visibility-of-a-piece) on its snapshot. So a card drawn from a hidden deck into the viewer's own hand leaves as a handle and enters as an id, and another viewer sees two unrelated handles ([ir-schema.md section 14.4](ir-schema.md#144-projected-events)). The same holds for the arguments of `Act`, `Submitted`, `SubmissionShown`, and `Void`, and for the choice of `Answer`, so other players learn which handle was chosen and never a hidden face. A snapshot with `removed = true` projects as a token with the place `03` ([section 11.4](#114-project)).
 
 The engine builds the log from projected events, so each viewer's log holds only what that viewer saw.
 
-### 11.6 Handles in incoming moves
+**Event numbers.** Each viewer has its own stream of projected events: one per seat, and one that every spectator shares. The match host numbers the events of each stream from 1, in record order, without gaps. A record that gives a viewer no event takes no number in that viewer's stream. So the numbering of one stream does not show that other viewers received events ([SPEC.md section 14.4](SPEC.md#144-events-and-log-in-projections)). The numbers are not part of the state. They follow from the history, so a host that replays the history gets the same numbers ([PLATFORM.md section 7](PLATFORM.md#7-storage-and-recovery)).
 
-A client names a piece it cannot see by its handle. Before calling `apply`, the match host replaces each handle in the move with the id of the piece that has that handle for that viewer now, and rejects the move when no piece has it. Moves in the history hold ids only ([ir-schema.md section 14.1](ir-schema.md#141-values)).
+### 11.6 Pieces in incoming moves
+
+A client names a piece that it sees as an id by that id, and a piece that it sees as a handle by that handle. Before calling `apply`, the match host checks each piece in the move against the viewer's projection now.
+
+- An id is accepted only when `sees` holds for that piece in its current container, for that viewer ([section 11.2](#112-visibility-of-a-piece)). An id of a piece that the viewer sees as a handle, of a piece in a `count_only` zone, of a removed piece, or of no piece at all is rejected ([SPEC.md section 14.3](SPEC.md#143-piece-identity-in-projections)).
+- A handle is replaced with the id of the piece that has that handle for that viewer now. A handle that no piece has is rejected.
+- A token is rejected, because it names no zone position.
+
+The host makes these checks before `apply`, and before it looks at the sequence number. Every such rejection gives the reason `Illegal`, the same reason that `apply` gives for an illegal argument. So the answer to a move depends only on what the viewer already sees, and a client cannot probe for hidden pieces by id. Moves in the history hold ids only ([ir-schema.md section 14.1](ir-schema.md#141-values)).
 
 ## 12. Timeouts
 
@@ -1343,7 +1427,7 @@ A client names a piece it cannot see by its handle. Before calling `apply`, the 
 | Turn | `act` with the result of `first_legal` over the turn's actions. The search always finds one, because `Choose` created the decision only after it found one. |
 | Ask, `Count::One` | `answer` with the first option. |
 | Ask, `Count::Sizes { lo, hi }` | `answer` with the first `lo` options, in option order. |
-| Simultaneous | `submit` with the result of `first_legal` for that participant. None for a participant who already has a submission. |
+| Simultaneous | `submit` with the result of `first_legal` for that participant, and the participant's last accepted counter plus 1 ([section 8.5](#85-moves)). None for a participant who already has a submission. |
 
 The host applies the timeout move with `timeout: true`. `apply` handles it like any move, and rejects a timeout submission from a participant who already has one. In a simultaneous node, the reveal happens when the last participant without a submission gets one, whether by a choice or by a timeout.
 
@@ -1361,7 +1445,7 @@ This shape is for `tic_tac_toe.kmj`. The `init` entry is the vector of [section 
 {
   "golden": 1,
   "package": "<sha256 of the game package>",
-  "ir_version": "0.1",
+  "ir_version": "0.2",
   "state_format": 1,
   "player_count": 2,
   "options": {},
@@ -1403,7 +1487,10 @@ Comparing after every call, not only at the end, finds the first move that diver
 The conformance corpus holds:
 
 - every example in [examples/](../examples/) at every allowed player count, with histories from the fuzzer of [PLATFORM.md section 11](PLATFORM.md#11-creator-tools) under several seeds,
-- a rejected move of each kind: a stale sequence number, a wrong player, an illegal argument, an answer that is not an option, and a timeout submission after a submission,
+- a rejected move of each kind: a stale sequence number, a wrong player, an illegal argument, an answer that is not an option, a timeout submission after a submission, and an id of a piece that the mover sees as a handle,
+- a submission with an old counter, which the engine ignores, after a newer one,
+- a candidate fault in a `where` filter, in the canonical search and in validation, with the match going on,
+- a `draw` from an empty stack whose refill zone is empty too,
 - a history that ends in each fault kind of [section 4.7](#47-rule-faults) that a game can reach,
 - a simultaneous node with replacements, a rejected 21st replacement, a void submission, and a participant left out,
 - histories that reach the move limit, a `turns` node that ends after a full cycle without moves, and an ask in a `turn_start` trigger.
@@ -1412,7 +1499,7 @@ The same corpus runs on native builds and WebAssembly builds in CI ([TECH_STACK.
 
 ## 14. Questions for SPEC
 
-The first draft of this document asked SPEC.md and ir-schema.md 31 questions. They now answer all of them, and the body of this document follows the answers. Two questions came up while the answers were applied. They are open, and the body marks their rules as provisional.
+The first draft of this document asked SPEC.md and ir-schema.md 31 questions. They now answer all of them, and the body of this document follows the answers. Two questions came up while the answers were applied, and SPEC.md settled both. One question came up with the answers to the independent review. It is open, and the body marks its rule as provisional.
 
 ### 14.1 Resolved
 
@@ -1432,7 +1519,7 @@ The first draft of this document asked SPEC.md and ir-schema.md 31 questions. Th
 | Q12 | What happens when a trigger asks during `setup`? | The checker rejects it (`E0402`). | [SPEC.md 5.5](SPEC.md#55-setup) |
 | Q13 | What does a rule fault in an initializer or in `setup` do? | The match does not start, and the platform reports it to the creator. [Q33](#142-settled-by-the-second-answers) covers the rest of `init`. | [SPEC.md 5.5](SPEC.md#55-setup) |
 | Q14 | Which collection work costs steps? | Each element that a built-in, a range, a filter, or a collection store visits. | [SPEC.md 12.8](SPEC.md#128-step-limit) |
-| Q15 | May early evaluation change the step count, and what does a fault in the move tree do? | No. The canonical evaluation decides the count. A fault in the move tree stops the match. | [SPEC.md 13.2](SPEC.md#132-how-each-construct-becomes-finite) |
+| Q15 | May early evaluation change the step count, and what does a fault in the move tree do? | No. The canonical evaluation decides the count. A fault in the check of one candidate makes that candidate not legal, in the canonical search, in the move tree, and in validation alike. | [SPEC.md 13.2](SPEC.md#132-how-each-construct-becomes-finite) |
 | Q16 | Does the piece limit count live or created pieces? | Created pieces. | [SPEC.md 18](SPEC.md#18-limits) |
 | Q17 | What does `shuffle` do on `slots` and spatial zones? | `slots` shuffles every slot. A spatial zone is `E0201`. | [SPEC.md 7](SPEC.md#7-effects) |
 | Q18 | In which order does `lines` list lines, and what does `n < 1` give? | The order of [section 4.4](#44-built-in-functions), and an empty list. SPEC.md leaves the procedure to this document. | [SPEC.md 6.5](SPEC.md#65-built-in-functions) |
@@ -1446,7 +1533,7 @@ The first draft of this document asked SPEC.md and ir-schema.md 31 questions. Th
 | Q26 | Is an out-of-range store a rule fault? | No, it clamps. The example in SPEC.md is fixed. | [SPEC.md 12.10](SPEC.md#1210-rule-faults) |
 | Q27 | How does a client get the handles after a shuffle, and the component of a handle? | The projected `shuffled` event carries the new piece views, and every piece view carries its component. | [ir-schema.md 14.4](ir-schema.md#144-projected-events) |
 | Q28 | Does a reveal show a piece in a `count_only` zone, and who sees cell fields? | No. Cell fields are visible wherever the zone is not `count_only`. | [SPEC.md 14.1](SPEC.md#141-zone-visibility) |
-| Q29 | Who receives the record of an answer? | The answering player only. | [SPEC.md 14.5](SPEC.md#145-decisions-in-projections) |
+| Q29 | Who receives the record of an answer? | Every viewer, with each chosen element projected for that viewer. | [SPEC.md 14.5](SPEC.md#145-decisions-in-projections) |
 | Q30 | What happens when the move limit is reached while an ask waits? | The match ends in a draw at once. | [SPEC.md 18](SPEC.md#18-limits) |
 | Q31 | When is the end check after an answer to an ask in a flow event trigger? | When the resumed work finishes. | [SPEC.md 12.4](SPEC.md#124-resolving-a-move) |
 
@@ -1456,3 +1543,9 @@ The first draft of this document asked SPEC.md and ir-schema.md 31 questions. Th
 | --- | --- | --- |
 | Q32 | Moving, revealing, removing, writing a field of, or reading `.location` or `.position` of a removed piece faults. Comparing, testing, binding, and storing it do not. | [section 7](SPEC.md#7-effects) |
 | Q33 | A fault anywhere in `init`, including the flow before the first decision, stops the match before it starts. | [section 5.5](SPEC.md#55-setup) |
+
+### 14.3 Open
+
+| # | Question | Provisional answer |
+| --- | --- | --- |
+| Q34 | Does `StepLimit` inside the check of one candidate make only that candidate not legal? [SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite) says so of every rule fault. But the step counter belongs to the whole call, so after it passes the limit every later check would fault as well, and a search would find no legal move for that reason alone. | No. `StepLimit` ends the call as a rule fault, also inside a candidate check ([section 8.2](#82-domains-and-the-canonical-search)). Every other fault kind makes only that candidate not legal. |
