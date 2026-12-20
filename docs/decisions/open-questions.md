@@ -469,6 +469,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** The element charges of `put`, `move`, `remove`, and `reveal` named no moment, and `draw` charged after each piece. The steps of a check stay charged after a candidate fault, so `put 9000 token to shelf` into three slots cost three steps in one engine and 9,000 in another, and only one of them reached the step limit.
 - **Alternatives.** Charge the whole count before the statement starts, as an expression charges before it builds a collection, which charges pieces that a fault keeps from being made.
 
+### Steps of `longest_trail`
+
+- **Status.** Changed in 0.3.
+- **Choice.** At each trail of two or more cells, `longest_trail(S, P)` evaluates `P` on the last cell before it looks at the adjacency list, also when no cell can extend the trail. When `P` holds, it reads the adjacency list and charges its size at every read, also when no cell of it extends the trail. [SEMANTICS.md section 4.4](../../specs/komaji/SEMANTICS.md#44-built-in-functions). Source: [interrogate D6](../research/interrogate-determinism.md).
+- **Why.** The text left open whether `P` runs at a trail that cannot grow and whether a read that adds no cell is charged. The four readings charged 21 to 33 steps for a row of three cells.
+- **Alternatives.** Evaluate `P` and charge the list only when a cell can extend the trail, which makes the engine find the next cells before it may charge for them.
+
 ## Visibility
 
 ### Owner of pieces in global zones
