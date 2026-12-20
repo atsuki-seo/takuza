@@ -1288,9 +1288,9 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0004` | 2, 5 | The header or the file structure is wrong: a missing or unknown header key, a bad value, no `flow` or two, or two `setup` blocks. | [4.10](#410-declarations) |
 | `E0101` | 3 | `rules` names something that only views can see. | [2.3](#23-lookup-of-a-bare-name) |
 | `E0102` | 3, 5, 11 | A name is unknown. | [2.3](#23-lookup-of-a-bare-name) |
-| `E0103` | 3 | A declaration shadows a built-in name. | [2.5](#25-built-in-names-e0103) |
+| `E0103` | 3 | A declaration shadows a built-in name. A per-player variable or zone, a component field, or a cell field has the name of a built-in member of its owner, such as `seat`, `location`, or `top`. A custom part prop has a built-in name. | [2.5](#25-built-in-names-e0103) |
 | `W0106` | 3 | An identifier mixes scripts. | [2.11](#211-mixed-scripts-w0106) |
-| `E0104` | 3 | A bare enum member name is ambiguous. | [2.7](#27-enum-members-e0104) |
+| `E0104` | 3 | A bare enum member name is ambiguous, or an enum member has the name of a declaration in the `rules` namespace. | [2.7](#27-enum-members-e0104) |
 | `E0105` | 3, 5 | Two declarations in one namespace have the same name. | [2.1](#21-namespaces) |
 | `E0107` | 2, 3 | A reserved keyword is used as a name that expressions or statements refer to. | [2.6](#26-keywords-e0107) |
 | `E0108` | 3 | Two asks have the same full name. | [2.9](#29-asks-e0108-e0601) |
@@ -1301,7 +1301,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0203` | 5 | A `match` does not cover every member. | [4.8](#48-statements) |
 | `E0204` | 5 | A literal is outside the range type it is stored into. | [4.9](#49-range-entry) |
 | `E0206` | 4 | `as` is written outside the collection argument of a built-in with per-element arguments. | [3.1](#31-implicit-subject) |
-| `E0207` | 5 | A value that must be constant reads state: enum data, a field default, or an option default. | [4.10](#410-declarations) |
+| `E0207` | 5 | A value that must be constant reads state or calls a function: enum data, a field default, or an option default. | [4.10](#410-declarations) |
 | `E0208` | 5 | The target of `set` is not a place that can be set, such as an option, a face field, a local name, or a list element. | [4.8](#48-statements) |
 | `E0209` | 5 | Two `match` cases name the same member. | [4.8](#48-statements) |
 | `W0205` | 9 | A store into a range-typed place can clamp. | [8.2](#82-range-stores-w0205) |
@@ -1309,7 +1309,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0302` | 5 | An action parameter has no finite domain. | [4.10](#410-declarations) |
 | `E0303` | 5 | A simultaneous action is in `allow`, or a turn action is in a `simultaneous` node. | [4.10](#410-declarations) |
 | `E0305` | 8 | `end turn` can run where no turn is running. | [7.4](#74-checks) |
-| `W0304` | 9 | A decision can have more legal moves than the move budget. | [8.5](#85-decision-bounds-w0304) |
+| `W0304` | 9 | A decision can have more move tree nodes than the move budget. | [8.5](#85-decision-bounds-w0304) |
 | `E0402` | 8 | `setup` contains an `ask`, or can start a trigger that contains one. | [7.4](#74-checks) |
 | `E0501` | 6 | A function or procedure calls itself, directly or indirectly. | [5.1](#51-call-graph-e0501) |
 | `E0601` | 3 | An `ask` is inside an unnamed trigger, or directly in a `do` block outside every phase. | [2.9](#29-asks-e0108-e0601) |
@@ -1320,7 +1320,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0802` | 10 | An action's or ask's options depend on information the deciding player cannot see. | [9.7](#97-the-option-rule-e0802) |
 | `E0803` | 10 | A view calls a rules function that reads non-public state. | [9.10](#910-functions-called-from-views-e0803) |
 | `E0805` | 5 | A global variable is declared `owner_only`. | [4.10](#410-declarations) |
-| `W0804` | 10 | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move, whether a player is left out of a simultaneous node, or a flow condition such as `repeat until`, `skip when`, or `end when`. Other players can see each of these. | [9.9](#99-observable-facts-w0804) |
+| `W0804` | 10 | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move, whether a player is left out of a simultaneous node, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. | [9.9](#99-observable-facts-w0804) |
 | `E0901` | 11 | A layout uses an unknown slot. | [10.2](#102-layout-structure-e0901-e0906-e0907-e0908) |
 | `W0902` | 12 | An action has no gesture binding and no generated binding can reach it. | [11.3](#113-unreachable-actions-w0902) |
 | `E0903` | 11 | A view with `extends` declares something other than `layout`. | [10.1](#101-views-and-extends-e0903-e0909) |

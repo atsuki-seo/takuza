@@ -22,26 +22,30 @@
 
 name            ::= NAME
                   | soft_kw
+instance_name   ::= NAME
+                  | other_soft_kw
 any_name        ::= name
                   | hard_kw
 hard_kw         ::= "and" | "as" | "ask" | "draw" | "elif" | "else" | "end"
                   | "false" | "for" | "if" | "in" | "is" | "let" | "match"
                   | "move" | "none" | "not" | "or" | "put" | "random"
                   | "remove" | "reveal" | "roll" | "set" | "shuffle" | "true"
-                  | "where"
-soft_kw         ::= "action" | "actions" | "allow" | "back" | "button" | "by"
-                  | "cell" | "clockwise" | "component" | "confirm"
-                  | "count_only" | "counterclockwise" | "def" | "do" | "drag"
-                  | "each" | "edge" | "enum" | "events" | "extends"
-                  | "fallback" | "flow" | "fn" | "from" | "game" | "graph"
-                  | "grid" | "hex" | "hidden" | "label" | "layout" | "list"
-                  | "look" | "map" | "of" | "on" | "once" | "option"
-                  | "owner_only" | "part" | "per" | "phase" | "pick"
-                  | "player" | "prompt" | "props" | "public" | "radius"
-                  | "rank" | "refill" | "repeat" | "rounds" | "rules"
-                  | "select" | "setup" | "simultaneous" | "skip" | "slots"
-                  | "stack" | "tap" | "to" | "turn" | "turns" | "until" | "up"
-                  | "var" | "view" | "when" | "winner" | "zone"
+                  | "until" | "where"
+soft_kw         ::= gesture_kw
+                  | other_soft_kw
+gesture_kw      ::= "button" | "drag" | "select" | "tap"
+other_soft_kw   ::= "action" | "actions" | "allow" | "back" | "by" | "cell"
+                  | "clockwise" | "component" | "confirm" | "count_only"
+                  | "counterclockwise" | "def" | "do" | "each" | "edge"
+                  | "enum" | "events" | "extends" | "fallback" | "flow" | "fn"
+                  | "from" | "game" | "graph" | "grid" | "hex" | "hidden"
+                  | "label" | "layout" | "list" | "look" | "map" | "of" | "on"
+                  | "once" | "option" | "owner_only" | "part" | "per"
+                  | "phase" | "pick" | "player" | "prompt" | "props"
+                  | "public" | "radius" | "rank" | "refill" | "repeat"
+                  | "rounds" | "rules" | "setup" | "simultaneous" | "skip"
+                  | "slots" | "stack" | "to" | "turn" | "turns" | "up" | "var"
+                  | "view" | "when" | "winner" | "zone"
 name_list       ::= name ( "," name )*
 
 /* ---------------------------------------------------------------- File */
@@ -115,12 +119,13 @@ setup_decl      ::= "setup" ":" block
 
 /* ---------------------------------------------------------------- Types */
 
-type            ::= base_type [ "?" ]
-base_type       ::= name
-                  | int_lit ".." int_lit
+type            ::= atom_type [ "?" ]
                   | "list" "of" type
                   | "set" "of" type
-                  | "map" type "to" type
+                  | "map" atom_type "to" type
+atom_type       ::= name
+                  | int_lit ".." int_lit
+                  | "(" type ")"
 int_lit         ::= [ "-" ] INT
 
 typed_params    ::= typed_param ( "," typed_param )*
@@ -278,8 +283,8 @@ view_item       ::= layout_decl
                   | prompt_decl
 
 layout_decl     ::= "layout" ":" NEWLINE INDENT layout_node DEDENT
-layout_node     ::= any_name [ "(" [ arg_list ] ")" ] [ "as" name ] NEWLINE
-                  | any_name [ "(" [ arg_list ] ")" ] [ "as" name ] ":" layout_children
+layout_node     ::= name [ "(" [ arg_list ] ")" ] [ "as" instance_name ] NEWLINE
+                  | name [ "(" [ arg_list ] ")" ] [ "as" instance_name ] ":" layout_children
                   | "for" "each" name "in" expr ":" layout_children
                   | "if" expr ":" layout_children [ "else" ":" layout_children ]
 layout_children ::= NEWLINE INDENT layout_node+ DEDENT
@@ -296,7 +301,7 @@ gesture         ::= "tap" source
                   | "drag" source "to" source
                   | "select" source "," "confirm" expr
                   | "button" expr
-                  | name "." any_name "(" [ name_list ] ")"
+                  | instance_name "." any_name "(" [ name_list ] ")"
 source          ::= [ name "in" ] range_expr
 action_call     ::= name [ "(" [ arg_list ] ")" ]
 

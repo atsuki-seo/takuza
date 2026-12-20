@@ -1,7 +1,7 @@
 import re
 import sys
 
-from lark import Lark
+from lark import Lark, Tree
 from lark.exceptions import UnexpectedInput
 from lark.indenter import Indenter
 
@@ -35,7 +35,19 @@ class KomajiIndenter(Indenter):
 def parser(grammar_path):
     grammar = ebnf_to_lark(open(grammar_path, encoding='utf-8').read())
     return Lark(grammar, start='file', parser='earley', lexer='basic',
-                postlex=KomajiIndenter(), ambiguity='resolve')
+                postlex=KomajiIndenter(), ambiguity='explicit')
+
+
+def ambiguities(tree):
+    found = []
+    stack = [tree]
+    while stack:
+        t = stack.pop()
+        if isinstance(t, Tree):
+            if t.data == '_ambig':
+                found.append(t)
+            stack.extend(t.children)
+    return found
 
 
 def main(argv):
@@ -51,15 +63,21 @@ def main(argv):
         if not src.endswith('\n'):
             src += '\n'
         try:
-            p.parse(src)
-            ok = True
+            tree = p.parse(src)
+            amb = ambiguities(tree)
+            ok = not amb
             detail = ''
+            if amb:
+                first = amb[0]
+                rules = sorted({c.data for c in first.children if isinstance(c, Tree)})
+                detail = f': ambiguous, {len(amb)} place(s), first between {rules}'
         except UnexpectedInput as e:
             ok = False
             detail = f':{e.line}:{e.column}\n{e.get_context(src)}{str(e).splitlines()[0]}'
         good = ok != expect_fail
         wrong += not good
-        print(f"{'OK  ' if good else 'BAD '} {'parsed' if ok else 'rejected'} {f}{'' if good else detail}")
+        state = 'parsed' if ok else ('ambiguous' if detail.startswith(': ambiguous') else 'rejected')
+        print(f"{'OK  ' if good else 'BAD '} {state} {f}{'' if good else detail}")
     print(f'{len(files) - wrong}/{len(files)} as expected')
     return 1 if wrong else 0
 

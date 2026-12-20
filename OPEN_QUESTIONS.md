@@ -53,7 +53,7 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 ### Keywords
 
 - **Status.** Changed in 0.2.
-- **Choice.** 27 reserved keywords: the words that can appear in an expression or start a statement. The other keywords are contextual and are names everywhere else. Every word, reserved or not, can be a field, member, prop, named-argument, phase, trigger, or event name. SPEC.md section 3.5.
+- **Choice.** 28 reserved keywords: the words that can appear in an expression or start a statement. The other keywords are contextual and are names everywhere else. Every word, reserved or not, can be a field, member, prop, named-argument, phase, trigger, or event name. SPEC.md section 3.5.
 - **Why.** The first draft reserved all 95 keywords. Parsing the examples against the grammar found clashes with natural names: `label`, `flow`, `turn`, `rank`, `reveal`, and `slots`. The independent review found more in the spec text: `.zone`, `.cell`, `shuffle`, `reveal`, and `roll`. With contextual keywords, `rank: 1..10` and `phase reveal:` are valid again, and the examples use them.
 - **Cost.** The parser decides keywords from the position, so error messages need care at the boundary. `tools/grammar_cases/` holds accepted and rejected cases for that boundary.
 - **Alternatives.** Reserve every keyword, as draft 0.1 did.

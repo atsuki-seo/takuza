@@ -1,0 +1,9 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  var n: int = 0
+
+  def f():
+    let reveal = ask current: pick 1 from players

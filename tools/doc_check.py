@@ -57,7 +57,7 @@ def check_keywords(root):
         m = re.search(rf'(?m)^{name}\s*::=(.*?)(?=^\S)', g + '\nend', flags=re.S)
         return set(re.findall(r'"([a-z_]+)"', m.group(1)))
 
-    hard, soft = rule('hard_kw'), rule('soft_kw')
+    hard, soft = rule('hard_kw'), rule('gesture_kw') | rule('other_soft_kw')
     used = set(re.findall(r'"([a-z_]+)"', g))
     problems = []
     for label, a, b in [('SPEC reserved vs grammar hard_kw', spec_hard, hard),
@@ -69,6 +69,30 @@ def check_keywords(root):
     loose = used - hard - soft
     if loose:
         problems.append(f'quoted in grammar but in neither list: {sorted(loose)}')
+    return problems
+
+
+def code_rows(path, columns):
+    rows = {}
+    for line in open(path, encoding='utf-8'):
+        m = re.match(r'^\| `([EW]\d{4})` \|(.*)$', line)
+        if m:
+            cells = [c.strip() for c in m.group(2).split('|')]
+            rows[m.group(1)] = cells[columns]
+    return rows
+
+
+def check_error_tables(root):
+    spec = code_rows(os.path.join(root, 'spec/SPEC.md'), 0)
+    checker = code_rows(os.path.join(root, 'spec/CHECKER.md'), 1)
+    problems = []
+    for code in sorted(set(spec) | set(checker)):
+        if code not in checker:
+            problems.append(f'error code {code} is in SPEC.md section 17 but not in CHECKER.md section 12')
+        elif code not in spec:
+            problems.append(f'error code {code} is in CHECKER.md section 12 but not in SPEC.md section 17')
+        elif spec[code] != checker[code]:
+            problems.append(f'error code {code} has different wording in SPEC.md and CHECKER.md')
     return problems
 
 
@@ -100,7 +124,7 @@ def check_ir_json(root):
 
 
 def main(root):
-    problems = check_links(root) + check_keywords(root)
+    problems = check_links(root) + check_keywords(root) + check_error_tables(root)
     ir_problems, n = check_ir_json(root)
     problems += ir_problems
     for p in problems:

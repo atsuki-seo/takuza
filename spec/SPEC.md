@@ -128,7 +128,7 @@ Komaji has two kinds of keywords.
 
 ```
 and as ask draw elif else end false for if in is let match move none not or
-put random remove reveal roll set shuffle true where
+put random remove reveal roll set shuffle true until where
 ```
 
 **Contextual keywords** are keywords only in the place where the grammar uses them. Everywhere else they are ordinary names, so `rank`, `turn`, `label`, and `phase` can be field or variable names.
@@ -139,10 +139,12 @@ count_only counterclockwise def do drag each edge enum events extends
 fallback flow fn from game graph grid hex hidden label layout list look map
 of on once option owner_only part per phase pick player prompt props public
 radius rank refill repeat rounds rules select setup simultaneous skip slots
-stack tap to turn turns until up var view when winner zone
+stack tap to turn turns up var view when winner zone
 ```
 
-Some names are never read as bare names in an expression, so even a reserved keyword is allowed there: field names, member names after `.` and `?.`, named-argument and prop names, phase names, trigger names, event names, ask labels, and language codes. `phase reveal:` and `.set` are valid.
+Some names are never read as bare names in an expression, so even a reserved keyword is allowed there: field names, member names after `.` and `?.`, named-argument names, the prop names of built-in parts, phase names, trigger names, event names, and language codes. `phase reveal:` and `.set` are valid. A custom part prop is read as a bare name in `fallback:`, so its name can be neither a reserved keyword (`E0107`) nor a built-in name (`E0103`).
+
+In a view, `tap`, `drag`, `select`, and `button` cannot name a part instance, because `on tap.x()` would read two ways.
 
 The lexer does not know which words are keywords. The parser decides from the position. [grammar.ebnf](grammar.ebnf) marks each position with `name`, which accepts contextual keywords, or `any_name`, which accepts every word.
 
@@ -353,7 +355,7 @@ zone map: graph City of Train, public:
   edge osaka, kobe
 ```
 
-`refill from Z` applies to a `stack`. When a `draw` finds the stack empty, the engine moves every piece of `Z` into the stack and shuffles it, then continues the draw.
+`refill from Z` applies to a `stack`. When a `draw` finds the stack empty, the engine moves every piece of `Z` into the stack and shuffles it, then continues the draw. When `Z` is empty too, the draw stops without a shuffle.
 
 Every zone declares exactly one visibility. The sizes `N`, `W`, `H`, and `R` are integer literals, so the shape of every zone is known before the game starts.
 
@@ -469,7 +471,7 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | --- | --- | --- | --- |
 | `players` | `list of Player` | rules, view | All players, in seat order. |
 | `player_count` | `int` | rules, view | The number of players. |
-| `current` | `Player` | rules, view | The player whose turn it is, or the actor of a simultaneous action ([section 9.3](#93-simultaneous-actions)). The checker reports `E0301` where no current player exists: in `setup`, in a flow `do` block, in an `end when` clause, in `skip when`, and in procedures called from those. In a view, `current` has type `Player?`. |
+| `current` | `Player` | rules, view | The player whose turn it is, or the actor of a simultaneous action ([section 9.3](#93-simultaneous-actions)). The checker reports `E0301` where no current player exists: in `setup`, in a flow `do` block, in an `end when` clause, in a variable initializer, in every flow expression (`skip when`, `until`, `rounds N`, `turns from E`, `for S`), in functions that a view calls, and in procedures called from those. In a view, `current` has type `Player?`. |
 | `turn_number` | `int` | rules, view | The number of turns started since the game began. It is 1 during the first turn. |
 | `round_number` | `int` | rules, view | The iteration count of the innermost running `rounds` node, starting at 1. It is 0 outside every `rounds` node. |
 | `flow_done` | `bool` | rules | `true` after the flow has finished. |
@@ -726,7 +728,7 @@ The engine advances on its own until it needs a player. That place is a decision
 | Ask decision | The asked player | Every valid answer to the ask. |
 | Simultaneous decision | Every participant, until the node reveals | Every legal invocation of the listed simultaneous actions. |
 
-A move is one of: `act(action, args)` for a turn decision, `answer(ask, choice)` for an ask, and `submit(action, args)` for a simultaneous decision. Each move carries the sequence number of the decision it answers. The engine rejects a move whose number is stale, so a repeated or delayed message has no effect.
+A move is one of: `act(action, args)` for a turn decision, `answer(ask, choice)` for an ask, and `submit(action, args)` for a simultaneous decision. Each move carries the sequence number of the decision it answers. The engine rejects a move whose number is stale, so a repeated or delayed message has no effect. A `submit` also carries the submitter's own counter, which starts at 1 in each simultaneous node and grows with each submission. The engine ignores a `submit` whose counter is not above the last accepted one, so a delayed copy of an old submission cannot replace a newer one.
 
 ### 12.3 The history
 
@@ -846,7 +848,9 @@ The engine removes every branch that has no leaf. So a highlighted element alway
 | `pick N from S` | Every `N`-element combination of `S`. |
 | `pick a..b from S`, `pick up to N from S` | Every combination with a size in the range. |
 
-An implementation may evaluate a conjunct of `where` or `when` as soon as the parameters it reads are bound, but the result must equal the full product filtered by every condition. Inside a resolution, the step count follows the canonical evaluation of [SEMANTICS.md](SEMANTICS.md), so early evaluation must not change it. A rule fault while the engine builds a move tree stops the match as faulted.
+An implementation may evaluate a conjunct of `where` or `when` as soon as the parameters it reads are bound, but the result must equal the full product filtered by every condition. Inside a resolution, the step count follows the canonical evaluation of [SEMANTICS.md](SEMANTICS.md), so early evaluation must not change it.
+
+A rule fault while the engine evaluates one candidate, in its domain, its `where` filter, or `when`, makes that candidate not legal. The engine records the fault in the match diagnostics and goes on. This holds the same way in the canonical search, in move tree pages, and in move validation. So a player cannot stop a match by sending a move whose check would fault.
 
 ### 13.3 Canonical order
 
@@ -894,6 +898,10 @@ The server gives a piece a new handle for a viewer each time one of these happen
 
 A handle carries the component type of its piece and the public fields, so the client can choose the `back` look. A zone that holds several component types therefore shows which type each hidden piece is, as differently backed cards do at a real table.
 
+A piece held in a variable, a field, or an event parameter is projected by its own rule. If the viewer can see the piece, the value is its id. Otherwise the value is an opaque token made for this value and this viewer, which never equals a zone handle. A piece in a `count_only` zone and a removed piece project as such a token too. So a public variable that points at a card cannot be used to follow the card through a shuffle.
+
+A client may name a piece by its id only while that viewer sees the piece as an id. The engine rejects a move that names any other piece by id, and the rejection says no more than that the move is not legal.
+
 This rule lets the client animate every movement while preventing tracking. A viewer can follow "the card my opponent just drew" while it stays in their hand, as at a real table. A viewer cannot follow a card through a shuffle, because the handles after a shuffle are new and unrelated.
 
 ### 14.4 Events and log in projections
@@ -903,11 +911,12 @@ The server projects each event for each viewer.
 - A move event names the piece by its id or handle, as the viewer saw it before and after the move. A piece drawn from a hidden deck into the viewer's own hand arrives as a handle leaving the deck and an id entering the hand. The client shows this as a card flipping into the hand.
 - A `count_only` zone takes part in events only as a count change.
 - The engine builds the log from projected events. Each player's log shows only what that player could see.
+- Each viewer's stream numbers its own events without gaps. A viewer cannot tell from the numbering that events went to other viewers.
 
 ### 14.5 Decisions in projections
 
 - Every viewer sees which players the engine is waiting for.
-- Only the answering player receives the record of an answer. Other players see its effects through events.
+- Every viewer receives the record of an answer. Each chosen element is projected for that viewer: an enum member, a number, or a player as itself, and a piece by the rule above. So other players learn which handle was chosen, never a hidden face.
 - Only the deciding player sees the ask name, its prompt, its options, and its legal move tree. Other players see "waiting for Alice". So the choice of which ask to show does not leak which branch of an effect is running.
 - Every player can see when a turn ends because the player had no legal move, and when a player is left out of a simultaneous node, as at a real table. The checker warns (`W0804`) when either fact depends on hidden information.
 - In a simultaneous node, every viewer sees who has submitted. Only the submitter sees their own submission before the reveal, including each replacement.
@@ -1042,7 +1051,7 @@ on dial.commit(n) -> bid(n)
 
 A source `S` is an expression of pieces or cells, and a zone stands for its elements ([section 4.8](#48-zones-as-collections)). An element counts as part of a source only where a part in the layout displays it.
 
-Two cases need a rule:
+These cases need a rule:
 
 - When the target of `drag` is a container zone written without a name, such as `to order_discard`, the whole area of every part that displays that zone takes the drop, even when the zone is empty.
 - When one tap lands on a piece that sits on a cell, and both a binding on the piece and a binding on the cell are live, the binding on the piece wins.
@@ -1224,7 +1233,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0004` | The header or the file structure is wrong: a missing or unknown header key, a bad value, no `flow` or two, or two `setup` blocks. |
 | `E0101` | `rules` names something that only views can see. |
 | `E0102` | A name is unknown. |
-| `E0103` | A declaration shadows a built-in name, or uses the name of a built-in member such as `seat`, `location`, or `top`. |
+| `E0103` | A declaration shadows a built-in name. A per-player variable or zone, a component field, or a cell field has the name of a built-in member of its owner, such as `seat`, `location`, or `top`. A custom part prop has a built-in name. |
 | `W0106` | An identifier mixes scripts. |
 | `E0104` | A bare enum member name is ambiguous, or an enum member has the name of a declaration in the `rules` namespace. |
 | `E0105` | Two declarations in one namespace have the same name. |
@@ -1256,7 +1265,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0802` | An action's or ask's options depend on information the deciding player cannot see. |
 | `E0803` | A view calls a rules function that reads non-public state. |
 | `E0805` | A global variable is declared `owner_only`. |
-| `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move, whether a player is left out of a simultaneous node, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. |
+| `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move, whether a player is left out of a simultaneous node, whether a simultaneous submission becomes void, or any flow expression, such as `repeat until`, `skip when`, `end when`, `rounds N`, `actions: N`, or `turns from E`. Other players can see each of these. |
 | `E0901` | A layout uses an unknown slot. |
 | `W0902` | An action has no gesture binding and no generated binding can reach it. |
 | `E0903` | A view with `extends` declares something other than `layout`. |

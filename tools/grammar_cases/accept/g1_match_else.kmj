@@ -1,0 +1,13 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  var n: int = 0
+
+  setup:
+    match n:
+      a, b:
+        remove x
+      else:
+        remove y
