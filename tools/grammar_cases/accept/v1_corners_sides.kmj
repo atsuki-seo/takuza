@@ -1,0 +1,44 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  enum Spot: a, b, c
+
+  component Town:
+    owner: Player
+
+  component Road:
+    owner: Player
+
+  zone land: hex radius 1 of Town, public:
+    cell var corners: int = 0
+    corners of Town:
+      cell var port: bool = false
+    sides of Road
+
+  zone map: graph Spot of Town, public:
+    edge a, b in road
+    edge b, c in sea
+    edge a, c
+
+  fn ends(s: Side of land) -> list of Corner of land = corners(s)
+
+  fn near(k: Corner of land) -> list of Corner of land = adjacent(k) where .empty
+
+  fn by_sea(c: Cell of map) -> list of Cell of map = adjacent(c, sea)
+
+  flow:
+    turns from players[0]:
+      allow: build
+
+  action build(e in land.sides where .empty and any(corners(it), .top?.owner == current)):
+    do:
+      move first(current.roads) to e
+
+  per player:
+    zone roads: set of Road, public
+
+view:
+  look Corner of land as Tile(image: "art/corner.png")
+  on tap e in land.sides -> build(e)

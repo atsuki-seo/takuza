@@ -36,7 +36,7 @@ export type Brand<T, B extends string> = T & { readonly [brand]: B };
  * | `color` | {@link CssColor} |
  * | enum `E` | the member name, as a string literal union |
  * | `Player` | {@link PlayerRef} |
- * | `Cell`, `Cell of Z` | {@link CellRef} |
+ * | `Cell`, `Cell of Z`, `Corner of Z`, `Side of Z` | {@link CellRef} |
  * | component `T` | {@link PieceRef} |
  * | `T?` | `T \| null` |
  * | `list of T`, `set of T` | `readonly T[]`, a set in iteration order |
@@ -143,7 +143,9 @@ export interface ZoneRef {
 export type CellPosition =
   | { readonly kind: "grid"; readonly x: number; readonly y: number }
   | { readonly kind: "hex"; readonly q: number; readonly r: number }
-  | { readonly kind: "graph"; readonly node: string };
+  | { readonly kind: "graph"; readonly node: string }
+  /** A corner or a side of a hex zone: its index among the corners or sides of the first hex cell that has it (SEMANTICS.md section 1.4). */
+  | { readonly kind: "corner" | "side"; readonly q: number; readonly r: number; readonly index: number };
 
 /** A cell of a spatial zone, with its cell fields. */
 export interface CellRef<F extends object = FieldValues> {

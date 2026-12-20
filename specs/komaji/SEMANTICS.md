@@ -67,6 +67,13 @@ A cell is a zone instance and a cell index. The cell index counts cells in canon
 | `hex radius R` | `(q, r)` with `abs(q) <= R`, `abs(r) <= R`, `abs(q + r) <= R` | Rows by ascending `r` from `-R` to `R`. In each row, `q` ascends from `max(-R, -R - r)` to `min(R, R - r)`. The index counts cells in that order from 0. |
 | `graph E` | One per member of `E` | The member index |
 
+**Corners and sides.** A hex zone that declares `corners` or `sides` has more cells after its hex cells: its corners, then its sides. The six directions of a hex position, in order, are `d0 = (1, 0)`, `d1 = (1, -1)`, `d2 = (0, -1)`, `d3 = (-1, 0)`, `d4 = (-1, 1)`, and `d5 = (0, 1)`. Corner `i` of position `h` is the point where `h`, `h + d(i)`, and `h + d(i + 1)` meet, with `i + 1` taken mod 6. Side `i` of `h` is where `h` and `h + d(i)` meet. A corner or side exists when at least one of its positions is a cell of the zone. So a zone of radius `R` has `6(R + 1)²` corners and `3(R + 1)(3R + 2)` sides. The engine numbers them by visiting the hex cells in canonical order, and for each its corners, or its sides, `0` to `5`. Each one not yet numbered takes the next index. The first corner takes the index after the last hex cell, and the first side the index after the last corner.
+
+- Side `i` of `h` has the ends corner `i - 1` and corner `i` of `h`, with `i - 1` taken mod 6. Two corners are adjacent when they are the two ends of one side. Two sides are adjacent when they share an end.
+- `corners(c)` of a hex cell lists its corners `0` to `5`, and `sides(c)` its sides `0` to `5`, in that order. `corners(s)` of a side lists its two ends, and `sides(k)` of a corner lists the two or three sides that end at it, by ascending index.
+
+**Edge sets.** An `edge A, B in E` line also puts the edge in edge set `E`. `adjacent(c, E)` uses only the edges of `E`. Every other adjacency of a graph zone uses every edge.
+
 Adjacency is the adjacency of [SPEC.md section 5.3](SPEC.md#53-zones). Grid cell `(x, y)` is adjacent to `(x ± 1, y)` and `(x, y ± 1)`. Hex cell `(q, r)` is adjacent to `(q + 1, r)`, `(q - 1, r)`, `(q, r + 1)`, `(q, r - 1)`, `(q + 1, r - 1)`, and `(q - 1, r + 1)`. Only cells inside the zone count. A graph node is adjacent to the nodes that share an `edge` line with it, as `ZoneDecl.edges` lists them ([ir-schema.md section 5](ir-schema.md#5-declarations)). The adjacency list of a cell is sorted by cell index and has no duplicates.
 
 ## 2. State
@@ -146,7 +153,7 @@ enum Zone {
     Stack(Vec<u32>),             // piece ids, bottom first
     Set(Vec<u32>),               // piece ids, arrival order
     Slots(Vec<Option<u32>>),     // exactly N entries, slot 0 first
-    Spatial(Vec<Cell>),          // every cell, canonical order
+    Spatial(Vec<Cell>),          // every cell, canonical order, then the corners and the sides of a hex zone
 }
 struct Cell { pieces: Vec<u32>, fields: Vec<Value> }   // pieces bottom first, fields in cell_fields order
 ```
@@ -364,7 +371,7 @@ Element charges of statements are in [section 5.3](#53-statements). Raising an e
 | `Range` | Evaluate `lo`, then `hi`. The `List` of integers from `lo` to `hi` ascending, empty when `hi < lo`. |
 | `Cond` | Evaluate `cond`, then only the chosen branch. |
 | `Filter` | Evaluate `src`. For each element in order, charge 1, bind the lambda parameter to it, and evaluate the body. The result is the `List` of the elements whose body gave true. |
-| `Elements` | A container zone gives its pieces in zone order: a stack bottom first, a set in arrival order, slots in slot order without empty slots. A spatial zone gives its cells in canonical order. A cell gives its pieces bottom first. The result is a `List`. |
+| `Elements` | A container zone gives its pieces in zone order: a stack bottom first, a set in arrival order, slots in slot order without empty slots. A spatial zone gives its cells in canonical order, without the corners and sides of a hex zone. A cell gives its pieces bottom first. The result is a `List`. |
 | `ToSet` | A `Set` built by adding each element in order. Duplicates after the first are dropped. |
 | `MapFill` | Evaluate `value` once. A `Map` with that value at every key. |
 | `Call` | Evaluate the arguments in order. Push one lambda binding per parameter, evaluate the body, and pop them. The current player stays the same. |
@@ -382,7 +389,8 @@ Members:
 | cell | `x`, `y`, `q`, `r`, `node` | The coordinates of [section 1.4](#14-seats-zone-instances-and-cells). `node` is an `Enum`. |
 | zone | `count`, `empty` | The number of pieces, on all cells for a spatial zone, and whether it is 0. |
 | zone | `pieces` | `List` of all pieces in zone order. For a spatial zone, the pieces of each cell in cell order. |
-| zone | `cells` | `List` of all cells in canonical order. |
+| zone | `cells` | `List` of all cells in canonical order. On a hex zone, the hex cells only. |
+| zone | `corners`, `sides` | `List` of the corner cells or the side cells, by ascending index. |
 | zone | `top` | The top piece of a stack, or `None`. |
 | list, set, map | `count` | The number of elements. A map has one per key. |
 | player | `seat` | `Int` of the seat. |
@@ -420,7 +428,8 @@ The collection argument of a built-in is evaluated first, in the enclosing scope
 | `can_act(A, p)` | Runs `search` of [section 8.2](#82-domains-and-the-canonical-search) for action `A` with `p` as the current player, and is true when it finds a legal move. Candidate faults remove candidates as in that section. | The steps that the search charges |
 | `others(p)` | Seats `p + 1` to `n - 1`, then `0` to `p - 1`. | `n - 1` |
 | `left_of(p)`, `right_of(p)` | Seat `(p + 1) mod n` and seat `(p + n - 1) mod n`. | 0 |
-| `adjacent(c)` | The adjacency list of `c` ([section 1.4](#14-seats-zone-instances-and-cells)). | The number of cells returned |
+| `adjacent(c)`, `adjacent(c, E)` | The adjacency list of `c`, or of `c` in edge set `E` ([section 1.4](#14-seats-zone-instances-and-cells)). | The number of cells returned |
+| `corners(x)`, `sides(x)` | The lists of [section 1.4](#14-seats-zone-instances-and-cells). | The number of cells returned |
 | `lines(z, n)` | See below. | `n` times the number of lines |
 | `groups(S)` | See below. | `S.count` plus the sum of the adjacency list sizes of the cells of `S` |
 | `connected(a, b, S)` | Whether `a` and `b` are in one group of `groups(S)`. The fault `CellArgs` when `a` or `b` is not in `S`. | As `groups(S)` |
@@ -439,9 +448,9 @@ The collection argument of a built-in is evaluated first, in the enclosing scope
 
 `between(a, b)` takes the steps `d = b - a`, as `(dx, dy)` on a grid or `(dq, dr)` on a hex zone. On a grid, `a` and `b` share a line when `dx == 0`, `dy == 0`, or `abs(dx) == abs(dy)`. On a hex zone, they share an axis when `dq == 0`, `dr == 0`, or `dq == -dr`. Then the result is the cells `a + k * (sgn(dx), sgn(dy))`, or the same with `dq` and `dr`, for `k` from 1 to `n - 1`, where `n` is the larger of the absolute steps. Otherwise, and when `a == b`, the result is empty. Cells of different zone instances are the fault `CellArgs`. A graph zone is `E0201`, so no rule reaches one.
 
-`distance(a, b)` on a graph zone runs a breadth-first search from `a`. It takes cells from a first-in, first-out queue, and adds each cell of the adjacency list that it has not seen. The result is the number of edges from `a` to `b` on the path it finds, which is a shortest path. When the queue empties before it reaches `b`, the result is the fault `CellArgs`.
+`distance(a, b)` on a graph zone, and between two corners or two sides, runs a breadth-first search from `a`. It takes cells from a first-in, first-out queue, and adds each cell of the adjacency list that it has not seen. The result is the number of edges from `a` to `b` on the path it finds, which is a shortest path. When the queue empties before it reaches `b`, the result is the fault `CellArgs`.
 
-`longest_trail(S, P)` drops duplicate cells of `S`, keeping the first, and returns 0 when `S` is empty. Otherwise it runs a depth-first search. It starts a trail at each cell of `S` in order. It extends a trail by each cell of the adjacency list of its last cell that is in `S` and not on the trail, in adjacency order. Before it extends a trail of two or more cells, it evaluates `P` with the last cell as the subject, because that cell would then lie between the ends, and it does not extend when `P` is false. The result is the largest number of cells on any trail. Cells of more than one zone instance are the fault `CellArgs`.
+`longest_trail(S, P)` drops duplicate cells of `S`, keeping the first, and returns 0 when `S` is empty. Otherwise it runs a depth-first search. It starts a trail at each cell of `S` in order. It extends a trail by each cell of the adjacency list of its last cell that is in `S` and not on the trail, in adjacency order. Before it extends a trail of two or more cells, it evaluates `P` with the last cell as the subject, because that cell would then lie between the ends, and it does not extend when `P` is false. On sides, the search tracks the corner by which the trail entered its last side. It extends only by sides at the other end of that side, the joint, and evaluates `P` on the joint instead. A trail of one side may leave by either end. The result is the largest number of cells on any trail. Cells of more than one zone instance are the fault `CellArgs`.
 
 ### 4.5 Integers
 
@@ -1239,7 +1248,7 @@ fn init(ir: &Ir, options: &Options, seed: [u8; 32]) -> Result<(State, Vec<Record
     let mut cx = Cx::new(max_steps());
     let mut s = State { format: 1, player_count, options: option_values(ir, options),
                         status: Running, rng: Rng { key: seed, position: 0 }, ..empty };
-    create_zones(&mut s, &mut cx)?;             // canonical order, each cell field default evaluated once per instance
+    create_zones(&mut s, &mut cx)?;             // canonical order, each cell field default evaluated once per instance, also for corners and sides
     for slot in variable_slots() {              // canonical variable slot order
         let v = eval(&slot.decl.init, no_current)?;
         s.vars.push(coerce(&slot.decl.t, v, &slot.decl.id, &mut cx.diagnostics)?);

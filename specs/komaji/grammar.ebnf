@@ -35,7 +35,8 @@ soft_kw         ::= gesture_kw
                   | other_soft_kw
 gesture_kw      ::= "button" | "drag" | "select" | "tap"
 other_soft_kw   ::= "action" | "actions" | "after" | "allow" | "back" | "by" | "cell"
-                  | "clockwise" | "component" | "confirm" | "count_only"
+                  | "clockwise" | "component" | "confirm" | "corners"
+                  | "count_only"
                   | "counterclockwise" | "def" | "do" | "each" | "edge"
                   | "enum" | "events" | "extends" | "fallback" | "flow" | "fn"
                   | "free" | "from" | "game" | "graph" | "grid" | "hex" | "hidden"
@@ -43,7 +44,7 @@ other_soft_kw   ::= "action" | "actions" | "after" | "allow" | "back" | "by" | "
                   | "once" | "option" | "owner_only" | "part" | "pass" | "per"
                   | "phase" | "pick" | "player" | "prompt" | "props"
                   | "public" | "radius" | "rank" | "refill" | "repeat"
-                  | "rounds" | "rules" | "score" | "setup" | "simultaneous" | "skip"
+                  | "rounds" | "rules" | "score" | "setup" | "sides" | "simultaneous" | "skip"
                   | "slots" | "stack" | "strict" | "to" | "turn" | "turns" | "up" | "var"
                   | "view" | "when" | "winner" | "zone"
 name_list       ::= name ( "," name )*
@@ -108,7 +109,9 @@ visibility      ::= "public"
                   | "owner_only"
                   | "count_only"
 zone_item       ::= "cell" field_decl
-                  | "edge" name "," name NEWLINE
+                  | "edge" name "," name [ "in" name ] NEWLINE
+                  | "corners" "of" type_union zone_tail
+                  | "sides" "of" type_union zone_tail
                   | label_line
 
 var_decl        ::= "var" name ":" type "=" expr [ "," visibility ] NEWLINE

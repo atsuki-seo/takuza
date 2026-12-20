@@ -356,9 +356,10 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Corners, sides, and edge sets
 
-- **Status.** Open.
-- **Choice.** Corner and side cells for hex zones, and named edge sets for graph zones. Source: [gap summary S17](../research/gaps/summary.md#s17).
-- **Alternatives.** Keep enums and extra graph zones that stand for corners, sides, and second adjacencies.
+- **Status.** Changed in 0.3.
+- **Choice.** A hex zone may declare `corners of T` and `sides of T`. `Z.corners` and `Z.sides` are then cells of types `Corner of Z` and `Side of Z`. They hold pieces, take cell fields of their own block, and are adjacent by sides and by corners. `corners(x)` and `sides(x)` lead between hexes, corners, and sides. A graph zone may put an edge in a named set with `edge A, B in E`, and `adjacent(c, E)` follows only that set. The `Graph` part can draw one set with `edges:`. [SPEC.md section 4.5](../../specs/komaji/SPEC.md#45-cells), [section 5.3](../../specs/komaji/SPEC.md#53-zones), and [builtin-parts.md](../../specs/komaji/builtin-parts.md#graph). Source: [gap summary S17](../research/gaps/summary.md#s17).
+- **Why.** Catan-like boards build on corners and sides, and a war game moves armies and fleets over one map. Enums of corners and paths and a second empty zone stood for both, with over a hundred `edge` lines. The decision wrote `edge a - b in sea` and `adjacent(c, Z, sea)`. Draft 0.3 keeps the comma of `edge A, B`, so no existing line changes, and leaves out `Z`, because `c` already names its zone.
+- **Alternatives.** Keep enums and extra graph zones that stand for corners, sides, and second adjacencies. Or let a graph zone name an enum of edge kinds, with one kind on each edge.
 
 ### Orders for each unit
 

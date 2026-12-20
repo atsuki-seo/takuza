@@ -135,10 +135,10 @@ put random remove reveal roll set shuffle true until where
 
 ```
 action actions after allow back button by cell clockwise component confirm
-count_only counterclockwise def do drag each edge enum events extends
+corners count_only counterclockwise def do drag each edge enum events extends
 fallback flow fn free from game graph grid hex hidden label layout list look map
 of on once option owner_only part pass per phase pick player prompt props public
-radius rank refill repeat rounds rules score select setup simultaneous skip slots
+radius rank refill repeat rounds rules score select setup sides simultaneous skip slots
 stack strict tap to turn turns up var view when winner zone
 ```
 
@@ -275,6 +275,18 @@ A spatial zone (`grid`, `hex`, `graph`) is made of cells. A cell holds any numbe
 
 A zone can declare variable fields on its cells, such as `cell var blocked: bool = false`.
 
+A `hex` zone can also have cells on the corners and on the sides of its hexes, when its block declares them:
+
+```
+zone land: hex radius 2 of Robber, public:
+  cell var terrain: Terrain = desert
+  corners of Settlement or City:
+    cell var harbor: Harbor = no_harbor
+  sides of Road
+```
+
+A corner lies where three hex positions meet, and a side where two meet. Positions outside the zone count, so the corners and sides along the border exist too. `land.corners` and `land.sides` are these cells, in canonical order. A corner or side holds pieces of the components that its line names, and has the cell fields of its own block. `Corner of Z` and `Side of Z` are their types. They have the members that every cell has and no coordinates. Two corners are adjacent when one side joins them, and two sides are adjacent when they share a corner. `corners(x)` and `sides(x)` lead from one kind to another ([section 6.5](#65-built-in-functions)), and [SEMANTICS.md](SEMANTICS.md) fixes the order of each.
+
 ### 4.6 Optional types
 
 `T?` is the type of a value that is either a `T` or `none`. Use `?.` to read a member of an optional value: `c.top?.owner` is `none` when `c.top` is `none`. Plain `.` on a `T?` is a type error (`E0201`). The comparison `x == none` tests for `none`.
@@ -296,7 +308,7 @@ All collections are finite, because every value the engine creates is finite. `s
 A zone is a place that holds pieces. A zone value is a reference to a zone, such as `deck` or `p.hand`. Where an expression needs a collection, a zone stands for its elements:
 
 - A container zone (`stack`, `set`, `slots`) stands for its pieces, in zone order.
-- A spatial zone (`grid`, `hex`, `graph`) stands for its cells, in canonical order ([section 5.3](#53-zones)).
+- A spatial zone (`grid`, `hex`, `graph`) stands for its cells, in canonical order ([section 5.3](#53-zones)). A hex zone stands for its hex cells, without its corners and sides.
 - A cell stands for its pieces.
 
 So `pick 1 from market` picks a piece and `place(c in board where .empty)` ranges over cells. Members of the zone itself come before this rule: `market.count` is the number of pieces in `market`, and `board.count` is the number of pieces on all cells of `board`.
@@ -305,8 +317,9 @@ So `pick 1 from market` picks a piece and `place(c in board where .empty)` range
 | --- | --- | --- |
 | `.count` | all | The number of pieces. |
 | `.empty` | all | `true` when the zone holds no piece. |
-| `.pieces` | all | All pieces, in zone order. On a spatial zone, the pieces of every cell in cell order. |
-| `.cells` | spatial | All cells, in canonical order. |
+| `.pieces` | all | All pieces, in zone order. On a spatial zone, the pieces of every cell in cell order, corners and sides included. |
+| `.cells` | spatial | All cells, in canonical order. On a hex zone, the hex cells. |
+| `.corners`, `.sides` | `hex` | The corner cells or the side cells, in canonical order, when the zone declares them ([section 4.5](#45-cells)). |
 | `.top` | `stack` | The top piece, or `none`. |
 | `z[i]` | `slots` | The piece in slot `i`, or `none`. |
 | `z[x, y]` | `grid` | The cell at column `x`, row `y`. |
@@ -317,7 +330,7 @@ So `pick 1 from market` picks a piece and `place(c in board where .empty)` range
 
 - A range type is a subtype of `int` and of any range that contains it. `strict a..b` and `a..b` have the same values, and either is a subtype of the other. They differ only where a store goes out of range.
 - `T` is a subtype of `T?`.
-- `Cell of Z` is a subtype of `Cell`.
+- `Cell of Z`, `Corner of Z`, and `Side of Z` are subtypes of `Cell`.
 - `list of T` converts to `set of T` where a set is expected. The conversion drops duplicates.
 - Komaji has no other implicit conversions. `int` never converts to `bool`, and `int` converts to a range type only through a store, which clamps ([section 4.1](#41-primitive-types)). An argument passed to a range-typed parameter, a function result of a range type, and an element of a list of a range type must already have that type (`E0201`).
 - `x == none` needs an optional `x` (`E0201`).
@@ -351,7 +364,7 @@ zone NAME: KIND of TYPE, VISIBILITY [, refill from ZONE]
 | `hex radius R` | The cells within distance `R` of the center, a hexagon of `3R² + 3R + 1` cells | By `r`, then by `q`. |
 | `graph E` | One cell per member of enum `E` | Enum order. |
 
-Spatial zones define adjacency for `adjacent`, `groups`, and `connected`. Grid cells are adjacent when they share an edge. Hex cells are adjacent when they share an edge. Graph nodes are adjacent when the zone block declares an edge between them with `edge A, B`. Edges are undirected. A graph without edges gives an empty `adjacent` list. Where the nodes appear on screen is a view matter ([builtin-parts.md](builtin-parts.md), `Graph`).
+Spatial zones define adjacency for `adjacent`, `groups`, and `connected`. Grid cells are adjacent when they share an edge. Hex cells are adjacent when they share an edge. Graph nodes are adjacent when the zone block declares an edge between them with `edge A, B`. Edges are undirected. A graph without edges gives an empty `adjacent` list. A line `edge A, B in E` also puts the edge in the edge set `E`, a name of this zone. `adjacent(c)` follows every edge, and `adjacent(c, E)` only the edges of `E`, so one map can hold two move relations, such as roads for armies and sea lanes for fleets. A hex zone defines adjacency for its corners and sides too ([section 4.5](#45-cells)). Where the nodes appear on screen is a view matter ([builtin-parts.md](builtin-parts.md), `Graph`).
 
 ```
 zone map: graph City of Train, public:
@@ -503,15 +516,17 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | `can_act(A, p)` | `bool` | Whether action `A` has at least one legal move with `p` as the current player ([section 9](#9-actions)). The engine decides it with the canonical search ([section 13.3](#133-canonical-order)) and counts every step of that search. It does not test whether a turn allows `A`. |
 | `others(p)` | `list of Player` | Every player except `p`, in seat order starting after `p`. |
 | `left_of(p)`, `right_of(p)` | `Player` | The next player clockwise or counterclockwise. |
-| `adjacent(c)` | `list of Cell of Z` | The cells adjacent to `c`, in canonical order. |
+| `adjacent(c)` | `list of Cell of Z` | The cells adjacent to `c`, in canonical order. A corner gives corners, and a side gives sides. `adjacent(c, E)` on a graph zone follows only the edges of edge set `E` ([section 5.3](#53-zones)). |
+| `corners(x)` | `list of Corner of Z` | The six corners of hex cell `x`, or the two ends of side `x`. |
+| `sides(x)` | `list of Side of Z` | The six sides of hex cell `x`, or the sides that end at corner `x`. |
 | `lines(z, n)` | `list of list of Cell of Z` | Every straight run of `n` consecutive cells in grid or hex zone `z`. Grids include rows, columns, and both diagonals. Hex zones include the three axes. [SEMANTICS.md](SEMANTICS.md) fixes the order. `n` below 1 gives an empty list. |
 | `groups(S)` | `list of list of Cell of Z` | `S` split into connected groups, using the adjacency of their zone. Every cell of `S` is a cell of one zone `Z`. Groups are ordered by their first cell. |
 | `connected(a, b, S)` | `bool` | Whether a path of adjacent cells from `S` joins cell `a` to cell `b`. `a` and `b` must be in `S`. |
 | `group_of(c, S)` | `list of Cell of Z` | The group of `groups(S)` that holds `c`. `c` must be in `S`. |
 | `neighbors(S)` | `list of Cell of Z` | The cells adjacent to some cell of `S` that are not in `S`, in canonical order. |
 | `between(a, b)` | `list of Cell of Z` | The cells strictly between `a` and `b` on one row, column, or diagonal of a grid zone, or on one axis of a hex zone, in order from `a`. Empty when no such line holds both cells. |
-| `distance(a, b)` | `int` | The number of adjacency steps between two cells of one zone, ignoring contents. On a graph zone it is the number of edges of a shortest path, and two cells that no path joins are a rule fault. |
-| `longest_trail(S, P)` | `int` | The number of cells of the longest trail in `S`. A trail is a sequence of cells of `S`, each at most once and each adjacent to the next. It passes through each cell between its two ends only where `P` holds for that cell. 0 when `S` is empty. |
+| `distance(a, b)` | `int` | The number of adjacency steps between two cells of one zone, ignoring contents. On a graph zone, and between two corners or two sides, it is the number of steps of a shortest path, and two cells that no path joins are a rule fault. |
+| `longest_trail(S, P)` | `int` | The number of cells of the longest trail in `S`. A trail is a sequence of cells of `S`, each at most once and each adjacent to the next. It passes through each cell between its two ends only where `P` holds for that cell. 0 when `S` is empty. On the sides of a hex zone, two sides of a trail meet at the corner they share, the trail leaves each side by its other end, and `P` holds for each corner that the trail passes through instead. |
 | `bottom(z)` | position | The bottom of stack `z`, as a destination for `move`. |
 
 Every built-in runs in time bounded by the sizes of its arguments, and the engine charges its work against the step limit ([section 12.8](#128-step-limit)). `longest_trail` can try every trail, so its cost grows fast with `S`, and the step limit bounds it. Keep `S` small, such as the roads of one player. New needs are met by adding built-ins. Rules never run creator-supplied code.
@@ -1058,7 +1073,7 @@ look Cell of board as Tile(image: "art/rock.png" if .blocked else "art/grass.png
 
 - `look T as Template(props)` draws a visible piece of component `T`. The subject is the piece.
 - `look T back as Template(props)` draws a piece of `T` that `me` cannot see. It may read only public fields.
-- `look Cell of Z as Template(props)` draws each cell of spatial zone `Z`. The subject is the cell.
+- `look Cell of Z as Template(props)` draws each cell of spatial zone `Z`. The subject is the cell. `look Corner of Z` and `look Side of Z` draw the corners and the sides of a hex zone.
 - A look may write its props as a block of `name: expr` lines instead of an argument list.
 
 A template is a built-in look template ([builtin-parts.md](builtin-parts.md)) or a custom part ([section 16](#16-custom-parts)). A custom part used as a look gets no pointer input, because the zone part around it handles gestures. A view shows at most 64 custom look instances at once. Pieces beyond that limit use the look's fallback. Without a look, the client draws a default: a labeled token for pieces in spatial zones and a card for pieces in container zones, with the component label and field values as text.

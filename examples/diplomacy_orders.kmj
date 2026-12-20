@@ -35,8 +35,6 @@ rules:
     gulf(sea, false, -1) label en: "West Gulf", ja: "西湾"
     strait(sea, false, -1) label en: "East Strait", ja: "東海峡"
 
-  component Lane
-
   component Unit:
     owner: Player
     kind: Kind
@@ -50,39 +48,37 @@ rules:
   zone board: graph Province of Unit, public:
     cell var holder: Player? = none
     cell var bounced: bool = false
-    edge fjord, highland
-    edge fjord, dunes
-    edge highland, steppe
-    edge highland, moor
-    edge steppe, delta
-    edge steppe, crossing
-    edge delta, marsh
-    edge dunes, moor
-    edge dunes, harbor
-    edge moor, crossing
-    edge moor, vale
-    edge crossing, marsh
-    edge crossing, cape
-    edge harbor, vale
-    edge vale, cape
-    edge marsh, cape
-
-  zone lanes: graph Province of Lane, public:
-    edge bay, fjord
-    edge bay, delta
-    edge bay, strait
-    edge gulf, fjord
-    edge gulf, dunes
-    edge gulf, harbor
-    edge gulf, cape
-    edge gulf, strait
-    edge strait, cape
-    edge strait, marsh
-    edge strait, delta
-    edge fjord, dunes
-    edge dunes, harbor
-    edge cape, marsh
-    edge marsh, delta
+    edge fjord, highland in by_land
+    edge fjord, dunes in by_land
+    edge highland, steppe in by_land
+    edge highland, moor in by_land
+    edge steppe, delta in by_land
+    edge steppe, crossing in by_land
+    edge delta, marsh in by_land
+    edge dunes, moor in by_land
+    edge dunes, harbor in by_land
+    edge moor, crossing in by_land
+    edge moor, vale in by_land
+    edge crossing, marsh in by_land
+    edge crossing, cape in by_land
+    edge harbor, vale in by_land
+    edge vale, cape in by_land
+    edge marsh, cape in by_land
+    edge bay, fjord in by_sea
+    edge bay, delta in by_sea
+    edge bay, strait in by_sea
+    edge gulf, fjord in by_sea
+    edge gulf, dunes in by_sea
+    edge gulf, harbor in by_sea
+    edge gulf, cape in by_sea
+    edge gulf, strait in by_sea
+    edge strait, cape in by_sea
+    edge strait, marsh in by_sea
+    edge strait, delta in by_sea
+    edge fjord, dunes in by_sea
+    edge dunes, harbor in by_sea
+    edge cape, marsh in by_sea
+    edge marsh, delta in by_sea
 
   per player:
     var draw_vote: bool = false
@@ -124,7 +120,7 @@ rules:
   fn units(p: Player) -> list of Unit = board.pieces where .owner == p
   fn has(p: Player, i: int) -> bool = i < units(p).count
   fn spot(p: Player, i: int) -> Province? = units(p)[i].position?.node if has(p, i) else first(Province)
-  fn links(k: Kind, a: Province?, b: Province) -> bool = a != none and (lanes[b] in adjacent(lanes[a]) if k == fleet else board[b] in adjacent(board[a]))
+  fn links(k: Kind, a: Province?, b: Province) -> bool = a != none and (board[b] in adjacent(board[a], by_sea) if k == fleet else board[b] in adjacent(board[a], by_land))
   fn reach(u: Unit) -> list of Province = Province where links(u.kind, u.position?.node, it)
   fn can_back(q: Province, t: Province) -> bool = any(board[q], q == t or links(.kind, q, t))
   fn kinds(p: Player, i: int) -> list of Order = Order if has(p, i) else [hold]
@@ -230,7 +226,7 @@ rules:
   fn ports(p: Player) -> list of Province = sites(p) where .terrain == coast
   fn hops(a: Province, b: Province) -> int = distance(board[a], board[b])
   fn gap(u: Unit, at: Province) -> int = min_of(Province where .home == u.owner.seat, hops(it, at), default: 0)
-  fn far(u: Unit) -> int = sum(Province where it == u.position?.node and .terrain != sea, gap(u, it))
+  fn far(u: Unit) -> int = sum(Province where it == u.position?.node, gap(u, it))
 
   simultaneous action adjust(gone in subsets(sort_by(units(current), -far(it)), surplus(current)..surplus(current)), armies in subsets(sites(current), 0..builds(current)), fleets in subsets(ports(current), 0..builds(current) - armies.count)):
     label en: "Build or disband", ja: "増設か解散"

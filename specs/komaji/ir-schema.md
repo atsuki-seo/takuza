@@ -133,7 +133,7 @@ An id is unique within one document.
 | `enum:` | An enum, and an enum member as `enum:E.m` | `enum:Color`, `enum:Color.ruby` |
 | `enumfield:` | A data field of an enum | `enumfield:Building.vp` |
 | `comp:` | A component, and a field as `comp:C.f` | `comp:Gem`, `comp:Gem.cost` |
-| `zone:` | A zone, and a cell field as `zone:Z.f` | `zone:market`, `zone:board.blocked` |
+| `zone:` | A zone, a cell field as `zone:Z.f`, and a field of its corners or sides as `zone:Z.corners.f` or `zone:Z.sides.f` | `zone:market`, `zone:board.blocked`, `zone:land.corners.harbor` |
 | `var:` | A variable | `var:coins` |
 | `opt:` | An option | `opt:goal` |
 | `act:` | An action, and a parameter as `act:A.p` | `act:place`, `act:place.c` |
@@ -185,6 +185,7 @@ A type is a JSON string for a type without parameters, or a JSON object with exa
 | A piece of one or more components | `{"comp": [C, ...]}` | `{"comp": ["comp:Stone", "comp:Rock"]}` |
 | `Player` | `"player"` | `"player"` |
 | `Cell`, `Cell of Z` | `"cell"` for a cell of no known zone, and `{"cell": Z}` for `Cell of Z` or when the checker knows the zone | `{"cell": "zone:board"}` |
+| `Corner of Z`, `Side of Z` | `{"corner": Z}`, `{"side": Z}` | `{"corner": "zone:land"}` |
 | `list of T` | `{"list": T}` | `{"list": "player"}` |
 | `set of T` | `{"set": T}` | `{"set": {"enum": "enum:Color"}}` |
 | `map K to V` | `{"map": [K, V]}` | `{"map": [{"enum": "enum:Resource"}, {"range": [0, 99]}]}` |
@@ -234,7 +235,7 @@ IR written directly by a tool must pass the same static checks ([SPEC 17](SPEC.m
 | `MemberDecl` | `name`, `values: Expr[]` (one per enum field), `label`? | `cottage(2, 1, 0, 3) label ...` | 4.2 |
 | `ComponentDecl` | `name`, `fields: FieldDecl[]`, `label`? | `component Card: ...` | [4.3](SPEC.md#43-components-and-pieces) |
 | `FieldDecl` | `name`, `t`, `public: bool`, `var: bool`, `default: Expr`? | `public var tapped: bool = false` | 4.3, 5.3 |
-| `ZoneDecl` | `name`, `per_player: bool`, `shape`, `of: comp id[]`, `vis`, `refill: zone id`?, `cell_fields: FieldDecl[]`, `edges: [member id, member id][]`?, `label`? | `zone NAME: KIND of TYPE, VIS` | [5.3](SPEC.md#53-zones) |
+| `ZoneDecl` | `name`, `per_player: bool`, `shape`, `of: comp id[]`, `vis`, `refill: zone id`?, `cell_fields: FieldDecl[]`, `edges: [member id, member id][]`?, `corners: CellSet`?, `sides: CellSet`?, `label`? | `zone NAME: KIND of TYPE, VIS` | [5.3](SPEC.md#53-zones) |
 | `VarDecl` | `name`, `per_player: bool`, `t`, `init: Expr`, `vis` | `var NAME: T = E, VIS` | [5.4](SPEC.md#54-variables) |
 | `OptionDecl` | `name`, `t`, `init: Expr`, `label`? | `option NAME: T = E` | [5.8](SPEC.md#58-options) |
 | `SetupDecl` | `body: Block` | `setup:` | [5.5](SPEC.md#55-setup) |
@@ -263,7 +264,9 @@ A field named `owner` of type `"player"` decides visibility in a global `owner_o
 
 `OptionDecl.t` is `"bool"`, an enum type, or a range type, so the lobby can offer every value. `init` is the default. An option has no `vis`, because every option is public. Nothing in rules or views assigns an option, so `Set.target` is never an `OptionRef`.
 
-`ZoneDecl.edges` is present only for a `graph` zone with at least one `edge` line. Each entry is a pair of member ids of the zone's enum, in source order, as `edge A, B` gives them. Edges are undirected, so the pair has no direction, and `["enum:City.kyoto", "enum:City.osaka"]` and its reverse are the same edge. [Section 13.8](#138-graph-zone-with-edges) shows an example.
+`ZoneDecl.edges` is present only for a `graph` zone with at least one `edge` line. Each entry is a pair of member ids of the zone's enum, in source order, as `edge A, B` gives them. Edges are undirected, so the pair has no direction, and `["enum:City.kyoto", "enum:City.osaka"]` and its reverse are the same edge. An `edge A, B in E` line adds the edge set name as a third element: `["enum:Province.bay", "enum:Province.fjord", "by_sea"]`.
+
+`ZoneDecl.corners` and `ZoneDecl.sides` are present only for a hex zone with a `corners of` or `sides of` line. Each is a record `{"of": comp id[], "cell_fields": FieldDecl[]}`. [Section 13.8](#138-graph-zone-with-edges) shows an example.
 
 `ZoneDecl.shape` is a record with a `k` field.
 
@@ -425,8 +428,8 @@ Every expression node has `t`.
 | `obj` type | `name` values | SPEC |
 | --- | --- | --- |
 | piece | `location`, `position` | [4.3](SPEC.md#43-components-and-pieces) |
-| cell | `pieces`, `count`, `empty`, `top`, `location`, plus `x`, `y` (grid), `q`, `r` (hex), `node` (graph) | [4.5](SPEC.md#45-cells) |
-| zone | `count`, `empty`, `pieces`, `cells` (spatial), `top` (stack) | [4.8](SPEC.md#48-zones-as-collections) |
+| cell | `pieces`, `count`, `empty`, `top`, `location`, plus `x`, `y` (grid), `q`, `r` (hex), `node` (graph). A corner or side has the first five. | [4.5](SPEC.md#45-cells) |
+| zone | `count`, `empty`, `pieces`, `cells` (spatial), `corners` and `sides` (hex), `top` (stack) | [4.8](SPEC.md#48-zones-as-collections) |
 | list, set, map | `count` | [4.7](SPEC.md#47-collections) |
 | player | `seat`, plus `color` (type `"color"`), `name`, `submitted`, `connected` (views only) | [4.4](SPEC.md#44-players), [15.2](SPEC.md#152-view-scope) |
 | timer | `remaining_ms`, `total_ms`, `running` | [6.4](SPEC.md#64-built-in-names) |
@@ -469,7 +472,7 @@ Every expression node has `t`.
 | Kind | Fields | Source |
 | --- | --- | --- |
 | `Call` | `fn: fn id`, `args: Expr[]` | `score(p)` |
-| `BCall` | `fn`, `args: (Expr or Lambda)[]`, `default: Expr`? | a built-in function |
+| `BCall` | `fn`, `args: (Expr or Lambda)[]`, `default: Expr`?, `edge_set: string`? | a built-in function. `edge_set` is the `E` of `adjacent(c, E)`. |
 | `Lambda` | `param: Binder`, `body: Expr` | a per-element argument, a predicate, a rank key, or `skip when` |
 
 A `Lambda` is not an expression and has no `t`. It appears only where this document names it.
@@ -490,7 +493,8 @@ A `Lambda` is not an expression and has no `t`. It appears only where this docum
 | `abs` | `a` | none |
 | `can_act` | `A, p`, with `A` an `ActionRef` | none |
 | `others`, `left_of`, `right_of` | `p` | none |
-| `adjacent` | `c` | none |
+| `adjacent` | `c`, with `edge_set` for `adjacent(c, E)` | none |
+| `corners`, `sides` | `x` | none |
 | `lines` | `z, n` | none |
 | `groups` | `S` | none |
 | `connected` | `a, b, S` | none |

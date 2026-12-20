@@ -162,6 +162,7 @@ Draws a `hex` zone as hexagonal cells, with the cell `(0, 0)` at the center.
 | `background` | `string` | none | An image drawn under the cells. |
 
 - Generated for: a `hex` zone.
+- Corners and sides: when the zone declares them ([section 4.5](SPEC.md#45-cells)), the part draws each corner as a point and each side as a short line on the edge between two hexes, with their pieces on them. They take taps, drops, and looks as cells do.
 - Displays, gestures, default gesture, cells, hidden pieces, highlighting, and animation: as `Grid`, with hexagonal cells.
 
 ### Graph
@@ -172,11 +173,12 @@ Draws a `graph` zone as one node per member of its enum, and one line per declar
 | --- | --- | --- | --- |
 | positional | `graph` zone | | The zone to draw. |
 | `background` | `string` | none | An image drawn under the nodes, such as a board picture. |
+| `edges` | `string` | none | The name of one edge set of the zone ([section 5.3](SPEC.md#53-zones)). The part then draws only the edges of that set. Any other string is `E0201`. |
 | `layout` | `string` | none | The path of a file in the game package that gives the position of each node, such as `"layouts/board.json"`. The file is a JSON object that maps every member name of the graph's enum to `{"x": X, "y": Y}` in pixels of `background`. The package check rejects a file that misses a node or names an unknown one. |
 
 - Generated for: a `graph` zone.
 - Placement: with `layout`, each node sits at the position that the file gives, so nodes can line up with `background`. Without `layout`, the nodes are placed in enum order on an automatic layout.
-- Edges: each `edge A, B` of the zone ([section 5.3](SPEC.md#53-zones)) is drawn as a line between the two nodes, under the nodes and the pieces. Edges are undirected, so a line has no arrowhead. A graph without edges draws no lines.
+- Edges: each `edge A, B` of the zone ([section 5.3](SPEC.md#53-zones)) is drawn as a line between the two nodes, under the nodes and the pieces. Edges are undirected, so a line has no arrowhead. A graph without edges draws no lines. Each edge set gets its own line style, so roads and sea lanes look different. Two `Graph` parts of one zone in a `Stack`, each with its own `edges`, draw two styles the creator chooses.
 - Displays, gestures, default gesture, cells, hidden pieces, highlighting, and animation: as `Grid`, with each node as a cell.
 
 ### Deck
@@ -389,7 +391,7 @@ A look template draws one piece or one cell. A `look` names it with props ([sect
 
 The zone part around a template decides the size, the placement, the gestures, the highlighting, and the animation. A template has no events.
 
-| Template | `look T` | `look T back` | `look Cell of Z` | Also a layout part |
+| Template | `look T` | `look T back` | `look Cell of Z`, `Corner of Z`, `Side of Z` | Also a layout part |
 | --- | --- | --- | --- | --- |
 | `CardFace` | yes | yes | no | no |
 | `CardBack` | yes | yes | no | no |
@@ -478,7 +480,7 @@ view:
 | Part | Positional | Generated for | Displays | Tap | Drag from | Drop on | Select |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `Grid` | `grid` zone | `grid` zone | cells, pieces | yes | pieces | cells, pieces | yes |
-| `HexGrid` | `hex` zone | `hex` zone | cells, pieces | yes | pieces | cells, pieces | yes |
+| `HexGrid` | `hex` zone | `hex` zone | cells, corners, sides, pieces | yes | pieces | cells, corners, sides, pieces | yes |
 | `Graph` | `graph` zone | `graph` zone | cells, pieces | yes | pieces | cells, pieces | yes |
 | `Deck` | `stack` zone | `hidden` stack | top piece | yes | top piece | the deck | top piece |
 | `Pile` | container zone | `public` stack, `count_only` zone | top piece | yes | top piece | the pile | top piece |

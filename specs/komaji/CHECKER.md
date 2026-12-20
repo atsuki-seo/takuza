@@ -63,7 +63,7 @@ These types carry the results of the stages. Each later section uses them.
 // Stage 5. A type of the typed IR (ir-schema.md section 3).
 enum Ty {
     Bool, Int, Range(i32, i32), Strict(i32, i32), Enum(EnumId), Piece(CompSet), Player,
-    Cell(Option<ZoneId>), Zone(Option<ZoneId>),
+    Cell(Option<ZoneId>), Corner(ZoneId), Side(ZoneId), Zone(Option<ZoneId>),
     List(Box<Ty>), Set(Box<Ty>), Map(Box<Ty>, Box<Ty>), Opt(Box<Ty>),
     Position, Str, Text, Color, Timer, Phase, Action,
     Error,
@@ -117,6 +117,8 @@ Each name is declared in exactly one namespace. A lookup searches only the names
 | Enum `E` | The members of `E` and the data fields of `E` | The enum declaration | `E0105` |
 | Component `C` | The fields of `C` and the built-in members `location`, `position` | The component declaration | `E0105` |
 | Cell of zone `Z` | The cell fields of `Z` and the built-in cell members ([SPEC.md section 4.5](SPEC.md#45-cells)) | `cell` lines in the zone block | `E0105` |
+| Corners of `Z`, sides of `Z` | The cell fields of the corners or the sides of a hex zone, and the built-in cell members | `cell` lines in the `corners` or `sides` block | `E0105` |
+| Edge sets of `Z` | The edge set names of a graph zone | `in E` on `edge` lines. One name may appear on many lines. | None |
 | Asks of owner `O` | The ask names inside `O` | `let NAME = ask ...` | `E0108` |
 | Locals | Parameters, `let`, `for each`, ask, roll, and random names, pattern binders, `as` names, gesture names | The enclosing block or expression | `E0110` |
 | View | Custom parts and view names | `part` and `view` declarations | `E0105` |
@@ -148,7 +150,9 @@ A bare name in an expression resolves in this order. The first match wins.
 
 `E0103`, `E0104`, and `E0110` make every match unique in a valid program, so the order matters only for the message that the checker gives.
 
-A name in a type position resolves to a built-in type (`bool`, `int`, `Player`, `Cell`, and in views `text` and `color`), an enum, or a component. Any other name is `E0102`. In the type `Cell of Z`, `Z` resolves to a global zone or a per-player zone, and any other name is `E0102`.
+A name in a type position resolves to a built-in type (`bool`, `int`, `Player`, `Cell`, `Corner`, `Side`, and in views `text` and `color`), an enum, or a component. Any other name is `E0102`. In the types `Cell of Z`, `Corner of Z`, and `Side of Z`, `Z` resolves to a global zone or a per-player zone, and any other name is `E0102`.
+
+The second argument of `adjacent(c, E)` names an edge set of the zone of `c`, not a value. Any other name is `E0102`.
 
 A name in call position `f(args)` resolves to a function, a procedure, or a built-in function. In statement position, the callee must be a procedure. In expression position, it must be a function or a built-in function. Any other combination is `E0201`.
 
@@ -165,8 +169,8 @@ These names are built in. A declaration with one of these names, in a namespace 
 | Kind | Names | Reserved in |
 | --- | --- | --- |
 | Values | `players`, `player_count`, `current`, `turn_number`, `round_number`, `flow_done`, `it`, `me`, `timer`, `width`, `height` | The rules namespace, enum members, locals, the view namespace, and custom part props |
-| Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `subsets`, `bags`, `min`, `max`, `abs`, `can_act`, `others`, `left_of`, `right_of`, `adjacent`, `lines`, `groups`, `connected`, `group_of`, `neighbors`, `between`, `distance`, `longest_trail`, `bottom` | The same |
-| Types | `bool`, `int`, `Player`, `Cell`, `text`, `color` | The same |
+| Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `subsets`, `bags`, `min`, `max`, `abs`, `can_act`, `others`, `left_of`, `right_of`, `adjacent`, `corners`, `sides`, `lines`, `groups`, `connected`, `group_of`, `neighbors`, `between`, `distance`, `longest_trail`, `bottom` | The same |
+| Types | `bool`, `int`, `Player`, `Cell`, `Corner`, `Side`, `text`, `color` | The same |
 | Parts and templates | Every name in [builtin-parts.md section 8](builtin-parts.md#8-summary), plus `Table`, `Column`, `Stack`, `Free`, `CardFace`, `CardBack`, `Tile` | The view namespace |
 
 A custom part prop is read as a bare name in `fallback:`, so a prop with one of these names is `E0103` ([SPEC.md section 3.5](SPEC.md#35-keywords)). The props of built-in parts, the events of every part, and the fields of components, cells, and enums are never read as bare names, so this table does not restrict them. A part or template name is a layout name only, so a component may share it. `lead_and_follow.kmj` declares `component Card`, and `Card` is also a built-in part.
@@ -177,7 +181,7 @@ A member name has its own rule. These declarations are `E0103` when they take th
 | --- | --- |
 | A per-player variable or zone | The player members `seat`, `color`, `name`, `submitted`, and `connected` |
 | A component field | The piece members `location` and `position` |
-| A cell field | The cell members of [SPEC.md section 4.5](SPEC.md#45-cells): `pieces`, `count`, `empty`, `top`, `x`, `y`, `q`, `r`, `node`, and `location` |
+| A cell field, also of corners and sides | The cell members of [SPEC.md section 4.5](SPEC.md#45-cells): `pieces`, `count`, `empty`, `top`, `x`, `y`, `q`, `r`, `node`, and `location` |
 
 No other declaration is `E0103` for a member name. An enum data field, a custom part event, and a built-in part prop may use any of these names.
 
@@ -326,7 +330,7 @@ Stage 5 makes these rewrites, because each one depends on a type.
 A type written in the source is checked when it is declared. A violation is `E0201`.
 
 - In a range `a..b` or `strict a..b`, `a <= b`.
-- A type `N of Z` has `N` equal to `Cell`, and `Z` is a spatial zone ([SPEC.md section 4.5](SPEC.md#45-cells)). It is the type `Cell(Some(Z))`. A plain `Cell` is `Cell(None)`.
+- A type `N of Z` has `N` equal to `Cell`, and `Z` is a spatial zone ([SPEC.md section 4.5](SPEC.md#45-cells)). It is the type `Cell(Some(Z))`. A plain `Cell` is `Cell(None)`. `Corner of Z` and `Side of Z` need a hex zone that declares corners or sides, and are `Corner(Z)` and `Side(Z)`.
 - A map key is `bool`, an enum, a range, or `Player` ([SPEC.md section 4.7](SPEC.md#47-collections)).
 - An option has type `bool`, an enum, or a range ([SPEC.md section 5.8](SPEC.md#58-options)).
 - `text` and `color` appear only in part props and event parameters. Rules state never holds a string ([SPEC.md section 3.6](SPEC.md#36-literals)).
@@ -343,7 +347,7 @@ A type written in the source is checked when it is declared. A violation is `E02
 | `Range(x, y)` | `Range(u, v)` | `u <= x` and `y <= v` |
 | `T` | `Opt(U)` | `T <: U`, or `T` is `Opt(T')` with `T' <: U` |
 | `Piece(A)` | `Piece(B)` | `A` is a subset of `B` |
-| `Cell(Some(Z))` | `Cell(None)` | Always |
+| `Cell(Some(Z))`, `Corner(Z)`, `Side(Z)` | `Cell(None)` | Always |
 | `Zone(Some(Z))` | `Zone(None)` | Always |
 | `List(T)` | `List(U)` | `T <: U` |
 | `Set(T)` | `Set(U)` | `T <: U` |
@@ -363,6 +367,7 @@ A type written in the source is checked when it is declared. A violation is `E02
 | `T`, `Opt(U)` | `Opt(join(T, U))` |
 | `Piece(A)`, `Piece(B)` | `Piece(A ∪ B)` |
 | `Cell(Z1)`, `Cell(Z2)` with `Z1 != Z2` | `Cell(None)` |
+| Two cell types of different kinds, such as `Cell(Some(Z))` and `Corner(Z)` | `Cell(None)` |
 | `Zone(Z1)`, `Zone(Z2)` with `Z1 != Z2` | `Zone(None)` |
 | `List(T)`, `List(U)` | `List(join(T, U))` |
 | `Set(T)`, `Set(U)` | `Set(join(T, U))` |
@@ -388,6 +393,7 @@ fn check(&mut self, e: &mut Expr, want: &Expect) -> Ty; // may wrap e in a coerc
 | `Exact(List(T))`, `Exact(Set(T))`, or `AnyColl` | `Zone(Z)`, `Z` a container zone | Wrap in `Elements`. The element type is `Piece(of Z)`. |
 | The same | `Zone(Z)`, `Z` a spatial zone | Wrap in `Elements`. The element type is `Cell(Z)`. |
 | The same | `Cell(Z)` | Wrap in `Elements`. The element type is `Piece(of Z)`. |
+| The same | `Corner(Z)`, `Side(Z)` | Wrap in `Elements`. The element type is `Piece` of the components of the `corners` or `sides` line. |
 | `Exact(Set(T))` | `List(U)` with `U <: T` | Wrap in `ToSet`. |
 | `Exact(Map(K, V))` in an initializer | `a` checks against `V` | Wrap in `MapFill`. |
 | `Exact(Range(x, y))` | A literal, or a constant of [section 4.10](#410-declarations), with a value in `[x, y]` | Accept. |
@@ -462,6 +468,8 @@ The equality types are `Bool`, `Int`, ranges, enums, pieces, `Player`, cells, zo
 | `Cell(Some(Z))` | `x`, `y` for a grid, `q`, `r` for a hex zone, `node` for a graph | `Member` | `Int`, `Int`, `Enum(E)` |
 | `Zone(z)` | `count`, `empty`, `pieces` | `Member` | `Int`, `Bool`, `List(Piece(of z))` |
 | `Zone(Some(Z))` | `cells` for a spatial zone, `top` for a stack | `Member` | `List(Cell(Some(Z)))`, `Opt(Piece(of Z))` |
+| `Zone(Some(Z))` | `corners`, `sides` for a hex zone that declares them | `Member` | `List(Corner(Z))`, `List(Side(Z))` |
+| `Corner(Z)`, `Side(Z)` | `pieces`, `count`, `empty`, `top`, `location`, or a field of the `corners` or `sides` block | `Member` or `Field` | As for `Cell(Some(Z))`, with the components of that line |
 | `List(T)`, `Set(T)`, `Map(K, V)` | `count` | `Member` | `Int` |
 | `Enum(E)` | A data field of `E` | `Field` | Field type |
 | `Timer` | `remaining_ms`, `total_ms`, `running` | `Member` | `Int`, `Int`, `Bool` |
@@ -507,6 +515,9 @@ others(p: Player) -> List(Player)
 left_of(p: Player) -> Player
 right_of(p: Player) -> Player
 adjacent(c: Cell(Some(Z))) -> List(Cell(Some(Z)))     // Z spatial
+adjacent(c: Cell(Some(Z)), E: EdgeSet) -> List(Cell(Some(Z)))   // Z graph, E an edge set of Z
+corners(x: Cell(Some(Z)) or Side(Z)) -> List(Corner(Z))           // Z hex
+sides(x: Cell(Some(Z)) or Corner(Z)) -> List(Side(Z))             // Z hex
 lines(z: Zone(Some(Z)), n: Int) -> List(List(Cell(Some(Z))))   // Z grid or hex
 groups(S: Coll<Cell(Some(Z))>) -> List(List(Cell(Some(Z))))
 connected(a: Cell(Some(Z)), b: Cell(Some(Z)), S: Coll<Cell(Some(Z))>) -> Bool
@@ -525,6 +536,7 @@ These rules apply to every call.
 - `can_act` takes an `ActionRef` as its first argument, a turn action or a simultaneous action. Any other expression is `E0201`.
 - `Position` is accepted only as the destination of `move`, `put`, and `draw`. Anywhere else it is `E0201`.
 - The cells of `groups`, `connected`, `group_of`, `neighbors`, `between`, `distance`, and `longest_trail` must come from one zone, so `Z` is one zone id. `Cell(None)` is `E0201`.
+- `adjacent`, `groups`, `connected`, `group_of`, `neighbors`, `distance`, and `longest_trail` also take the corners or the sides of one hex zone, as `Corner(Z)` or `Side(Z)` in place of `Cell(Some(Z))`, and give the same kind back. One call takes one kind. On `Side(Z)`, the lambda of `longest_trail` has a `Corner(Z)` binder, because a trail of sides passes through corners ([SPEC.md section 6.5](SPEC.md#65-built-in-functions)). `lines` and `between` take hex cells only.
 
 ### 4.7 Narrowing
 
@@ -568,7 +580,7 @@ Narrowing does not cross a statement boundary. After `if x == none: end turn`, t
 | --- | --- |
 | `Let(x, e)` | `x` gets the inferred type of `e`. |
 | `Set(L, op, e)` | `L` is a place: a `VarRef` of a variable, a `PlayerVar`, a `Field` of a variable field or cell field, or an `Index` of mode `map` whose object is a place. Any other target, such as an option, a face field, a local, or a list element, is `E0208`. `op` follows [ir-schema.md section 7.1](ir-schema.md#71-set-operators). On a range place, `=` checks `e` as a range entry. `+=` and `-=` check `e ⇐ Int`, and stage 9 treats the store as a range entry ([section 8.2](#82-range-stores-w0205)). `-=` on a list is `E0201`. |
-| `Move(X, D)` | `X` is a piece or `Coll<Piece(A)>`. `D` is a container zone, a cell, or `Position`. A spatial zone as `D` is `E0201`, with the help "name a cell". `A` is a subset of the components of the destination zone. |
+| `Move(X, D)` | `X` is a piece or `Coll<Piece(A)>`. `D` is a container zone, a cell, or `Position`. A spatial zone as `D` is `E0201`, with the help "name a cell". `A` is a subset of the components of the destination zone, or of the `corners` or `sides` line when `D` is a corner or a side. |
 | `Put(C, n, fields, D)` | `n ⇐ Int`. `D` as for `Move`. `C` is a component of the destination zone. Each field name is a field of `C` (`E0102`), given once (`E0105`), and checked as a range entry. Every field without a default is given (`E0201`). |
 | `Draw(n, Z, D)` | `n ⇐ Int`. `Z` is a stack zone. `D` as for `Move`, with the components of `Z` a subset of those of the destination. |
 | `Shuffle(Z)` | `Z` is a container zone. A spatial zone is `E0201` ([SPEC.md section 7](SPEC.md#7-effects)). |
@@ -608,7 +620,7 @@ An element added to a `list of` or `set of` a range type is not a range entry ei
 | `rules` | At most one `setup` and exactly one `flow`. Otherwise `E0004`. |
 | Enum | Each member passes exactly one value per data field (`E0201`). Each value is a constant expression (`E0207`) of the field type. A constant expression uses only literals, unary minus, `+ - * // %`, enum members, and list literals of constants. It never uses `none`, because a data field never has an optional type ([section 4.1](#41-well-formed-types)). |
 | Component | Field types are well formed. A field default is a constant expression (`E0207`) or `none`. |
-| Zone | The components of `of` exist (`E0102`). `refill from R` is allowed only on a stack (`E0201`). `R` is a container zone whose components are a subset of this zone's (`E0201`). When this zone is global, `R` is global. When both are per-player, `R` is the same player's zone (`E0201`). Cell fields only on a spatial zone, and `edge A, B` only on a graph, with `A` and `B` members of its enum (`E0201`). A global `owner_only` zone requires every component in `of` to have a field `owner` of type `Player` (`E0801`, one diagnostic per component). |
+| Zone | The components of `of` exist (`E0102`). `refill from R` is allowed only on a stack (`E0201`). `R` is a container zone whose components are a subset of this zone's (`E0201`). When this zone is global, `R` is global. When both are per-player, `R` is the same player's zone (`E0201`). Cell fields only on a spatial zone, and `edge A, B` only on a graph, with `A` and `B` members of its enum (`E0201`). `corners of` and `sides of` only on a hex zone, each at most once, and their blocks hold only `cell` lines (`E0201`). Their components exist (`E0102`). A global `owner_only` zone requires every component in `of` to have a field `owner` of type `Player` (`E0801`, one diagnostic per component). |
 | Variable | The initializer checks against the type as a range entry. A map type takes a `MapFill`. `owner_only` on a global variable is `E0805`. |
 | Option | The type is well formed ([section 4.1](#41-well-formed-types)). The default is a constant expression (`E0207`) of the type. |
 | Flow | `rounds N` and `repeat N`: `N ⇐ Int`. `repeat until C` and `until C`: `C ⇐ Bool`. `turns from E` and `turn E`: `E ⇐ Player`. `skip when P`: `P ⇐ Bool` over the player. `actions: N`: `N ⇐ Int`. `allow` and `free` name turn actions. A simultaneous action in `allow` or `free` is `E0303`. `simultaneous A, B for S` names simultaneous actions, and a turn action there is `E0303`. `S: Coll<Player>`. |
@@ -844,7 +856,9 @@ A per-player zone has the bound of its declaration for every player, since all p
 | `between(a, b)` | `max(W, H) - 2` on a grid, `2R - 1` on a hex zone |
 | `subsets(S, lo..hi)` | `Σ C(n, k)` for `k` from `max(0, lo.lo)` to `min(n, hi.hi)`, with `n = bound(S)` |
 | `bags(S, lo..hi)` | `Σ C(n + k - 1, k)` for `k` from `max(0, lo.lo)` to `hi.hi`, with `n = bound(S)`, the number of multisets. `Unbounded` when `hi` is `TOP`. |
-| `adjacent(c)` | 4 on a grid, 6 on a hex zone, the largest node degree on a graph |
+| `adjacent(c)` | 4 on a grid, 6 on a hex zone, 3 for a corner, 4 for a side, the largest node degree on a graph |
+| `corners(x)`, `sides(x)` | 6 |
+| `Z.corners`, `Z.sides` | `6(R + 1)²` and `3(R + 1)(3R + 2)` for radius `R` |
 | `lines(z, n)` | The exact line count when `n` is a constant, otherwise `4 * cells` on a grid and `3 * cells` on a hex zone |
 | A variable of type `set of T` | The cardinality of `T`: 2 for `bool`, the member count of an enum, `b - a + 1` for `a..b`, `pmax` for `Player`, `pieces` summed over the components of a piece type, the cell count for a cell type |
 | A variable of type `list of T` | `Unbounded` |
@@ -1246,6 +1260,7 @@ A custom part declaration is checked once. A prop name is neither a reserved key
 | `look T as` | `T` is a component (`E0102`). The subject has type `Piece({T})`. Every field reads as its own type, because a face look draws only visible pieces. |
 | `look T back as` | The same subject. A face field or variable field that is not public is `E0201`, with the label "only public fields can appear in a `back` look". |
 | `look Cell of Z as` | `Z` is a spatial zone (`E0201`). The subject has type `Cell(Some(Z))`. |
+| `look Corner of Z as`, `look Side of Z as` | `Z` is a hex zone that declares corners or sides (`E0201`). The subject has type `Corner(Z)` or `Side(Z)`. |
 
 The template must draw the target, by the table in [builtin-parts.md section 6](builtin-parts.md#6-look-templates). A custom part can draw every target. A template that cannot draw the target is `E0910`, and so is a second look for one target in one effective view. The props follow [section 10.3](#103-part-calls-e0905-e0912).
 
@@ -1290,7 +1305,7 @@ Stage 11 builds a display table for each effective view. [Section 11.3](#113-unr
 
 | Layout node | Displays |
 | --- | --- |
-| `Grid`, `HexGrid`, `Graph` of `Z` | The cells and pieces of `Z` |
+| `Grid`, `HexGrid`, `Graph` of `Z` | The cells and pieces of `Z`, with the corners and sides of a hex zone |
 | `Hand`, `Row` of `Z` | The pieces of `Z` |
 | `Deck`, `Pile` of `Z` | The top piece of `Z`, which counts as displaying `Z` |
 | `Card(e)` | The origin zones of `e` |

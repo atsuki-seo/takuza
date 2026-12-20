@@ -45,157 +45,6 @@ rules:
     accept label en: "Accept", ja: "受ける"
     decline label en: "Decline", ja: "断る"
 
-  enum Corner(harbor: Harbor):
-    v0(grain_harbor)
-    v1(ore_harbor)
-    v2(no_harbor)
-    v3(grain_harbor)
-    v4(no_harbor)
-    v5(ore_harbor)
-    v6(no_harbor)
-    v7(no_harbor)
-    v8(no_harbor)
-    v9(no_harbor)
-    v10(any_harbor)
-    v11(any_harbor)
-    v12(no_harbor)
-    v13(no_harbor)
-    v14(no_harbor)
-    v15(any_harbor)
-    v16(any_harbor)
-    v17(no_harbor)
-    v18(no_harbor)
-    v19(no_harbor)
-    v20(no_harbor)
-    v21(no_harbor)
-    v22(no_harbor)
-    v23(no_harbor)
-    v24(no_harbor)
-    v25(no_harbor)
-    v26(wool_harbor)
-    v27(no_harbor)
-    v28(no_harbor)
-    v29(no_harbor)
-    v30(no_harbor)
-    v31(no_harbor)
-    v32(wool_harbor)
-    v33(lumber_harbor)
-    v34(no_harbor)
-    v35(no_harbor)
-    v36(no_harbor)
-    v37(no_harbor)
-    v38(lumber_harbor)
-    v39(no_harbor)
-    v40(no_harbor)
-    v41(no_harbor)
-    v42(any_harbor)
-    v43(no_harbor)
-    v44(no_harbor)
-    v45(no_harbor)
-    v46(any_harbor)
-    v47(brick_harbor)
-    v48(no_harbor)
-    v49(any_harbor)
-    v50(no_harbor)
-    v51(brick_harbor)
-    v52(any_harbor)
-    v53(no_harbor)
-
-  enum Path(a: Corner, b: Corner):
-    e0(v0, v3)
-    e1(v0, v4)
-    e2(v1, v4)
-    e3(v1, v5)
-    e4(v2, v5)
-    e5(v2, v6)
-    e6(v3, v7)
-    e7(v4, v8)
-    e8(v5, v9)
-    e9(v6, v10)
-    e10(v7, v11)
-    e11(v7, v12)
-    e12(v8, v12)
-    e13(v8, v13)
-    e14(v9, v13)
-    e15(v9, v14)
-    e16(v10, v14)
-    e17(v10, v15)
-    e18(v11, v16)
-    e19(v12, v17)
-    e20(v13, v18)
-    e21(v14, v19)
-    e22(v15, v20)
-    e23(v16, v21)
-    e24(v16, v22)
-    e25(v17, v22)
-    e26(v17, v23)
-    e27(v18, v23)
-    e28(v18, v24)
-    e29(v19, v24)
-    e30(v19, v25)
-    e31(v20, v25)
-    e32(v20, v26)
-    e33(v21, v27)
-    e34(v22, v28)
-    e35(v23, v29)
-    e36(v24, v30)
-    e37(v25, v31)
-    e38(v26, v32)
-    e39(v27, v33)
-    e40(v28, v33)
-    e41(v28, v34)
-    e42(v29, v34)
-    e43(v29, v35)
-    e44(v30, v35)
-    e45(v30, v36)
-    e46(v31, v36)
-    e47(v31, v37)
-    e48(v32, v37)
-    e49(v33, v38)
-    e50(v34, v39)
-    e51(v35, v40)
-    e52(v36, v41)
-    e53(v37, v42)
-    e54(v38, v43)
-    e55(v39, v43)
-    e56(v39, v44)
-    e57(v40, v44)
-    e58(v40, v45)
-    e59(v41, v45)
-    e60(v41, v46)
-    e61(v42, v46)
-    e62(v43, v47)
-    e63(v44, v48)
-    e64(v45, v49)
-    e65(v46, v50)
-    e66(v47, v51)
-    e67(v48, v51)
-    e68(v48, v52)
-    e69(v49, v52)
-    e70(v49, v53)
-    e71(v50, v53)
-
-  enum Hex(q: int, r: int, c1: Corner, c2: Corner, c3: Corner, c4: Corner, c5: Corner, c6: Corner):
-    h0(-2, 2, v39, v44, v48, v51, v47, v43)
-    h1(-1, 2, v40, v45, v49, v52, v48, v44)
-    h2(0, 2, v41, v46, v50, v53, v49, v45)
-    h3(1, 1, v31, v37, v42, v46, v41, v36)
-    h4(2, 0, v20, v26, v32, v37, v31, v25)
-    h5(2, -1, v10, v15, v20, v25, v19, v14)
-    h6(2, -2, v2, v6, v10, v14, v9, v5)
-    h7(1, -2, v1, v5, v9, v13, v8, v4)
-    h8(0, -2, v0, v4, v8, v12, v7, v3)
-    h9(-1, -1, v7, v12, v17, v22, v16, v11)
-    h10(-2, 0, v16, v22, v28, v33, v27, v21)
-    h11(-2, 1, v28, v34, v39, v43, v38, v33)
-    h12(-1, 1, v29, v35, v40, v44, v39, v34)
-    h13(0, 1, v30, v36, v41, v45, v40, v35)
-    h14(1, 0, v19, v25, v31, v36, v30, v24)
-    h15(1, -1, v9, v14, v19, v24, v18, v13)
-    h16(0, -1, v8, v13, v18, v23, v17, v12)
-    h17(-1, 0, v17, v23, v29, v34, v28, v22)
-    h18(0, 0, v18, v24, v30, v35, v29, v23)
-
   component Land:
     terrain: Terrain
 
@@ -220,134 +69,9 @@ rules:
   zone land: hex radius 2 of Robber, public:
     cell var terrain: Terrain = desert
     cell var number: 0..12 = 0
-  zone town: graph Corner of Settlement or City, public
-  zone road_map: graph Path of Road, public:
-    edge e0, e1
-    edge e0, e6
-    edge e1, e2
-    edge e1, e7
-    edge e2, e3
-    edge e2, e7
-    edge e3, e4
-    edge e3, e8
-    edge e4, e5
-    edge e4, e8
-    edge e5, e9
-    edge e6, e10
-    edge e6, e11
-    edge e7, e12
-    edge e7, e13
-    edge e8, e14
-    edge e8, e15
-    edge e9, e16
-    edge e9, e17
-    edge e10, e11
-    edge e10, e18
-    edge e11, e12
-    edge e11, e19
-    edge e12, e13
-    edge e12, e19
-    edge e13, e14
-    edge e13, e20
-    edge e14, e15
-    edge e14, e20
-    edge e15, e16
-    edge e15, e21
-    edge e16, e17
-    edge e16, e21
-    edge e17, e22
-    edge e18, e23
-    edge e18, e24
-    edge e19, e25
-    edge e19, e26
-    edge e20, e27
-    edge e20, e28
-    edge e21, e29
-    edge e21, e30
-    edge e22, e31
-    edge e22, e32
-    edge e23, e24
-    edge e23, e33
-    edge e24, e25
-    edge e24, e34
-    edge e25, e26
-    edge e25, e34
-    edge e26, e27
-    edge e26, e35
-    edge e27, e28
-    edge e27, e35
-    edge e28, e29
-    edge e28, e36
-    edge e29, e30
-    edge e29, e36
-    edge e30, e31
-    edge e30, e37
-    edge e31, e32
-    edge e31, e37
-    edge e32, e38
-    edge e33, e39
-    edge e34, e40
-    edge e34, e41
-    edge e35, e42
-    edge e35, e43
-    edge e36, e44
-    edge e36, e45
-    edge e37, e46
-    edge e37, e47
-    edge e38, e48
-    edge e39, e40
-    edge e39, e49
-    edge e40, e41
-    edge e40, e49
-    edge e41, e42
-    edge e41, e50
-    edge e42, e43
-    edge e42, e50
-    edge e43, e44
-    edge e43, e51
-    edge e44, e45
-    edge e44, e51
-    edge e45, e46
-    edge e45, e52
-    edge e46, e47
-    edge e46, e52
-    edge e47, e48
-    edge e47, e53
-    edge e48, e53
-    edge e49, e54
-    edge e50, e55
-    edge e50, e56
-    edge e51, e57
-    edge e51, e58
-    edge e52, e59
-    edge e52, e60
-    edge e53, e61
-    edge e54, e55
-    edge e54, e62
-    edge e55, e56
-    edge e55, e62
-    edge e56, e57
-    edge e56, e63
-    edge e57, e58
-    edge e57, e63
-    edge e58, e59
-    edge e58, e64
-    edge e59, e60
-    edge e59, e64
-    edge e60, e61
-    edge e60, e65
-    edge e61, e65
-    edge e62, e66
-    edge e63, e67
-    edge e63, e68
-    edge e64, e69
-    edge e64, e70
-    edge e65, e71
-    edge e66, e67
-    edge e67, e68
-    edge e68, e69
-    edge e69, e70
-    edge e70, e71
+    corners of Settlement or City:
+      cell var harbor: Harbor = no_harbor
+    sides of Road
   zone land_bag: stack of Land, hidden
   zone bank: set of Card, public
   zone dev_deck: stack of DevCard, hidden
@@ -375,14 +99,32 @@ rules:
     for each t in Terrain:
       put (t.tiles) Land(terrain: t) to land_bag
     shuffle land_bag
-    for each h in Hex:
+    for each c in spiral():
       let tile = land_bag.top
       if tile != none:
-        set land[h.q, h.r].terrain = tile.terrain
+        set c.terrain = tile.terrain
         remove tile
-      if land[h.q, h.r].terrain != desert:
-        set land[h.q, h.r].number = token(dealt)
+      if c.terrain != desert:
+        set c.number = token(dealt)
         set dealt += 1
+    set corners(land[0, -2])[1].harbor = grain_harbor
+    set corners(land[0, -2])[2].harbor = grain_harbor
+    set corners(land[1, -2])[0].harbor = ore_harbor
+    set corners(land[1, -2])[1].harbor = ore_harbor
+    set corners(land[2, -2])[5].harbor = any_harbor
+    set corners(land[-1, -1])[2].harbor = any_harbor
+    set corners(land[-1, -1])[3].harbor = any_harbor
+    set corners(land[2, -1])[0].harbor = any_harbor
+    set corners(land[-2, 0])[4].harbor = lumber_harbor
+    set corners(land[2, 0])[0].harbor = wool_harbor
+    set corners(land[2, 0])[5].harbor = wool_harbor
+    set corners(land[-2, 1])[3].harbor = lumber_harbor
+    set corners(land[1, 1])[4].harbor = any_harbor
+    set corners(land[1, 1])[5].harbor = any_harbor
+    set corners(land[-2, 2])[3].harbor = brick_harbor
+    set corners(land[-2, 2])[4].harbor = brick_harbor
+    set corners(land[-1, 2])[4].harbor = any_harbor
+    set corners(land[-1, 2])[5].harbor = any_harbor
     put Robber to first(land where .terrain == desert)
     for each k in DevKind:
       put (k.copies) DevCard(kind: k) to dev_deck
@@ -414,31 +156,25 @@ rules:
 
   fn token(i: int) -> int = [5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11][i]
 
-  fn corners(h: Hex) -> list of Corner = [h.c1, h.c2, h.c3, h.c4, h.c5, h.c6]
+  fn spiral() -> list of Cell of land = [
+    land[-2, 2], land[-1, 2], land[0, 2], land[1, 1], land[2, 0], land[2, -1], land[2, -2], land[1, -2], land[0, -2], land[-1, -1],
+    land[-2, 0], land[-2, 1], land[-1, 1], land[0, 1], land[1, 0], land[1, -1], land[0, -1], land[-1, 0], land[0, 0]]
 
-  fn ends_at(e: Path, v: Corner) -> bool = e.a == v or e.b == v
+  fn open_spot(k: Corner of land) -> bool = k.empty and all(adjacent(k), .empty)
 
-  fn far(e: Path, v: Corner) -> Corner = e.b if e.a == v else e.a
+  fn reach(p: Player, k: Corner of land) -> bool = k.top?.owner == p or (k.empty and any(sides(k), .top?.owner == p))
 
-  fn paths_at(v: Corner) -> list of Path = Path where ends_at(it, v)
-
-  fn open_spot(v: Corner) -> bool = town[v].empty and all(paths_at(v), town[far(it, v)].empty)
-
-  fn reach(p: Player, v: Corner) -> bool = town[v].top?.owner == p or (town[v].empty and any(paths_at(v), road_map[it].top?.owner == p))
-
-  fn road_ok(p: Player, e: Path) -> bool = reach(p, e.a) or reach(p, e.b)
+  fn road_ok(p: Player, e: Side of land) -> bool = any(corners(e), reach(p, it))
 
   fn yields(t: Terrain, res: Resource) -> bool = t == hills and res == brick or t == forest and res == lumber or t == pasture and res == wool or t == fields and res == grain or t == mountains and res == ore
 
-  fn held(p: Player, v: Corner) -> int = sum(town[v].pieces where .owner == p, 2 if it is City else 1)
+  fn held(p: Player, k: Corner of land) -> int = sum(k.pieces where .owner == p, 2 if it is City else 1)
 
-  fn hex_cell(h: Hex) -> Cell of land = land[h.q, h.r]
+  fn producing(h: Cell of land, res: Resource, n: int) -> bool = h.number == n and h.empty and yields(h.terrain, res)
 
-  fn producing(h: Hex, res: Resource, n: int) -> bool = hex_cell(h).number == n and hex_cell(h).empty and yields(hex_cell(h).terrain, res)
+  fn gain(p: Player, res: Resource, n: int) -> int = sum(land where producing(it, res, n), sum(corners(it), held(p, it)))
 
-  fn gain(p: Player, res: Resource, n: int) -> int = sum(Hex where producing(it, res, n), sum(corners(it), held(p, it)))
-
-  fn on_hex(p: Player, c: Cell of land) -> bool = any(Hex where hex_cell(it) == c, any(corners(it), town[it].top?.owner == p))
+  fn on_hex(p: Player, c: Cell of land) -> bool = any(corners(c), .top?.owner == p)
 
   fn has(p: Player, res: Resource, n: int) -> bool = count(p.hand, .kind == res) >= n
   fn holds(p: Player, b: list of Resource) -> bool = all(Resource as r, count(b, it == r) <= count(p.hand, .kind == r))
@@ -448,11 +184,11 @@ rules:
 
   fn affords(p: Player, b: Build) -> bool = all(Resource, has(p, it, cost(b, it)))
 
-  fn owns_harbor(p: Player, k: Harbor) -> bool = any(Corner where .harbor == k, town[it].top?.owner == p)
+  fn owns_harbor(p: Player, k: Harbor) -> bool = any(land.corners where .harbor == k, .top?.owner == p)
 
   fn rate(p: Player, res: Resource) -> int = 2 if owns_harbor(p, res.port) else 3 if owns_harbor(p, any_harbor) else 4
 
-  fn road_len(p: Player) -> int = longest_trail(road_map where .top?.owner == p, true)
+  fn road_len(p: Player) -> int = longest_trail(land.sides where .top?.owner == p, .empty or .top?.owner == p)
 
   fn knights(p: Player) -> int = count(p.played, .kind == knight)
 
@@ -460,14 +196,14 @@ rules:
 
   fn vp(p: Player) -> int = shown_vp(p) + count(p.devs, .kind == victory_point)
 
-  action found(c in town where open_spot(.node), e in road_map where .empty and ends_at(.node, c.node)):
+  action found(c in land.corners where open_spot(c), e in land.sides where .empty and c in corners(e)):
     label en: "Place a settlement and a road", ja: "開拓地と街道を置く"
     do:
       move first(current.settlement_supply) to c
       move first(current.road_supply) to e
       if second_pass:
-        for each h in Hex where c.node in corners(it):
-          for each res in Resource where yields(hex_cell(h).terrain, it):
+        for each h in land where c in corners(it):
+          for each res in Resource where yields(h.terrain, it):
             grant(current, res, 1)
 
   action roll_dice():
@@ -510,7 +246,7 @@ rules:
           for each p in others(current):
             move p.hand where .kind == res to current.hand
 
-  action build_road(e in road_map where .empty and road_ok(current, .node)):
+  action build_road(e in land.sides where .empty and road_ok(current, e)):
     label en: "Build a road", ja: "街道を建設する"
     when rolled and affords(current, road) and current.road_supply.count > 0
     do:
@@ -518,14 +254,14 @@ rules:
       move first(current.road_supply) to e
       update_road(current)
 
-  action build_settlement(c in town where open_spot(.node) and any(paths_at(.node), road_map[it].top?.owner == current)):
+  action build_settlement(c in land.corners where open_spot(c) and any(sides(c), .top?.owner == current)):
     label en: "Build a settlement", ja: "開拓地を建設する"
     when rolled and affords(current, settlement) and current.settlement_supply.count > 0
     do:
       pay(current, settlement)
       move first(current.settlement_supply) to c
 
-  action build_city(c in town where .top?.owner == current and any(it, it is Settlement)):
+  action build_city(c in land.corners where .top?.owner == current and any(it, it is Settlement)):
     label en: "Build a city", ja: "都市を建設する"
     when rolled and affords(current, city) and current.city_supply.count > 0
     do:
@@ -605,7 +341,7 @@ rules:
   def rob():
     let spot = ask current: pick 1 from land where .empty
       label en: "Move the robber", ja: "盗賊を動かす"
-    move land.pieces to spot
+    move land.pieces where it is Robber to spot
     let marks = others(current) where .hand.count > 0 and on_hex(it, spot)
     if marks.count > 0:
       let victim = ask current: pick 1 from marks
@@ -614,7 +350,7 @@ rules:
       move loot to current.hand
 
   def free_road():
-    let open = road_map where .empty and road_ok(current, .node)
+    let open = land.sides where .empty and road_ok(current, it)
     if open.count > 0 and current.road_supply.count > 0:
       let spot = ask current: pick 1 from open
         label en: "Place a free road", ja: "無料の街道を置く"
@@ -657,10 +393,7 @@ view:
               Row(p.played)
               Counter(shown_vp(p), title: {en: "Points", ja: "得点"})
       center:
-        Stack:
-          HexGrid(land, orientation: "pointy", background: "art/sea.png")
-          Graph(road_map, layout: "layouts/paths.json")
-          Graph(town, layout: "layouts/corners.json")
+        HexGrid(land, orientation: "pointy", background: "art/sea.png")
       left:
         Column:
           Die(die_one)
@@ -684,10 +417,10 @@ view:
   look Road as Token(color: .owner.color, shape: "ring")
   look Robber as Meeple(color: "#333333")
   look Cell of land as Tile(image: "art/{.terrain}_{.number}.png")
-  on tap c in town -> found(c)
-  on tap c in town -> build_settlement(c)
-  on tap c in town -> build_city(c)
-  on tap e in road_map -> build_road(e)
+  on tap c in land.corners -> found(c)
+  on tap c in land.corners -> build_settlement(c)
+  on tap c in land.corners -> build_city(c)
+  on tap e in land.sides -> build_road(e)
   on drag d in me.devs to me.played -> play_dev(d)
   on button {en: "Roll", ja: "振る"} -> roll_dice()
   on button {en: "Buy a card", ja: "カードを買う"} -> buy_dev()
