@@ -18,6 +18,10 @@ This repository holds the design of Komaji, a language for board games, and Taku
 - A new error code goes into both `SPEC.md` section 17 and `CHECKER.md` section 12, with the same wording.
 - A change to state encoding, randomness, or handles needs the vectors in `SEMANTICS.md` recomputed with `tools/vectors/`.
 
+## Skills
+
+- [.claude/skills/komaji-port-game/SKILL.md](.claude/skills/komaji-port-game/SKILL.md) writes a published game in Komaji and reports the gaps of the language.
+
 ## Checks
 
 Run before every commit. CI runs the same script.
