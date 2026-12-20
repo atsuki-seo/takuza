@@ -1,0 +1,298 @@
+game holdem:
+  label en: "Texas Hold'em", ja: "テキサス・ホールデム"
+  version: "0.1.0"
+  players: 2..9
+  timeout: 60
+  max_steps: 2000000
+
+rules:
+  enum Suit:
+    spades label en: "Spades", ja: "スペード"
+    hearts label en: "Hearts", ja: "ハート"
+    diamonds label en: "Diamonds", ja: "ダイヤ"
+    clubs label en: "Clubs", ja: "クラブ"
+
+  enum Showing:
+    table_hand label en: "Show", ja: "見せる"
+    muck_hand label en: "Muck", ja: "伏せる"
+
+  enum Level(small: int, big: int):
+    l1(1, 2)
+    l2(2, 4)
+    l3(3, 6)
+    l4(5, 10)
+    l5(10, 20)
+    l6(15, 30)
+    l7(25, 50)
+    l8(50, 100)
+    l9(100, 200)
+    l10(200, 400)
+
+  component Card:
+    suit: Suit
+    rank: 2..14
+
+  option start_chips: 50..500 = 200
+    label en: "Starting chips", ja: "初期チップ"
+
+  option level_hands: 5..30 = 10
+    label en: "Hands per blind level", ja: "ブラインドが上がるまでのハンド数"
+
+  zone deck: stack of Card, hidden
+  zone burn: stack of Card, hidden
+  zone muck: stack of Card, hidden
+  zone board: slots 5 of Card, public
+
+  per player:
+    zone hole: set of Card, owner_only
+    var chips: int = start_chips
+    var bet: int = 0
+    var committed: int = 0
+    var folded: bool = false
+    var acted: bool = false
+    var start_stack: int = 0
+    var out_at: int = 0
+    var seven: list of Card = [], hidden
+    var strength: int = 0, hidden
+
+  var dealer: Player = players[0]
+  var sb: Player = players[0]
+  var bb: Player = players[0]
+  var high_bet: int = 0
+  var min_raise: int = 0
+  var hand_no: int = 0
+  var aggressor: Player? = none
+
+  setup:
+    for each s in Suit:
+      for each r in 2..14:
+        put Card(suit: s, rank: r) to deck
+    let d = random 1 from players
+    set dealer = d
+
+  flow:
+    repeat until count(players, alive(it)) <= 1:
+      phase deal:
+        do:
+          start_hand()
+      phase preflop:
+        turns from left_of(bb) clockwise until street_over() skip when .folded or .chips == 0:
+          allow: check, fold, call, raise_to
+          actions: 1
+      phase flop:
+        do:
+          next_street(3)
+        turns from left_of(dealer) clockwise until street_over() skip when .folded or .chips == 0:
+          allow: check, fold, call, raise_to
+          actions: 1
+      phase turn:
+        do:
+          next_street(1)
+        turns from left_of(dealer) clockwise until street_over() skip when .folded or .chips == 0:
+          allow: check, fold, call, raise_to
+          actions: 1
+      phase river:
+        do:
+          next_street(1)
+        turns from left_of(dealer) clockwise until street_over() skip when .folded or .chips == 0:
+          allow: check, fold, call, raise_to
+          actions: 1
+      phase showdown:
+        do:
+          settle()
+
+  fn alive(p: Player) -> bool = p.chips + p.committed > 0
+  fn can_act(p: Player) -> bool = not p.folded and p.chips > 0
+  fn next_seat(p: Player) -> Player = first(others(p) where .chips > 0)
+  fn level() -> Level = Level[max(0, min(9, (hand_no - 1) // level_hands))]
+  fn pot() -> int = sum(players, .committed)
+
+  fn street_over() -> bool = count(players, not .folded) <= 1 or all(players where can_act(it), .acted and .bet == high_bet) or (count(players, can_act(it)) <= 1 and all(players where can_act(it), .bet >= high_bet))
+
+  fn tally(h: list of Card, r: int) -> int = count(h, .rank == r)
+  fn most(h: list of Card) -> int = max_of(h as c, tally(h, c.rank))
+  fn kinds(h: list of Card) -> int = count(2..14 as r, any(h, .rank == r))
+  fn flush(h: list of Card) -> bool = all(h, .suit == first(h).suit)
+  fn wheel(h: list of Card) -> bool = kinds(h) == 5 and max_of(h, .rank) == 14 and max_of(h where .rank < 14, .rank) == 5
+  fn straight(h: list of Card) -> bool = kinds(h) == 5 and (max_of(h, .rank) - min_of(h, .rank) == 4 or wheel(h))
+  fn top_rank(h: list of Card) -> int = 5 if wheel(h) else max_of(h, .rank)
+  fn ordered(h: list of Card) -> list of Card = sort_by(h as c, 0 - 16 * tally(h, c.rank) - c.rank)
+  fn kickers(s: list of Card) -> int = s[0].rank * 50625 + s[1].rank * 3375 + s[2].rank * 225 + s[3].rank * 15 + s[4].rank
+  fn category(h: list of Card) -> int = 8 if straight(h) and flush(h) else 7 if most(h) == 4 else 6 if most(h) == 3 and kinds(h) == 2 else 5 if flush(h) else 4 if straight(h) else 3 if most(h) == 3 else 2 if most(h) == 2 and kinds(h) == 3 else 1 if most(h) == 2 else 0
+  fn score(h: list of Card) -> int = category(h) * 759375 + (top_rank(h) * 50625 if straight(h) else kickers(ordered(h)))
+  fn best(p: Player) -> int = max_of(subsets(p.seven, 5..5), score(it))
+
+  def pay(p: Player, n: int):
+    set p.chips -= n
+    set p.bet += n
+    set p.committed += n
+
+  def start_hand():
+    set hand_no += 1
+    move board to deck
+    move burn to deck
+    move muck to deck
+    for each p in players:
+      move p.hole to deck
+      set p.start_stack = p.chips
+      set p.bet = 0
+      set p.committed = 0
+      set p.acted = false
+      set p.folded = p.chips == 0
+      set p.seven = []
+      set p.strength = 0
+    shuffle deck
+    set dealer = next_seat(dealer)
+    if count(players, .chips > 0) == 2:
+      set sb = dealer
+    else:
+      set sb = next_seat(dealer)
+    set bb = next_seat(sb)
+    pay(sb, min(sb.chips, level().small))
+    pay(bb, min(bb.chips, level().big))
+    set high_bet = level().big
+    set min_raise = level().big
+    set aggressor = none
+    for each p in players where not .folded:
+      draw 2 from deck to p.hole
+
+  def next_street(n: int):
+    for each p in players:
+      set p.bet = 0
+      set p.acted = false
+    set high_bet = 0
+    set min_raise = level().big
+    set aggressor = none
+    if count(players, not .folded) >= 2:
+      draw 1 from deck to burn
+      draw n from deck to board
+
+  action check():
+    label en: "Check", ja: "チェック"
+    when current.bet == high_bet
+    do:
+      set current.acted = true
+
+  action fold():
+    label en: "Fold", ja: "フォールド"
+    when high_bet > current.bet
+    do:
+      set current.folded = true
+      set current.acted = true
+      move current.hole to muck
+
+  action call():
+    label en: "Call", ja: "コール"
+    when high_bet > current.bet
+    do:
+      pay(current, min(current.chips, high_bet - current.bet))
+      set current.acted = true
+
+  action raise_to(amount in min(high_bet + min_raise, current.bet + current.chips)..(current.bet + current.chips)):
+    label en: "Bet or raise to", ja: "ベット・レイズ"
+    when not current.acted and current.bet + current.chips > high_bet and any(others(current), can_act(it))
+    do:
+      if amount - high_bet >= min_raise:
+        set min_raise = amount - high_bet
+        for each p in others(current):
+          set p.acted = false
+      set high_bet = amount
+      set aggressor = current
+      pay(current, amount - current.bet)
+      set current.acted = true
+
+  def settle():
+    let live = players where not .folded
+    if live.count >= 2:
+      for each p in live:
+        set p.seven += p.hole
+        set p.seven += board
+        set p.strength = best(p)
+      let a = aggressor
+      let lead = a if a != none else first(others(dealer) where not .folded)
+      let order = sort_by(live, (.seat - lead.seat + player_count) % player_count)
+      for each p in order:
+        if p == first(order) or any(live, .chips == 0):
+          reveal p.hole to players
+        else:
+          let choice = ask p: pick 1 from Showing
+            label en: "Show or muck your hand", ja: "手札を見せるか伏せるか"
+          match choice:
+            table_hand:
+              reveal p.hole to players
+            muck_hand:
+              set p.folded = true
+              move p.hole to muck
+    for each p in sort_by(players where not .folded, .committed):
+      if first(players where not .folded and .committed == p.committed) == p:
+        award(p.committed)
+    for each p in players:
+      set p.bet = 0
+      set p.committed = 0
+      if p.chips == 0 and p.start_stack > 0:
+        set p.out_at = hand_no
+
+  def award(lvl: int):
+    let below = max_of(players where not .folded and .committed < lvl, .committed, default: 0)
+    let amount = sum(players, min(.committed, lvl) - min(.committed, below))
+    let rivals = players where not .folded and .committed >= lvl
+    let best_value = max_of(rivals, .strength)
+    let winners = sort_by(rivals where .strength == best_value, (.seat - dealer.seat + player_count - 1) % player_count)
+    let share = amount // winners.count
+    for each w in winners:
+      set w.chips += share
+    let extra = amount - share * winners.count
+    for each i in 1..extra:
+      let odd = winners[i - 1]
+      set odd.chips += 1
+
+  end when count(players, alive(it)) <= 1: rank by .chips, .out_at, .start_stack
+  end when flow_done: rank by .chips, .out_at, .start_stack
+
+part BetSlider from "parts/bet-slider.ts":
+  label en: "Bet size", ja: "ベット額"
+  props:
+    low: int
+    high: int
+  events:
+    commit(amount: int)
+  fallback: Counter(high)
+
+view:
+  layout:
+    Table:
+      top:
+        Row:
+          for each p in others(me):
+            PlayerArea(p):
+              if p == dealer:
+                Token(shape: "circle", title: "D")
+              Hand(p.hole)
+              Counter(p.chips, title: {en: "Chips", ja: "チップ"})
+              Counter(p.bet, title: {en: "Bet", ja: "ベット"})
+      center:
+        Column:
+          Row(board, show_empty: true)
+          Row:
+            Deck(deck)
+            Counter(pot(), title: {en: "Pot", ja: "ポット"})
+            Counter(level().big, title: {en: "Big blind", ja: "ビッグブラインド"})
+      bottom:
+        PlayerArea(me):
+          if me == dealer:
+            Token(shape: "circle", title: "D")
+          Hand(me.hole)
+          Counter(me.chips, title: {en: "Chips", ja: "チップ"})
+          Counter(me.bet, title: {en: "Bet", ja: "ベット"})
+          BetSlider(low: min(high_bet + min_raise, me.bet + me.chips), high: me.bet + me.chips) as slider
+      right:
+        Log()
+  look Card as CardFace(title: .rank, corner: .suit, image: "art/{.suit}_{.rank}.png")
+  look Card back as CardBack(image: "art/back.png")
+  on button {en: "Check", ja: "チェック"} -> check()
+  on button {en: "Fold", ja: "フォールド"} -> fold()
+  on button {en: "Call", ja: "コール"} -> call()
+  on button {en: "All in", ja: "オールイン"} -> raise_to(me.bet + me.chips)
+  on slider.commit(n) -> raise_to(n)
+  prompt for raise_to: {en: "Bet or raise to how much?", ja: "いくらまでベット・レイズする?"}
+  prompt for settle.choice: {en: "Show your cards or muck them", ja: "手札を見せるか伏せるか選ぶ"}
