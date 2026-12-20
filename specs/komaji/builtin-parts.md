@@ -84,7 +84,7 @@ Every zone part follows [section 15.8](SPEC.md#158-automatic-animation). The vie
 - A move event slides the piece from the part that displays its old place to the part that displays its new place.
 - A piece that changes from a handle to an id flips face up. One that changes from an id to a handle flips face down.
 - A `shuffled` event plays a shuffle on every part that displays the zone. The client does not pair the old and new handles.
-- A `rolled` event rolls each `Die` part that has no positional value.
+- A `rolled` event rolls each `Die` part that has no positional value, with one die for each die of the event.
 - A created piece fades in. A removed piece fades out.
 - When no part displays the old or the new place of a piece, the piece slides to or from the `PlayerArea` of the zone's owner. For a global zone, or when that `PlayerArea` is not shown, the piece fades instead. A `count_only` zone animates only its count.
 
@@ -314,11 +314,11 @@ Shows a die.
 
 | Prop | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| positional | `int` | none | The value to show. Without it, the die shows the result of the latest `rolled` event in the projection of `me`. |
+| positional | `int` | none | The value to show. Without it, the part draws each die of the latest `rolled` event in the projection of `me`, one die per value, in the order of the roll. So `Die()` after `roll 2d6` draws two dice. Before the first roll, it draws one blank die. |
 | `sides` | `int` | 6 | The number of sides. |
 
 - Generated for: nothing.
-- Animation: a `Die` without a positional value rolls on each `rolled` event and lands on the result.
+- Animation: a `Die` without a positional value rolls each of its dice on each `rolled` event, and each die lands on its own value.
 
 ### Timer
 

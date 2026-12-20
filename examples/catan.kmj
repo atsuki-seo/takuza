@@ -88,8 +88,6 @@ rules:
   var second_pass: bool = false
   var rolled: bool = false
   var dev_played: bool = false
-  var die_one: 0..6 = 0
-  var die_two: 0..6 = 0
   var dealt: 0..18 = 0
   var takers: list of Player = []
   var road_holder: Player? = none
@@ -212,8 +210,6 @@ rules:
     do:
       set rolled = true
       let dice = roll 2d6
-      set die_one = dice[0]
-      set die_two = dice[1]
       if dice[0] + dice[1] == 7:
         for each p in players:
           if p.hand.count > 7:
@@ -396,8 +392,7 @@ view:
         HexGrid(land, orientation: "pointy", background: "art/sea.png")
       left:
         Column:
-          Die(die_one)
-          Die(die_two)
+          Die()
           Deck(dev_deck)
           Row(bank)
       bottom:
