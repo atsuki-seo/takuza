@@ -907,7 +907,7 @@ Moves have a fixed order: actions in declaration order, then each parameter's va
 
 ### 13.4 Budget
 
-Subsets and orderings can make a tree large: a 13-card hand has 8,192 subsets, and 8 cards have 40,320 orderings. The engine builds the tree lazily. It expands a branch when the client, a bot, or a custom part asks for it, and it checks a full selection directly when a player confirms it. The checker computes an upper bound on each decision from the range types and zone sizes. It warns (`W0304`) when the bound passes the move budget in [section 18](#18-limits).
+Subsets and orderings can make a tree large: a 13-card hand has 8,192 subsets, and 8 cards have 40,320 orderings. The engine builds the tree lazily. It expands a branch when the client, a bot, or a custom part asks for it, and it checks a full selection directly when a player confirms it. The checker computes an upper bound on each decision from the range types and zone sizes. It warns (`W0304`) when the bound passes the move budget in [section 18](#18-limits). A decision with no finite bound, such as one over a domain `0..n` with `n` of type `int`, counts as past the budget. A zone holds at most the pieces of its components. When every `put` of a component is in `setup`, the checker bounds its pieces by those statements. A `put` anywhere else sets that bound to the piece limit of 10,000.
 
 ## 14. Visibility and per-player projection
 

@@ -869,7 +869,7 @@ A per-player zone has the bound of its declaration for every player, since all p
 | An ask answer of `pick a..b`, `pick up to n`, or `pick order` | `bound(from)` |
 | A `let` binder, `C if c else D`, `Call(f, args)` | The bound of the value, the larger of both, the bound of the body |
 
-`Unbounded` absorbs in sums and products. `Finite` arithmetic saturates at `u64::MAX`.
+`Unbounded` absorbs in sums and products, and counts as past every budget ([section 8.5](#85-decision-bounds-w0304)). `Finite` arithmetic saturates at `u64::MAX`.
 
 `low(S)` is a lower bound on the number of elements of a collection expression. The interval of `.count` and facts 2 and 3 of [section 9.9](#99-observable-facts-w0804) use it.
 
@@ -905,7 +905,7 @@ Each `ni` is `bound(Di)`, with the earlier parameters bound to their intervals a
 | Each `Simultaneous` node, per participant | Its action list | `1 + Σ nodes(A)` |
 | Each `Ask` with `n = bound(from)` | None | `1 + Σ C(n, k)` over the allowed counts `k`: `{1}` for `one`, `[iv(N).lo, iv(N).hi]` for `exact`, `[lo.lo, hi.hi]` for `range`, `[0, N.hi]` for `up_to`, each clipped to `[0, n]`. For `order`: `1 + Σ n! / (n - k)!` for `k` from 1 to `n`, one node per partial order |
 
-When `nodes` exceeds the move budget of 50,000 ([SPEC.md section 18](SPEC.md#18-limits)), the checker warns `W0304` at the decision. The message gives `nodes` and `Σ leaves`, and names the action or the ask with the largest share. The budget counts move tree nodes, not legal moves ([SPEC.md section 18](SPEC.md#18-limits)).
+When `nodes` exceeds the move budget of 50,000 ([SPEC.md section 18](SPEC.md#18-limits)), the checker warns `W0304` at the decision. An `Unbounded` factor makes `nodes` `Unbounded`, which exceeds the budget, so the checker warns too. The message then names the unbounded domain or `from` instead of a count. A component with a `Put` outside `setup` has `pieces(C) = 10,000` ([section 8.3](#83-piece-counts)), so a domain over a zone of it can pass the budget even when the game never makes that many pieces. The message gives `nodes` and `Σ leaves`, and names the action or the ask with the largest share. The budget counts move tree nodes, not legal moves ([SPEC.md section 18](SPEC.md#18-limits)).
 
 ### 8.6 Worked examples
 
