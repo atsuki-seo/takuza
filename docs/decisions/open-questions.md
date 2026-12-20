@@ -494,6 +494,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** The token held the epoch of the piece, which changes exactly when the piece moves or its zone is shuffled. A viewer who saw the token of a public variable change at the moment a hidden card was drawn learned which card the variable held. The store count changes only through the `set`, which the rules write for a public variable in plain sight.
 - **Alternatives.** A token without a count, which shows that a `set` stored the same hidden piece again. A count that grows only when the value changes, which shows the same. One store count for the whole state, which would show a `set` of a hidden variable through every public token.
 
+### Scalar answers of asks
+
+- **Status.** Changed in 0.3.
+- **Choice.** Every viewer receives the answer of an ask of enum members, integers, booleans, or players, or lists of these, as itself. So the values such an ask can choose from, and its count, must be `Public`, even when the asked player may see them (`E0802`). A top-level `where` on the options is left out, because it only limits what the asked player may choose. With `pick order`, the `where` counts too, because the answer holds every option. An ask of pieces keeps the test of the asked player. [CHECKER.md section 9.7](../../specs/komaji/CHECKER.md#97-the-option-rule-e0802) and [SPEC.md section 14.5](../../specs/komaji/SPEC.md#145-decisions-in-projections). Source: [interrogate S4](../research/interrogate-secrecy.md).
+- **Why.** The option rule tested the values against the asked player only. `pick order from current.codes` with an `owner_only` list passed, and its answer sent the whole list to every viewer.
+- **Alternatives.** Count the `where` too, which rejects the trade reply of `catan.kmj` and the calls of `mahjong_calls.kmj`, where a player chooses to show that they hold the tiles. Or project a scalar answer to the asked player only, which hides a public declaration, such as a trade reply, from the table.
+
 ### Identity of hidden pieces in option sets
 
 - **Status.** Changed in 0.3.

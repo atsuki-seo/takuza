@@ -65,7 +65,12 @@ def visible_to(label, d):
     return kind == "Public" or (kind == "Owner" and who == d)
 
 
+# CHECKER 9.7 may require Public options for an ask whose answer every viewer receives as itself.
+scalar_rule = has(CHECKER, r"For such an ask, the checker also requires `Public` for `vals\(S\)`")
+print(f"  rule {'found  ' if scalar_rule else 'absent '}: a scalar ask needs Public values (CHECKER 9.7)")
 def e0802(decider):
+    if scalar_rule:
+        return label_of_options(decider)[0] != "Public"
     return not visible_to(label_of_options(decider), decider)
 
 

@@ -1076,6 +1076,7 @@ The server projects each event for each viewer.
 - Every viewer sees which players the engine is waiting for.
 - During an `ask each`, every viewer sees who has answered. Only the answering player sees an answer before the ask closes. At the close, every viewer receives the record of each answer, in the order of `S`.
 - Every viewer receives the record of an answer. Each chosen element is projected for that viewer: an enum member, a number, or a player as itself, and a piece by the rule above. So other players learn which handle was chosen, never a hidden face.
+- So the values that an ask of enum members, numbers, booleans, or players, or lists of these, can choose from must be public, and so must its count, even when the asked player may see them (`E0802`). A `where` on the options only limits what the asked player may choose, and the choice is theirs to show. With `pick order`, the answer holds every option, so the `where` must be public too.
 - Only the deciding player sees the ask name, its prompt, its options, and its legal move tree. Other players see "waiting for Alice". So the choice of which ask to show does not leak which branch of an effect is running.
 - Every player can see when a turn ends because the player had no legal move or an effect ran `end turn`, and when a player is left out of a simultaneous node or an element is dropped from a sheet, as at a real table. The checker warns (`W0804`) when any of these facts depends on hidden information.
 - In a simultaneous node, every viewer sees who has submitted. Only the submitter sees their own submission before the reveal, including each replacement. In a `per` node, every viewer sees the orders of each sheet at the reveal, and so which elements had an order.
@@ -1087,7 +1088,7 @@ The legal move set itself can leak information. Suppose an action is legal only 
 
 > Every value that decides a player's options must be visible to that player.
 
-For each action and each ask, the checker collects every state read in the domains, the `where` filters, the `when` condition, the `after` condition with the trial it runs ([section 9.4](#94-legality-after-the-move)), the ask's option set and count, and the functions they call. It tags each read with the deciding player: `current` for a turn action or a simultaneous action, and the asked player for an ask. Then it checks the reads against [sections 14.1](#141-zone-visibility) and [14.2](#142-variable-visibility).
+For each action and each ask, the checker collects every state read in the domains, the `where` filters, the `when` condition, the `after` condition with the trial it runs ([section 9.4](#94-legality-after-the-move)), the ask's option set and count, and the functions they call. It tags each read with the deciding player: `current` for a turn action or a simultaneous action, and the asked player for an ask. Then it checks the reads against [sections 14.1](#141-zone-visibility) and [14.2](#142-variable-visibility). An ask whose answer every viewer receives as itself also needs public values ([section 14.5](#145-decisions-in-projections)).
 
 | Read | Allowed when |
 | --- | --- |
