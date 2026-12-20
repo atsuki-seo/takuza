@@ -1,6 +1,6 @@
 # Komaji IR schema
 
-Draft 0.1. Status: proposal. This document describes the typed IR of a Komaji game. The IR is a JSON AST. It is the canonical form of a game ([SPEC 1](SPEC.md#1-overview)). The surface syntax in [SPEC.md](SPEC.md) and [grammar.ebnf](grammar.ebnf) is one notation for it. A tool such as a visual editor may write IR directly.
+Draft 0.2. Status: proposal. This document describes the typed IR of a Komaji game. The IR is a JSON AST. It is the canonical form of a game ([SPEC 1](SPEC.md#1-overview)). The surface syntax in [SPEC.md](SPEC.md) and [grammar.ebnf](grammar.ebnf) is one notation for it. A tool such as a visual editor may write IR directly.
 
 The IR expresses every construct that SPEC.md defines. Where this document and SPEC.md disagree, SPEC.md decides.
 
@@ -28,7 +28,7 @@ An IR document is one JSON object. It holds one game.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `ir_version` | string | The IR schema version, such as `"0.1"` ([section 15](#15-versioning)). |
+| `ir_version` | string | The IR schema version, such as `"0.2"` ([section 15](#15-versioning)). |
 | `kind` | `"Game"` | The node kind. |
 | `id` | string | `game:` followed by the game name. |
 | `header` | object | The game header ([SPEC 2.2](SPEC.md#22-game-header)). |
@@ -50,7 +50,7 @@ An IR document is one JSON object. It holds one game.
 
 ### 1.2 Rules
 
-Every array keeps source order. Source order is part of the meaning: enum order, action declaration order ([SPEC 13.3](SPEC.md#133-canonical-order)), trigger test order ([SPEC 12.4](SPEC.md#124-resolving-a-move)), end clause order ([SPEC 11](SPEC.md#11-end-conditions)), and variable initializer order ([SPEC 5.4](SPEC.md#54-variables)).
+Every array keeps source order. Source order is part of the meaning: enum order, action declaration order ([SPEC 13.3](SPEC.md#133-canonical-order)), trigger test order ([SPEC 12.4](SPEC.md#124-resolving-a-move)), end clause order ([SPEC 11](SPEC.md#11-end-conditions)), and variable initializer order ([SPEC 5.4](SPEC.md#54-variables)), option order ([SPEC 5.8](SPEC.md#58-options)), and edge order in a graph zone.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -58,6 +58,7 @@ Every array keeps source order. Source order is part of the meaning: enum order,
 | `components` | `ComponentDecl[]` | Components. |
 | `zones` | `ZoneDecl[]` | Global and per-player zones. |
 | `vars` | `VarDecl[]` | Global and per-player variables. |
+| `options` | `OptionDecl[]` | Options that the lobby chooses ([SPEC 5.8](SPEC.md#58-options)). Options are always global. |
 | `setup` | `SetupDecl` | The setup block. Omitted when the source has none. |
 | `flow` | `FlowDecl` | The flow. |
 | `actions` | `ActionDecl[]` | Turn actions and simultaneous actions. |
@@ -70,11 +71,11 @@ Per-player declarations have no array of their own. A zone or variable from a `p
 
 ### 1.3 Skeleton
 
-This skeleton is the top level of `tic_tac_toe.kmj`. It leaves `actions`, `fns`, `ends`, and `views` empty. [Section 13.1](#131-tic-tac-toe-place-action) shows the `place` action.
+This skeleton is the top level of `tic_tac_toe.kmj`. It leaves `options`, `actions`, `fns`, `ends`, and `views` empty. [Section 13.1](#131-tic-tac-toe-place-action) shows the `place` action.
 
 ```json
 {
-  "ir_version": "0.1",
+  "ir_version": "0.2",
   "kind": "Game",
   "id": "game:tic_tac_toe",
   "header": {"name": "tic_tac_toe", "label": [["en", "Tic-Tac-Toe"], ["ja", "三目並べ"]], "version": "0.1.0", "players": {"min": 2, "max": 2}},
@@ -87,7 +88,7 @@ This skeleton is the top level of `tic_tac_toe.kmj`. It leaves `actions`, `fns`,
       {"kind": "ZoneDecl", "id": "zone:board", "name": "board", "per_player": false,
        "shape": {"k": "grid", "w": {"kind": "IntLit", "id": "z1", "t": "int", "v": 3}, "h": {"kind": "IntLit", "id": "z2", "t": "int", "v": 3}},
        "of": ["comp:Mark"], "vis": "public", "cell_fields": []}],
-    "vars": [],
+    "vars": [], "options": [],
     "flow": {"kind": "FlowDecl", "id": "flow", "body": [
       {"kind": "Turns", "id": "f1",
        "from": {"kind": "Index", "id": "f2", "t": "player", "mode": "list",
@@ -134,6 +135,7 @@ An id is unique within one document.
 | `comp:` | A component, and a field as `comp:C.f` | `comp:Gem`, `comp:Gem.cost` |
 | `zone:` | A zone, and a cell field as `zone:Z.f` | `zone:market`, `zone:board.blocked` |
 | `var:` | A variable | `var:coins` |
+| `opt:` | An option | `opt:goal` |
 | `act:` | An action, and a parameter as `act:A.p` | `act:place`, `act:place.c` |
 | `ask:` | An ask, by its full name ([SPEC 7.1](SPEC.md#71-ask)) | `ask:play.victim`, `ask:set_bonus.bonus` |
 | `fn:` | A function, and a parameter as `fn:F.p` | `fn:score`, `fn:score.p` |
@@ -167,7 +169,7 @@ A label is an array of `[language, text]` pairs, in source order. The order matt
 [["en", "Rob whom?"], ["ja", "誰から奪う?"]]
 ```
 
-These nodes accept `label`: the header, `MemberDecl`, `ComponentDecl`, `ZoneDecl`, `Phase`, `ActionDecl`, `Ask`, and `PartDecl`.
+These nodes accept `label`: the header, `MemberDecl`, `ComponentDecl`, `ZoneDecl`, `OptionDecl`, `Phase`, `ActionDecl`, `Ask`, and `PartDecl`.
 
 ## 3. Type encoding
 
@@ -190,6 +192,7 @@ A type is a JSON string for a type without parameters, or a JSON object with exa
 | The position from `bottom(z)` | `"position"` | `"position"` |
 | A string in a view | `"string"` | `"string"` |
 | A text value in a view | `"text"` | `"text"` |
+| A color value in a view | `"color"` | `"color"` |
 | The `timer` record | `"timer"` | `"timer"` |
 | The `name` parameter of `phase_start` and `phase_end` | `"phase"` | `"phase"` |
 | The `name` parameter of `action_done` | `"action"` | `"action"` |
@@ -200,7 +203,8 @@ Notes:
 - A cell type with a zone lets the checker type cell fields and `.top`. `board where .empty` has type `{"list": {"cell": "zone:board"}}`.
 - `"string"` and `"text"` are the types of the string and text literals in [SPEC 3.6](SPEC.md#36-literals). A plain string in a text position has type `"text"`, because a plain string is a text value ([SPEC 3.7](SPEC.md#37-labels-and-localized-text)).
 - `none` and `[]` take the type that the context expects.
-- Subtyping needs no node. A range value flows into an `int`, and a `T` flows into a `T?`. A store into a range type checks the range at run time ([SPEC 4.1](SPEC.md#41-primitive-types)).
+- `"color"` is the type of a seat color such as `p.color`, a theme color name, and a `"#rrggbb"` string in a color position ([SPEC 15.2](SPEC.md#152-view-scope)). A string literal in a color position has type `"color"`, as a string in a text position has type `"text"`.
+- Subtyping needs no node. A range value flows into an `int`, and a `T` flows into a `T?`. A store into a range type clamps the value to the nearest bound at run time ([SPEC 4.1](SPEC.md#41-primitive-types)).
 
 ## 4. Name resolution
 
@@ -212,10 +216,11 @@ The checker resolves every name before it writes IR. The IR has no implicit subj
 4. **Coercions become nodes.** A zone or cell used as a collection ([SPEC 4.8](SPEC.md#48-zones-as-collections)) is wrapped in an `Elements` node. A list used as a set ([SPEC 4.9](SPEC.md#49-subtyping-and-conversions)) is wrapped in a `ToSet` node. The single value that initializes a map variable ([SPEC 4.7](SPEC.md#47-collections)) is wrapped in a `MapFill` node.
 5. **`where` becomes a filter.** `S where P` is a `Filter` node with the source and a predicate lambda.
 6. **Enum names resolve.** A bare member such as `cottage` becomes an `EnumRef` to `enum:Building.cottage`. An enum name used as an expression becomes an `EnumAll` node.
-7. **Members resolve.** `p.hand` becomes `PlayerZone`, `p.coins` becomes `PlayerVar`, `g.color` becomes `Field`, and `market.count` becomes `Member`. The checker applies the rule that zone members come before the collection coercion ([SPEC 4.8](SPEC.md#48-zones-as-collections)).
-8. **Constant defaults are explicit.** `turns` without a direction has `"dir": "clockwise"`. `simultaneous` without `for` has a `for` of `players`. `put` and `roll` without a count have a count of `1`. A default that depends on other declarations stays absent. A `Turns` node without `allow` allows every turn action ([SPEC 8.3](SPEC.md#83-turns)).
-9. **Narrowing is recorded on references.** Inside `if x != none:`, each `Local` that refers to `x` has type `T`, not `T?` ([SPEC 4.6](SPEC.md#46-optional-types)).
-10. **Layout slots resolve.** A name with children inside a container that declares that slot becomes a `Slot` node. Otherwise it becomes a `PartNode` with children ([SPEC 15.3](SPEC.md#153-layout)).
+7. **Options resolve.** A name that names an option becomes an `OptionRef` ([section 8.2](#82-references)).
+8. **Members resolve.** `p.hand` becomes `PlayerZone`, `p.coins` becomes `PlayerVar`, `g.color` becomes `Field`, and `market.count` becomes `Member`. The checker applies the rule that zone members come before the collection coercion ([SPEC 4.8](SPEC.md#48-zones-as-collections)).
+9. **Constant defaults are explicit.** `turns` without a direction has `"dir": "clockwise"`. `simultaneous` without `for` has a `for` of `players`. `put` and `roll` without a count have a count of `1`. A default that depends on other declarations stays absent. A `Turns` node without `allow` allows every turn action ([SPEC 8.3](SPEC.md#83-turns)).
+10. **Narrowing is recorded on references.** Inside `if x != none:`, each `Local` that refers to `x` has type `T`, not `T?` ([SPEC 4.6](SPEC.md#46-optional-types)).
+11. **Layout slots resolve.** A name with children inside a container that declares that slot becomes a `Slot` node. Otherwise it becomes a `PartNode` with children ([SPEC 15.3](SPEC.md#153-layout)).
 
 IR written directly by a tool must pass the same static checks ([SPEC 17](SPEC.md#17-static-checks-and-error-messages)). The checker runs on the IR, so a tool and the parser share one checker.
 
@@ -228,8 +233,9 @@ IR written directly by a tool must pass the same static checks ([SPEC 17](SPEC.m
 | `MemberDecl` | `name`, `values: Expr[]` (one per enum field), `label`? | `cottage(2, 1, 0, 3) label ...` | 4.2 |
 | `ComponentDecl` | `name`, `fields: FieldDecl[]`, `label`? | `component Card: ...` | [4.3](SPEC.md#43-components-and-pieces) |
 | `FieldDecl` | `name`, `t`, `public: bool`, `var: bool`, `default: Expr`? | `public var tapped: bool = false` | 4.3, 5.3 |
-| `ZoneDecl` | `name`, `per_player: bool`, `shape`, `of: comp id[]`, `vis`, `refill: zone id`?, `cell_fields: FieldDecl[]`, `label`? | `zone NAME: KIND of TYPE, VIS` | [5.3](SPEC.md#53-zones) |
+| `ZoneDecl` | `name`, `per_player: bool`, `shape`, `of: comp id[]`, `vis`, `refill: zone id`?, `cell_fields: FieldDecl[]`, `edges: [member id, member id][]`?, `label`? | `zone NAME: KIND of TYPE, VIS` | [5.3](SPEC.md#53-zones) |
 | `VarDecl` | `name`, `per_player: bool`, `t`, `init: Expr`, `vis` | `var NAME: T = E, VIS` | [5.4](SPEC.md#54-variables) |
+| `OptionDecl` | `name`, `t`, `init: Expr`, `label`? | `option NAME: T = E` | [5.8](SPEC.md#58-options) |
 | `SetupDecl` | `body: Block` | `setup:` | [5.5](SPEC.md#55-setup) |
 | `FlowDecl` | `body: FlowNode[]` | `flow:` | [8](SPEC.md#8-flow) |
 | `ActionDecl` | `name`, `simultaneous: bool`, `params: Binder[]`, `when: Expr`?, `body: Block`, `label`? | `action NAME(x in D): ...` | [9](SPEC.md#9-actions) |
@@ -253,6 +259,10 @@ A `FieldDecl` has one of four forms, from its two flags.
 A field named `owner` of type `"player"` decides visibility in a global `owner_only` zone ([SPEC 14.1](SPEC.md#141-zone-visibility)). The IR has no flag for it. The engine uses the field by name.
 
 `ZoneDecl.vis` is one of `public`, `hidden`, `owner_only`, and `count_only`. `VarDecl.vis` is one of `public`, `owner_only`, and `hidden`. Both are always present.
+
+`OptionDecl.t` is `"bool"`, an enum type, or a range type, so the lobby can offer every value. `init` is the default. An option has no `vis`, because every option is public. Nothing in rules or views assigns an option, so `Set.target` is never an `OptionRef`.
+
+`ZoneDecl.edges` is present only for a `graph` zone with at least one `edge` line. Each entry is a pair of member ids of the zone's enum, in source order, as `edge A, B` gives them. Edges are undirected, so the pair has no direction, and `["enum:City.kyoto", "enum:City.osaka"]` and its reverse are the same edge. [Section 13.8](#138-graph-zone-with-edges) shows an example.
 
 `ZoneDecl.shape` is a record with a `k` field.
 
@@ -327,6 +337,8 @@ Notes:
 | `delete_all` | `set of T` | a collection of `T` | `set L -= E` |
 | `append` | `list of T` | `T` | `set L += E` |
 
+A store into a range-typed target clamps the result to the nearest bound ([SPEC 4.1](SPEC.md#41-primitive-types)). This holds for `assign`, `add`, and `sub`. The IR has no node for the clamp, and the engine records each clamp in the match diagnostics for the creator.
+
 `Set.target` is a `VarRef`, a `PlayerVar`, a `Field` of a variable field or a cell field, or an `Index` with `"mode": "map"`.
 
 ### 7.2 Ask
@@ -354,7 +366,7 @@ Every expression node has `t`.
 | `BoolLit` | `v: bool` | `true` |
 | `NoneLit` | none | `none` |
 | `ListLit` | `items: Expr[]` | `[1, 2]`, `[]` |
-| `StrLit` | `v: string` | `"art/back.png"` (views only) |
+| `StrLit` | `v: string` | `"art/back.png"` (views only). Its `t` is `"string"`, `"text"`, or `"color"`, from the position it stands in. |
 | `TextLit` | `entries: [lang, string or Interp][]` | `{en: "Pass", ja: "パス"}` (views only) |
 | `Interp` | `mode`, `parts: (string or Expr)[]` | `"art/gem_{.color}.png"` (views only) |
 
@@ -368,6 +380,7 @@ Every expression node has `t`.
 | `Name` | `name` | a built-in name (table below) |
 | `ZoneRef` | `zone: zone id` | `market` |
 | `VarRef` | `var: var id` | `first_player` |
+| `OptionRef` | `option: opt id` | `goal`, in rules and in views |
 | `PlayerZone` | `player: Expr`, `zone: zone id`, `opt`? | `p.hand` |
 | `PlayerVar` | `player: Expr`, `var: var id`, `opt`? | `p.coins` |
 | `EnumRef` | `member: enum member id` | `ruby`, `Building.cottage` |
@@ -407,7 +420,7 @@ Every expression node has `t`.
 | cell | `pieces`, `count`, `empty`, `top`, `location`, plus `x`, `y` (grid), `q`, `r` (hex), `node` (graph) | [4.5](SPEC.md#45-cells) |
 | zone | `count`, `empty`, `pieces`, `cells` (spatial), `top` (stack) | [4.8](SPEC.md#48-zones-as-collections) |
 | list, set, map | `count` | [4.7](SPEC.md#47-collections) |
-| player | `seat`, plus `color`, `name`, `submitted`, `connected` (views only) | [4.4](SPEC.md#44-players), [15.2](SPEC.md#152-view-scope) |
+| player | `seat`, plus `color` (type `"color"`), `name`, `submitted`, `connected` (views only) | [4.4](SPEC.md#44-players), [15.2](SPEC.md#152-view-scope) |
 | timer | `remaining_ms`, `total_ms`, `running` | [6.4](SPEC.md#64-built-in-names) |
 
 `Index.mode` names the kind of indexing.
@@ -525,8 +538,10 @@ Pattern nodes ([SPEC 10.2](SPEC.md#102-patterns)):
 | Kind | Fields | Source | SPEC |
 | --- | --- | --- | --- |
 | `PartDecl` | `name`, `module: string`, `props: PropDecl[]`, `events: PartEventDecl[]`, `fallback: PartNode`?, `label`? | `part P from "m.ts":` | [16.1](SPEC.md#161-declaration) |
-| `PropDecl` | `name`, `t` | `coins: int` | 16.1 |
+| `PropDecl` | `name`, `t` | `coins: int`, `caption: text`, `tint: color` | 16.1 |
 | `PartEventDecl` | `name`, `params: Binder[]` | `commit(amount: int)` | 16.1, [16.4](SPEC.md#164-events) |
+
+`PropDecl.t` can be `"text"` or `"color"`, besides the types of [section 3](#3-type-encoding) ([SPEC 15.2](SPEC.md#152-view-scope)). The host resolves a `"text"` prop to a string in the viewer's language before it reaches the part ([parts-api.d.ts](parts-api.d.ts)).
 
 `fallback` is a `PartNode` without children and without `as`. Its arguments read the props through `PropRef`.
 
@@ -937,6 +952,52 @@ Each key is a lambda over the player. In the second key, `as r` names the binder
       "args": [{"kind": "Local", "id": "e17", "t": {"enum": "enum:Resource"}, "ref": "e13"}]}}]}}]}}
 ```
 
+### 13.8 Graph zone with edges
+
+Source, from the `graph` example in [SPEC 5.3](SPEC.md#53-zones):
+
+```
+zone map: graph City of Train, public:
+  edge kyoto, osaka
+  edge osaka, kobe
+```
+
+```json
+{"kind": "ZoneDecl", "id": "zone:map", "name": "map", "per_player": false,
+ "shape": {"k": "graph", "enum": "enum:City"},
+ "of": ["comp:Train"], "vis": "public", "cell_fields": [],
+ "edges": [["enum:City.kyoto", "enum:City.osaka"], ["enum:City.osaka", "enum:City.kobe"]]}
+```
+
+### 13.9 Option and its use
+
+Source, from `gem_market.kmj`:
+
+```
+option goal: 10..20 = 15
+  label en: "Points to win", ja: "勝利に必要な点数"
+
+end when any(players, score(it) >= goal): rank by score(it), .coins
+```
+
+The option and the first part of the end clause. `goal` is an `OptionRef` with the type of the option.
+
+```json
+{"kind": "OptionDecl", "id": "opt:goal", "name": "goal", "t": {"range": [10, 20]},
+ "init": {"kind": "IntLit", "id": "o1", "t": "int", "v": 15},
+ "label": [["en", "Points to win"], ["ja", "勝利に必要な点数"]]}
+```
+
+```json
+{"kind": "BCall", "id": "o2", "t": "bool", "fn": "any", "args": [
+ {"kind": "Name", "id": "o3", "t": {"list": "player"}, "name": "players"},
+ {"kind": "Lambda", "id": "o4", "param": {"kind": "Binder", "id": "o5", "t": "player"},
+  "body": {"kind": "Bin", "id": "o6", "t": "bool", "op": ">=",
+   "l": {"kind": "Call", "id": "o7", "t": "int", "fn": "fn:score", "args": [
+    {"kind": "Local", "id": "o8", "t": "player", "ref": "o5"}]},
+   "r": {"kind": "OptionRef", "id": "o9", "t": {"range": [10, 20]}, "option": "opt:goal"}}}]}
+```
+
 ## 14. Runtime artifacts
 
 These formats belong to the engine and the client. They refer to IR ids. Each uses one value encoding.
@@ -961,7 +1022,7 @@ A piece id is an integer that the engine assigns. A handle is an opaque string (
 
 ### 14.2 Move records
 
-A move answers one decision ([SPEC 12.2](SPEC.md#122-decision-points)). `seq` is the sequence number of that decision. The engine rejects a move whose `seq` is not the number of an open decision. All participants of a simultaneous decision answer the same `seq`.
+A move answers one decision ([SPEC 12.2](SPEC.md#122-decision-points)). `seq` is the sequence number of that decision. The engine rejects a move whose `seq` is not the number of an open decision. All participants of a simultaneous decision answer the same `seq`. The decision stays open until the node reveals.
 
 | Field | Meaning |
 | --- | --- |
@@ -976,12 +1037,15 @@ A move answers one decision ([SPEC 12.2](SPEC.md#122-decision-points)). `seq` is
 
 The history ([SPEC 12.3](SPEC.md#123-the-history)) is an array of accepted move records.
 
+A participant of a simultaneous decision can submit again before the reveal ([SPEC 12.6](SPEC.md#126-simultaneous-resolution)). Each `submit` has the same `seq` as the first. The newest record of a player replaces the older ones for that player, and the reveal resolves only the newest. The history keeps every record in the order the engine accepted them. A `submit` with `timeout` never follows another `submit` of the same player, because a timeout chooses a move only for a participant without a submission. In the example below, player 2 submits 4 and then 7, so the reveal resolves 7.
+
 ```json
 [
  {"seq": 7, "player": 0, "move": "act", "action": "act:place", "args": [{"cell": "zone:board", "at": [1, 1]}]},
  {"seq": 30, "player": 0, "move": "act", "action": "act:play", "args": [{"piece": 12}]},
  {"seq": 31, "player": 0, "move": "answer", "ask": "ask:play.victim", "choice": {"player": 1}},
  {"seq": 32, "player": 1, "move": "answer", "ask": "ask:play.loot", "choice": {"piece": 31}},
+ {"seq": 55, "player": 2, "move": "submit", "action": "act:bid", "args": [4]},
  {"seq": 55, "player": 2, "move": "submit", "action": "act:bid", "args": [7]},
  {"seq": 55, "player": 0, "move": "submit", "action": "act:bid", "args": [0], "timeout": true}
 ]
@@ -1065,13 +1129,26 @@ A `count_only` zone takes part in events only as a count change. Such an event h
 ]
 ```
 
+### 14.5 Match options
+
+The options of a match ([SPEC 12.3](SPEC.md#123-the-history)) are one record. The match header stores it ([PLATFORM 7](PLATFORM.md#7-storage-and-recovery)).
+
+| Field | Meaning |
+| --- | --- |
+| `player_count` | The number of seats. |
+| `values` | An object from option id to value, with one entry for each `OptionDecl` of the game. Values use the encoding in [section 14.1](#141-values). |
+
+```json
+{"player_count": 3, "values": {"opt:goal": 15}}
+```
+
 ## 15. Versioning
 
 Two versions apply to a game.
 
 | Version | Field | Meaning |
 | --- | --- | --- |
-| IR schema version | `ir_version` | The version of this schema. This document defines `"0.1"`. |
+| IR schema version | `ir_version` | The version of this schema. This document defines `"0.2"`. |
 | Game version | `header.version` | The version of one game, in semantic versioning. A published game version is immutable. |
 
 `ir_version` is `MAJOR.MINOR`. These rules apply:

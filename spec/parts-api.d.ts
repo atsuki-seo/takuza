@@ -1,11 +1,16 @@
 /**
- * Komaji custom part API, draft 0.1. Reference for SPEC.md section 16.
+ * Komaji custom part API, draft 0.2. Reference for SPEC.md section 16.
  *
  * A custom part is a module whose default export implements {@link PartModule}.
  * The client runs each instance in a sandboxed frame (section 16.6). The frame
  * reaches the game only through {@link Host}: its props are a projection of `me`
  * (section 16.3), and its legal targets are a slice of the move tree of `me`
  * (section 16.5). Nothing in this API can read hidden information.
+ *
+ * A part that a `look` uses (section 15.4) gets no pointer input, so it never
+ * emits an event, and its legal targets are empty. A view runs at most 64 such
+ * instances at once. Pieces beyond the limit use the fallback of the part
+ * (section 18).
  *
  * The platform generates the `Props` and `Events` types of each part from its
  * `part` declaration. See {@link GeneratedExamples}.
@@ -27,6 +32,8 @@ export type Brand<T, B extends string> = T & { readonly [brand]: B };
  * | --- | --- |
  * | `int`, `a..b` | `number` (an integer) |
  * | `bool` | `boolean` |
+ * | `text` | `string`, in the player's language, resolved by the host |
+ * | `color` | {@link CssColor} |
  * | enum `E` | the member name, as a string literal union |
  * | `Player` | {@link PlayerRef} |
  * | `Cell` | {@link CellRef} |
@@ -46,6 +53,12 @@ export type Value =
   | HiddenPiece
   | readonly Value[]
   | readonly (readonly [key: Value, value: Value])[];
+
+/**
+ * A `color` value, resolved by the host: a seat color, a theme color name, or
+ * a `"#rrggbb"` string (section 15.2) arrives as a CSS color string.
+ */
+export type CssColor = string;
 
 /** A `map K to V`, as its entries in key order. */
 export type MapEntries<K, V> = readonly (readonly [key: K, value: V])[];
@@ -122,7 +135,10 @@ export interface CellRef<F extends object = FieldValues> {
 
 /**
  * Localized text (section 3.7): a plain string, or entries of a language code
- * and a string, in source order.
+ * and a string, in source order. A part never receives a prop of this shape.
+ * A `text` prop reaches the part already resolved to a string, so it needs no
+ * call to {@link Host.text}. The shape appears in `enumLabels` of the `mount`
+ * message.
  */
 export type Text = string | { readonly [language: string]: string };
 
@@ -223,7 +239,7 @@ export interface Host<E extends EventsShape<E> = NoEvents> {
   /** The blob URL of a package asset, such as `"art/back.png"`, or null if the package has none. */
   asset(path: string): string | null;
 
-  /** Picks the string of `text` for the player's language (section 3.7). */
+  /** Picks the string of `text` for the player's language (section 3.7). For labels that do not come through props. */
   text(text: Text): string;
 
   /** The label of an enum member in the player's language. */
@@ -332,6 +348,16 @@ export type FrameToHost<E extends EventsShape<E>> =
  *     total_ms: int
  *   fallback: Timer(remaining_ms: remaining_ms, total_ms: total_ms)
  * ```
+ *
+ * The third part is not in the examples. It shows the view types `text` and
+ * `color` as props (section 15.2).
+ *
+ * ```
+ * part Banner from "parts/banner.ts":
+ *   props:
+ *     caption: text
+ *     tint: color
+ * ```
  */
 export declare namespace GeneratedExamples {
   interface BidDialProps {
@@ -353,4 +379,14 @@ export declare namespace GeneratedExamples {
   type HourglassHost = Host<HourglassEvents>;
   /** `parts/hourglass.ts` default-exports a value of this type. */
   type Hourglass = PartModule<HourglassProps, HourglassEvents>;
+
+  interface BannerProps {
+    /** The text in the player's language. */
+    readonly caption: string;
+    readonly tint: CssColor;
+  }
+  type BannerEvents = NoEvents;
+  type BannerHost = Host<BannerEvents>;
+  /** `parts/banner.ts` default-exports a value of this type. */
+  type Banner = PartModule<BannerProps, BannerEvents>;
 }
