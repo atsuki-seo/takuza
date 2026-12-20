@@ -223,6 +223,7 @@ def check_gap(path, root, rep, allow_pending):
         check_class(where, row, rep)
         decision = row['Decision']
         if decision == 'pending':
+            pending_ok(where, rep, allow_pending)
             continue
         target = link_to(path, decision, 'summary.md', rep, where)
         if target is MISSING:

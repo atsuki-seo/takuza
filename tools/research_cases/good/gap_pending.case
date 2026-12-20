@@ -1,4 +1,4 @@
-gap docs/research/gaps/foo.md => ok
+gap --allow-pending docs/research/gaps/foo.md => ok
 === examples/foo.kmj
 game foo:
     claim from x
