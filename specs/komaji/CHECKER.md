@@ -243,7 +243,7 @@ A trigger's event name must be one of the events in [SPEC.md section 10.1](SPEC.
 | `3` | An integer literal ([SPEC.md section 10.2](SPEC.md#102-patterns)) | `PValue` with an `IntLit` |
 | `x` | Any other name | `PBind` with a new binder `x` |
 
-The parameter type decides which kinds fit ([ir-schema.md section 9](ir-schema.md#9-triggers-and-event-patterns)). A `zone` parameter accepts `PZone` and `PPlayerZone`. A `name` parameter of `phase_start` or `phase_end` accepts a phase. The `name` parameter of `action_done` accepts an action. The `n` parameter of `round_start` and `round_end` and the `total` parameter of `rolled` accept an integer literal. No event has an enum parameter, so an enum member pattern fits no parameter. A pattern of a kind that the parameter does not accept is `E0201`.
+The parameter type decides which kinds fit ([ir-schema.md section 9](ir-schema.md#9-triggers-and-event-patterns)). A `zone` parameter accepts `PZone` and `PPlayerZone`. A `name` parameter of `phase_start` or `phase_end` accepts a phase. The `name` parameter of `action_done` accepts an action. The `n` parameter of `round_start` and `round_end` and the `total` parameter of `rolled` accept an integer literal. No event has an enum parameter, so an enum member pattern fits no parameter. A pattern of a kind that the parameter does not accept is `E0201`. The piece binder of `enter` or `leave` has the piece type of the components that the pattern's zone can hold ([ir-schema.md section 9](ir-schema.md#9-triggers-and-event-patterns)).
 
 A pattern is an `any_name` in [grammar.ebnf](grammar.ebnf), so `on phase_start(reveal)` names the `reveal` phase. A new binder whose name is a reserved keyword is `E0107`, because no expression could refer to it.
 

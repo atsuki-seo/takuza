@@ -528,6 +528,8 @@ A `Lambda` is not an expression and has no `t`. It appears only where this docum
 | `phase_start`, `phase_end` | `name: "phase"` |
 | `action_done` | `name: "action"`, `p: "player"` |
 
+The piece binder of `enter` and `leave` ranges over the components that the pattern's zone can hold. With `PZone(Z)` or `PPlayerZone(Z, p)` in the zone position, `comp` lists the components of `Z`, in the order of the zone declaration. With `PAny` there, it lists every component that some zone can hold. The `piece` of `revealed` lists every component. So in `on enter(g, p.vault)` of `gem_market.kmj`, `g` is a `Gem`, because `vault` holds only gems.
+
 Pattern nodes ([SPEC 10.2](SPEC.md#102-patterns)):
 
 | Kind | Fields | Source | Matches |
