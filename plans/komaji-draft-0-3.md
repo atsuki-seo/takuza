@@ -146,7 +146,7 @@
 
 ```bash
 command -v java mise || true
-ls /home/atsuki/.claude/plugins/cache/pstack-claude/pstack/0.9.185/skills/{swarm,arena,interrogate,statechart,reframe,create-formal-verification-skill}/SKILL.md
+ls ~/.claude/plugins/cache/pstack-claude/pstack/0.9.185/skills/{swarm,arena,interrogate,statechart,reframe,create-formal-verification-skill}/SKILL.md
 ```
 
 After P4-1, `time tools/model/check.sh` must stay under 5 minutes, the CI limit of D5. If it does not, lower the bounds of the CI configuration and keep the larger bounds for local runs.
