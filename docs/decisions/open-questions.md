@@ -387,6 +387,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** The engine already runs this search for every turn. A rules copy of the move test repeats the domains and cannot stop at the first legal move.
 - **Alternatives.** Keep rescanning every move with functions.
 
+### Testing one move
+
+- **Status.** Decided in 0.3.
+- **Choice.** No form tests one move. `can_act(A, p)` tests an action. A game narrows the domains of the action with a variable and then calls `can_act`, as `chess.kmj` does with `ep_probe` to test for an en passant capture. [SPEC.md section 6.5](../../specs/komaji/SPEC.md#65-built-in-functions).
+- **Why.** The narrowing covers the one case in the stress games, and `can_act` stays the same search that the engine already runs for a decision.
+- **Alternatives.** `can_act(A(args), p)`, which tests the move with the given arguments.
+
 ### Asks for an ordering
 
 - **Status.** Changed in 0.3.
