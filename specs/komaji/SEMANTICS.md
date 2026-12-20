@@ -1,6 +1,6 @@
 # Komaji execution semantics
 
-Draft 0.2. Status: proposal. This document defines how the Takuza engine runs the IR of a Komaji game. [SPEC.md](SPEC.md) says what each construct means. This document fixes each procedure step by step, so that two engines written independently from it produce the same state bytes, the same state hashes, and the same step counts for every history.
+Draft 0.3. Status: proposal. This document defines how the Takuza engine runs the IR of a Komaji game. [SPEC.md](SPEC.md) says what each construct means. This document fixes each procedure step by step, so that two engines written independently from it produce the same state bytes, the same state hashes, and the same step counts for every history.
 
 Where this document and SPEC.md disagree, SPEC.md decides, and the difference is a bug in this document. [Section 14](#14-questions-for-spec) lists the questions that this document asked SPEC.md, with their answers, and the questions that are still open.
 

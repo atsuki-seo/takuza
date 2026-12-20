@@ -1,5 +1,5 @@
 /*
-  Komaji surface grammar, draft 0.2.
+  Komaji surface grammar, draft 0.3.
 
   Notation: W3C EBNF. "x" is a keyword or symbol, [ x ] is optional,
   x* is zero or more, x+ is one or more, ( ) groups, | separates choices.

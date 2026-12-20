@@ -1,6 +1,6 @@
 # Takuza platform contracts
 
-Draft 0.2. Status: proposal. This document is normative. It defines the interfaces that every Takuza implementation must keep: the engine library, the game package, the client protocol, the match record, and the versioning rules. [SPEC.md](../komaji/SPEC.md) defines the language. [architecture.md](../../docs/architecture.md) explains the system around these contracts.
+Draft 0.3. Status: proposal. This document is normative. It defines the interfaces that every Takuza implementation must keep: the engine library, the game package, the client protocol, the match record, and the versioning rules. [SPEC.md](../komaji/SPEC.md) defines the language. [architecture.md](../../docs/architecture.md) explains the system around these contracts.
 
 ## Contents
 

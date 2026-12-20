@@ -1,6 +1,6 @@
 # Komaji checker
 
-Draft 0.2. Status: proposal. This document defines how the Komaji checker verifies a game before it is published. [SPEC.md](SPEC.md) decides what a valid game is and which checks exist ([SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages)). This document decides the order of the checks, the data that each stage keeps, and the algorithm of each check. Where this document and SPEC.md disagree, SPEC.md decides.
+Draft 0.3. Status: proposal. This document defines how the Komaji checker verifies a game before it is published. [SPEC.md](SPEC.md) decides what a valid game is and which checks exist ([SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages)). This document decides the order of the checks, the data that each stage keeps, and the algorithm of each check. Where this document and SPEC.md disagree, SPEC.md decides.
 
 Where SPEC.md is silent, this document takes the stricter reading and marks the rule as provisional. A later decision can then accept more programs without breaking a published game. [Section 13](#13-questions-for-spec) lists the questions that this document asked SPEC.md and the answers. SPEC.md has answered all of them, so no rule in this draft is provisional.
 

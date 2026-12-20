@@ -1,6 +1,6 @@
 # Komaji IR schema
 
-Draft 0.2. Status: proposal. This document describes the typed IR of a Komaji game. The IR is a JSON AST. It is the canonical form of a game ([SPEC 1](SPEC.md#1-overview)). The surface syntax in [SPEC.md](SPEC.md) and [grammar.ebnf](grammar.ebnf) is one notation for it. A tool such as a visual editor may write IR directly.
+Draft 0.3. Status: proposal. This document describes the typed IR of a Komaji game. The IR is a JSON AST. It is the canonical form of a game ([SPEC 1](SPEC.md#1-overview)). The surface syntax in [SPEC.md](SPEC.md) and [grammar.ebnf](grammar.ebnf) is one notation for it. A tool such as a visual editor may write IR directly.
 
 The IR expresses every construct that SPEC.md defines. Where this document and SPEC.md disagree, SPEC.md decides.
 

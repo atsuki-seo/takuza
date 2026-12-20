@@ -1,6 +1,6 @@
 # Built-in parts
 
-Draft 0.2. This file is reference for [SPEC.md](SPEC.md). It lists the layout containers ([section 15.3](SPEC.md#153-layout)), the built-in parts, and the look templates ([section 15.4](SPEC.md#154-looks)). For each part it gives the props, the elements the part displays, the gestures it supports, its default gesture in the generated UI ([section 15.9](SPEC.md#159-generated-ui)), how it shows hidden pieces, and how it highlights and animates. Custom parts are in [section 16](SPEC.md#16-custom-parts) and [parts-api.d.ts](parts-api.d.ts).
+Draft 0.3. This file is reference for [SPEC.md](SPEC.md). It lists the layout containers ([section 15.3](SPEC.md#153-layout)), the built-in parts, and the look templates ([section 15.4](SPEC.md#154-looks)). For each part it gives the props, the elements the part displays, the gestures it supports, its default gesture in the generated UI ([section 15.9](SPEC.md#159-generated-ui)), how it shows hidden pieces, and how it highlights and animates. Custom parts are in [section 16](SPEC.md#16-custom-parts) and [parts-api.d.ts](parts-api.d.ts).
 
 ## Contents
 

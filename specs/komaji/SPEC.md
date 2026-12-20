@@ -1,6 +1,6 @@
 # Komaji language specification
 
-Draft 0.2. Status: proposal. Komaji is the language that creators use to write games for the Takuza platform. "Write it in Komaji, play it on Takuza."
+Draft 0.3. Status: proposal. Komaji is the language that creators use to write games for the Takuza platform. "Write it in Komaji, play it on Takuza."
 
 This document is reference. It says what each construct means. [open-questions.md](../../docs/decisions/open-questions.md) records the choices that this draft made provisionally, with the alternatives. [architecture.md](../../docs/architecture.md) describes the services that run a Komaji game, and [contracts.md](../takuza/contracts.md) defines their interfaces.
 

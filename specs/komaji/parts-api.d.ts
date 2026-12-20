@@ -1,5 +1,5 @@
 /**
- * Komaji custom part API, draft 0.2. Reference for SPEC.md section 16.
+ * Komaji custom part API, draft 0.3. Reference for SPEC.md section 16.
  *
  * A custom part is a module whose default export implements {@link PartModule}.
  * The client runs each instance in a sandboxed frame (section 16.6). The frame
