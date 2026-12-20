@@ -2,7 +2,7 @@
 
 Draft 0.2. Status: proposal. This document defines how the Komaji checker verifies a game before it is published. [SPEC.md](SPEC.md) decides what a valid game is and which checks exist ([SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages)). This document decides the order of the checks, the data that each stage keeps, and the algorithm of each check. Where this document and SPEC.md disagree, SPEC.md decides.
 
-Where SPEC.md is silent, this document takes the stricter reading and marks the rule as provisional. A later decision can then accept more programs without breaking a published game. [Section 13](#13-questions-for-spec) lists the questions that this document asked SPEC.md, the answers, and the rules that are still provisional.
+Where SPEC.md is silent, this document takes the stricter reading and marks the rule as provisional. A later decision can then accept more programs without breaking a published game. [Section 13](#13-questions-for-spec) lists the questions that this document asked SPEC.md and the answers. SPEC.md has answered all of them, so no rule in this draft is provisional.
 
 Pseudocode is written in Rust. Type names in pseudocode, such as `Ty` and `Label`, are defined in [section 1.3](#13-core-data).
 
@@ -163,22 +163,33 @@ These names are built in. A declaration with one of these names, in a namespace 
 
 | Kind | Names | Reserved in |
 | --- | --- | --- |
-| Values | `players`, `player_count`, `current`, `turn_number`, `round_number`, `flow_done`, `it`, `me`, `timer`, `width`, `height` | The rules namespace, enum members, locals, and the view namespace |
+| Values | `players`, `player_count`, `current`, `turn_number`, `round_number`, `flow_done`, `it`, `me`, `timer`, `width`, `height` | The rules namespace, enum members, locals, the view namespace, and custom part props |
 | Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `subsets`, `min`, `max`, `abs`, `others`, `left_of`, `right_of`, `adjacent`, `lines`, `groups`, `connected`, `distance`, `bottom` | The same |
 | Types | `bool`, `int`, `Player`, `Cell`, `text`, `color` | The same |
 | Parts and templates | Every name in [builtin-parts.md section 8](builtin-parts.md#8-summary), plus `Table`, `Column`, `Stack`, `Free`, `CardFace`, `CardBack`, `Tile` | The view namespace |
 
-Fields, props, and events are never read as bare names, so they may use any of these names. A part or template name is a layout name only, so a component may share it. `lead_and_follow.kmj` declares `component Card`, and `Card` is also a built-in part.
+A custom part prop is read as a bare name in `fallback:`, so a prop with one of these names is `E0103` ([SPEC.md section 3.5](SPEC.md#35-keywords)). The props of built-in parts, the events of every part, and the fields of components, cells, and enums are never read as bare names, so this table does not restrict them. A part or template name is a layout name only, so a component may share it. `lead_and_follow.kmj` declares `component Card`, and `Card` is also a built-in part.
 
-A per-player declaration with the name of a built-in player member, a component field with the name of a built-in piece member, and a cell field with the name of a built-in cell member are also `E0103`, because each would shadow a built-in name ([SPEC.md section 3.5](SPEC.md#35-keywords)).
+A member name has its own rule. These declarations are `E0103` when they take the name of a built-in member of their owner, because each would shadow that member ([SPEC.md section 17](SPEC.md#17-static-checks-and-error-messages)).
+
+| Declaration | Built-in members of the owner |
+| --- | --- |
+| A per-player variable or zone | The player members `seat`, `color`, `name`, `submitted`, and `connected` |
+| A component field | The piece members `location` and `position` |
+| A cell field | The cell members of [SPEC.md section 4.5](SPEC.md#45-cells): `pieces`, `count`, `empty`, `top`, `x`, `y`, `q`, `r`, `node`, and `location` |
+
+No other declaration is `E0103` for a member name. An enum data field, a custom part event, and a built-in part prop may use any of these names.
 
 ### 2.6 Keywords (E0107)
 
 The lexer produces every word as a word token ([SPEC.md section 3.5](SPEC.md#35-keywords)). The parser decides from the position whether a word is a keyword.
 
-- At a `name` position of [grammar.ebnf](grammar.ebnf), a reserved keyword is `E0107`. The parser then treats the word as a name and continues, so later errors are still found. Examples: `let set = 3`, `var reveal: int = 0`, `action draw():`.
+- SPEC.md reserves 28 keywords, `until` among them.
+- At a `name` position of [grammar.ebnf](grammar.ebnf), a reserved keyword is `E0107`. The parser then treats the word as a name and continues, so later errors are still found. Examples: `let set = 3`, `var reveal: int = 0`, `action draw():`, `var until: int = 0`.
 - At an `any_name` position, every word is a name. Examples: `phase reveal:`, `rank: 1..10`, `.set`.
 - A contextual keyword at a `name` position is a name. The parser tries the keyword reading only where the grammar quotes the keyword.
+- The grammar accepts every word as a custom part prop (`prop_sig`). But `fallback:` reads props as bare names, so stage 3 reports a prop named with a reserved keyword as `E0107` ([SPEC.md section 3.5](SPEC.md#35-keywords)). The props of built-in parts have no such limit.
+- An instance name after `as` in a layout is an `instance_name`. It accepts neither a reserved keyword nor the gesture words `tap`, `drag`, `select`, and `button`, because `on tap.x()` would read two ways ([SPEC.md section 3.5](SPEC.md#35-keywords)). A reserved keyword there is `E0107`, as at a `name` position. A gesture word there is `E0002`, and the help says that `tap`, `drag`, `select`, and `button` cannot name an instance.
 
 ### 2.7 Enum members (E0104)
 
@@ -716,7 +727,7 @@ For each `(body, kind)` pair, the checker records the edge that first added `kin
 
 ### 7.4 Checks
 
-- **`E0301`.** A `Name(current)` in a rules body whose `Ctx` holds `Setup`, `Init`, `FlowDo`, `FlowExpr`, `End`, or `View` is `E0301` ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). The notes give the path, such as "`f` is called from the `end when` clause at line 112". A view expression itself is not checked, because `current` has type `Player?` in a view. A rules function called from a view is checked, because its body types `current` as `Player`.
+- **`E0301`.** A `Name(current)` in a rules body whose `Ctx` holds `Setup`, `Init`, `FlowDo`, `FlowExpr`, `End`, or `View` is `E0301` ([SPEC.md section 6.4](SPEC.md#64-built-in-names)). By the seeds of [section 7.2](#72-seeds), that covers every place that SPEC.md lists: `setup`, a flow `do` block, an `end when` clause, a variable initializer, every flow expression (`skip when`, `until`, `rounds N`, `repeat N`, `turns from E`, `for S`), a function that a view calls, and the procedures and functions called from those. It also covers a trigger whose event can be raised in one of them. The notes give the path, such as "`f` is called from the `end when` clause at line 112". A view expression itself is not checked, because `current` has type `Player?` in a view. A rules function called from a view is checked, because its body types `current` as `Player`.
 - **`E0402`.** An `Ask` in a body whose `Ctx` holds `Setup` is `E0402` ([SPEC.md section 5.5](SPEC.md#55-setup)). That covers an ask in a procedure called from `setup` and an ask in a trigger that a `setup` effect can start.
 - **`E0305`.** An `EndTurn` in a body whose `Ctx` holds any kind other than `Turn` is `E0305` ([SPEC.md section 7](SPEC.md#7-effects)). That covers `setup`, a flow `do` block, a simultaneous action, and a trigger that such a body can fire. In a `turn_start` trigger, `end turn` is valid and ends the turn before its first decision.
 
@@ -847,9 +858,9 @@ When `nodes` exceeds the move budget of 50,000 ([SPEC.md section 18](SPEC.md#18-
 | `play(o in current.hand where ...)` | `bound = cap(hand) = 16` | 17 |
 | `swap(cards in subsets(current.hand, 1..2))` | `C(16, 1) + C(16, 2) = 136` | 137 |
 
-The turn decision has `1 + 17 + 137 = 155` nodes and 152 legal moves at most. The asks have `1 + 4` nodes (`play.gem`), `1 + 3` (`play.victim`), `1 + 20` (`play.loot`), `1 + 16` (`play.spare`), and `1 + 2` (`set_bonus.bonus`). No `W0304`. No `W0205`, because `coins` has type `int`.
+The turn decision has `1 + 17 + 137 = 155` nodes and 152 legal moves at most. The asks have `1 + 4` nodes (`play.gem`), `1 + 3` (`play.victim`), `1 + 20` (`play.loot`), `1 + 16` (`play.spare`), and `1 + 2` (`set_bonus.bonus`). No `W0304`. No `W0205` either. `coins` has type `int`, so its stores cannot clamp. The range-typed stores are the field values of `put Gem(...)` in `setup`, with `v` over `1..5`. `cost: v` has the interval `[1, 5]`, inside `1..5`. `points: (v + 1) // 2` has `[2, 6] // [2, 2] = [1, 3]`, inside `1..3`.
 
-**`sealed_bids.kmj`.** `coins` and `bid` have type `int`, so no store can clamp and the game has no `W0205`. The domain `0..current.coins` of `bid` has the upper interval `TOP`, so its bound is `Unbounded`, and so is `nodes` of the simultaneous decision. The checker warns `W0304` at the `simultaneous bid` node on line 31. A range type such as `coins: 0..20` would bound the domain at 21 values, but `set buyer.coins -= top` would then warn `W0205`.
+**`sealed_bids.kmj`.** `coins` and `bid` have type `0..20`. The domain `0..current.coins` of `bid` has the bound `max(0, 20 - 0 + 1) = 21`, so each participant's simultaneous decision has `1 + (1 + 21) = 23` nodes, and the game has no `W0304`. The game has one `W0205`, at `set buyer.coins -= top` on line 46. `top` is `max_of(players, .bid)`, with the interval `[0, 20]` of `.bid`. So the stored value has `[0, 20] - [0, 20] = [-20, 20]`, which is not inside `0..20`. The message is "`buyer.coins -= top` can reach -20, and `coins` is `0..20`". The checker cannot prove that a bid never exceeds the buyer's coins, and a clamp there would do nothing. [SPEC.md section 19](SPEC.md#19-reference-examples) names this warning as expected. The other range stores fit: `set current.bid = amount` stores `[0, 20]`, and the initializers 15 and 0 are literals inside the range.
 
 **`lead_and_follow.kmj`.** `pieces(Card) = 4 × 10 = 40`, so `play(c in current.hand where follows(c))` has `bound = 40`, and the turn decision has `1 + 41 = 42` nodes. `tricks` has type `int`, so `set taker.tricks += 1` cannot clamp, and the game has no `W0205`. A variant that adds `action discard(cards in subsets(current.hand, 1..4))` has `40 + 780 + 9,880 + 91,390 = 102,090` subsets. The turn decision then has `1 + 41 + 102,091 = 102,133` nodes, and the checker warns `W0304` at the `turns` node.
 
@@ -967,7 +978,7 @@ The checker treats reveals as absent ([SPEC.md section 14.6](SPEC.md#146-the-opt
 
 The label of an expression is the join of the labels of its reads, with these rules for the nodes that are not leaves.
 
-- A `Local(b)` has the value label of `b`. A binder over a collection `S` has the value label of the elements of `S`. A `let` binder has the label of its value.
+- A `Local(b)` has the value label of `b`. A binder over a collection `S` has the value label of the elements of `S`. A `let` binder has the label of its value. An ask answer follows [section 9.6](#96-knowledge-in-effect-bodies).
 - A `Filter(S, Lambda(b, P))` has the label `elems(S) ⊔ label(P)`, where `b` has the value label `elems(S)` and the origin of `S`.
 - A `BCall` with a lambda has the label `elems(S) ⊔ label(body)`, with the same binder rule.
 - `count(S)` and `any(S)` without a predicate on a filter have the label of the filter.
@@ -988,13 +999,15 @@ For each binder `b` in an effect body, the checker keeps two labels: `val(b)`, f
 | --- | --- |
 | A parameter or pattern binder | `val` from [section 9.5](#95-propagation). `know = face_label` over its origin. |
 | `let x = e`, `for each x in S` | `val(x)` is the label of `e`, or `elems(S)`. `know(x)` is the face label over the origin. |
-| `let x = ask P: pick ... from S` | `val(x) = elems(S)`. `know(x)` is the face label over the origin of `S`. |
+| `let x = ask P: pick ... from S` | `val(x)` is the label of the answer as the other players receive it: `ans(S)`, below. `know(x)` is the face label over the origin of `S`. |
 | `let x = roll ...` | `val(x) = Public` |
 | `let x = random n from S` | `val(x) = Secret`, because the choice is not announced. `know(x)` is the face label over the origin of `S`. |
 | `move X to D`, where the zone of `D` is `public` | For each binder `b` whose value is `X`, or whose elements are the elements of `X`: `know(b) = Public` |
 | `If`, `Match` | Each branch starts from the incoming state. After the statement, each label is the join over the branches. A missing `else` counts as an empty branch. |
 | `ForEach` | The body starts from the incoming state. After the loop, each label is the join of the incoming state and the body's end state. |
 | `CallProc` | No change in the caller |
+
+Every viewer receives the record of an answer, with each chosen element projected for that viewer ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)). So the value of an answer is as visible as the chosen elements are to a player who is not the asked one. `ans(S)` is `Public` when the elements of `S` are enum members, integers, booleans, or players. For pieces, `ans(S)` is the join over the origin of `S` of the element label of each zone in [section 9.4](#94-read-labels): `Public` for a `public`, `hidden`, or `owner_only` zone, where the others see the chosen piece as an id or a handle, and `Secret` for a `count_only` zone. The face of a chosen piece stays as visible as its zone makes it, so `know(x)` does not change with the answer. An automatic answer goes to the asked player only ([SPEC.md section 7.1](SPEC.md#71-ask)), but it happens only when the options are public, so every player can compute it, and the same `val` holds.
 
 Face fields never change, and what a player has seen stays known. So a move to a public zone makes the face public for the rest of the body, even if a trigger or a later statement moves the piece again. Variable fields can change, so a variable field read on a local in an effect body uses the face label over `Unknown`.
 
@@ -1033,7 +1046,7 @@ The elements of a `hidden` or `owner_only` zone are `Public`, because every play
 
 ### 9.9 Observable facts (W0804)
 
-Every player can see four facts ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections), [section 17](SPEC.md#17-static-checks-and-error-messages)). The checker warns `W0804` when one of them can depend on a label other than `Public`.
+Every player can see five facts ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections), [section 17](SPEC.md#17-static-checks-and-error-messages)). The checker warns `W0804` when one of them can depend on a label other than `Public`.
 
 **Fact 1: an ask happens.** For each `Ask`, the checker computes:
 
@@ -1102,6 +1115,10 @@ If some element satisfies `Q`, that element satisfies `P`. If none does, `not an
 
 **Fact 4: a flow condition.** The flow position is public: phase labels, turn order, round numbers, and the end of the game. The checker computes the label of each flow condition with the reads of [section 9.4](#94-read-labels) and warns at the condition when the label is not `Public`. The flow conditions are `repeat until C`, `turns ... until C`, `skip when P` for each player, and the condition of each `end when` clause. The flow expressions that are not conditions, `rounds N`, `repeat N`, `turns from E`, `actions: N`, and `simultaneous ... for S`, are checked the same way, because their values are as visible as a condition ([Q31](#132-settled-by-the-second-answers)). The outcome of an end clause, `winner E` or `rank by`, is not checked, because players see it only when the match is over.
 
+**Fact 5: a simultaneous submission becomes void.** At the reveal every player sees each submission, and the engine logs each one that is void ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Whether a submission is void depends on its arguments, which every player sees at the reveal, and on the reads of the action's option set in the state at its resolution. For each `Simultaneous` node and each action `A` that it lists, the checker computes `Void(A)`, the join of the labels of every read in the domains, the `where` filters, and `when` of `A`, with `current` as the submitter. The reads and labels are those of [section 9.7](#97-the-option-rule-e0802), including reads inside called functions. When `Void(A)` is not `Public`, the checker warns at the node, names `A`, and points at the witness read in a note.
+
+For example, a per-player `var gold: int = 5, owner_only` and `simultaneous action buy(x in market where .cost <= current.gold)` give `Void(buy) = Owner(Current)`, because of `current.gold`. The other players would learn from a void `buy` that the buyer could not pay, so the checker warns. In `sealed_bids.kmj`, the domain `0..current.coins` of `bid` reads only the public `coins`, so `Void(bid) = Public` and the node has no `W0804`.
+
 ### 9.10 Functions called from views (E0803)
 
 A view may call a rules function only when every read in it is public ([SPEC.md section 15.2](SPEC.md#152-view-scope)). For each `Call` in a view expression, the checker evaluates the body of the function with each parameter bound to a `Public` value of `Unknown` origin. A read with a label other than `Public` is `E0803`. The diagnostic points at the call and names the read in a note. A function that reads `current` is `E0301` from stage 8 instead ([section 7.4](#74-checks)).
@@ -1136,9 +1153,20 @@ Every label is visible to `Current`, so `play` has no `E0802`. For fact 2, `NoMo
 | Ask | `d` | Options | `W(ask)` | `public_options` |
 | --- | --- | --- | --- | --- |
 | `play.victim` | `Current` | `others(current) where .vault.count > 0`: `Public` | `Public ⊔ Public ⊔ label(current) = Public` | `true` |
-| `play.loot` | `Binder(victim)` | `victim.vault`, the elements of a public zone: `Public` | `Public ⊔ Public ⊔ val(victim) = Public`, since `val(victim) = elems(options of victim) = Public` | `true` |
+| `play.loot` | `Binder(victim)` | `victim.vault`, the elements of a public zone: `Public` | `Public ⊔ Public ⊔ val(victim) = Public`, since the answer of `play.victim` is a player, so `val(victim) = ans(others(current) where ...) = Public` | `true` |
 
 If the body ran `match o.effect` before the move, `know(o)` would still be `Owner(Current)`. Every ask in `play` would then get `W0804`, because the other players would learn the effect of a card they had not seen.
+
+No ask of `play` follows a branch on an answer. `play.loot` depends on the answer of `play.victim` only through its asked player, and that answer is a player, which every viewer receives. `loot` is a gem of a public vault, and nothing after it asks. So `play.victim` and `play.loot` have no `W0804`.
+
+**Branches on an answer.** Two variants of a turn action show where the answer rule warns.
+
+| Body | Second ask | `path` | `W0804` |
+| --- | --- | --- | --- |
+| `let b = ask current: pick 1 from Bonus`, then `if b == cash:` | `ask left_of(current): pick 1 from market` | `val(b) = Public`, because an enum member reaches every viewer as itself | No |
+| `let c = ask current: pick 1 from current.hand`, then `if c.effect == thief:` | The same | `know(c) = Owner(Current)`, because the others see `c` only as a handle | Yes |
+
+In the second variant, the other players learn which handle `current` chose, but not its face. Whether the second ask happens would show them the face.
 
 **`set_bonus` in `gem_market.kmj`.** The trigger is `on enter(g, p.vault)`. The origin of `g` is `(vault, Binder(p))`, a public zone, so `g.color` is `Public`. `p.claimed` is a public variable and `count(p.vault, ...)` reads a public zone. So `base = label(when) = Public`, the ask has no `W0804`, and `set_bonus.bonus` gets `public_options`.
 
@@ -1179,7 +1207,7 @@ The props of a built-in part come from [builtin-parts.md](builtin-parts.md). The
 - Each argument checks against the prop type ([section 10.5](#105-view-expressions)). A mismatch is `E0201`.
 - A child of `Free` also accepts `x`, `y`, `w`, and `h` of type `int` ([SPEC.md section 15.3](SPEC.md#153-layout)). Outside `Free`, these are `E0905` unless the part declares them ([builtin-parts.md](builtin-parts.md#free)).
 
-A custom part declaration is checked once. Prop and event parameter types are Komaji types, `text`, or `color` (`E0201`). `fallback` names a built-in part that takes no children (`E0201`), and its arguments read only props and literals (`E0102`).
+A custom part declaration is checked once. A prop name is neither a reserved keyword (`E0107`) nor a built-in name (`E0103`), by [sections 2.5](#25-built-in-names-e0103) and [2.6](#26-keywords-e0107). Prop and event parameter types are Komaji types, `text`, or `color` (`E0201`). `fallback` names a built-in part that takes no children (`E0201`), and its arguments read only props and literals (`E0102`).
 
 ### 10.4 Looks (E0910)
 
@@ -1336,7 +1364,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 
 ## 13. Questions for SPEC
 
-The first draft of this document asked SPEC.md 29 questions. SPEC.md, [grammar.ebnf](grammar.ebnf), the examples, and the companion documents now answer most of them, and the body of this document follows the answers. The questions that remain open keep a provisional rule, which the body marks.
+The first draft of this document asked SPEC.md 29 questions. SPEC.md, [grammar.ebnf](grammar.ebnf), the examples, and the companion documents now answer all of them, and the body of this document follows the answers. No question is open.
 
 ### 13.1 Resolved
 
@@ -1358,7 +1386,7 @@ The first draft of this document asked SPEC.md 29 questions. SPEC.md, [grammar.e
 | Q15 | Does `W0804` cover flow conditions? | Yes. | [SPEC.md 17](SPEC.md#17-static-checks-and-error-messages) |
 | Q16 | Does the move budget count tree nodes or legal moves? | Tree nodes. | [SPEC.md 18](SPEC.md#18-limits) |
 | Q17 | Is `W0701` in `gem_market.kmj` intended? | No. The example adds `end when flow_done`. | [gem_market.kmj](../examples/gem_market.kmj) |
-| Q18 | Are the `W0205` warnings in the examples intended? | No. `tricks`, `coins`, and `bid` have type `int` now. `sealed_bids.kmj` gets `W0304` instead ([section 8.6](#86-worked-examples)). | [SPEC.md 19](SPEC.md#19-reference-examples) |
+| Q18 | Are the `W0205` warnings in the examples intended? | One is. `tricks` in `lead_and_follow.kmj` and `coins` in `gem_market.kmj` have type `int`, so they cannot clamp. `sealed_bids.kmj` keeps `coins` and `bid` as `0..20` and has one expected `W0205`, at `set buyer.coins -= top`, and no `W0304` ([section 8.6](#86-worked-examples)). | [SPEC.md 19](SPEC.md#19-reference-examples) |
 | Q19 | How does a view type a variable hidden from `me`? | As `T?`. | [SPEC.md 15.2](SPEC.md#152-view-scope) |
 | Q20 | What may a view `when` read? | Only `width`, `height`, and literals (`E0911`). | [SPEC.md 15.10](SPEC.md#1510-views-for-screen-sizes) |
 | Q21 | May `extends` chain? | No, one level (`E0909`). | [SPEC.md 15.10](SPEC.md#1510-views-for-screen-sizes) |
