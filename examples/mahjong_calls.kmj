@@ -21,6 +21,7 @@ rules:
   component Tile:
     suit: Suit
     rank: 1..9
+    public var meld: int = 0
 
   option double_ron: bool = false
     label en: "Several players may win on one discard", ja: "ダブロンあり"
@@ -82,6 +83,8 @@ rules:
   def deal():
     for each p in players:
       move p.hand to wall
+      for each t in p.melds:
+        set t.meld = 0
       move p.melds to wall
       move p.pond to wall
       set p.claim = no_call
@@ -153,6 +156,11 @@ rules:
             set w.points += 6000
           set hand_over = true
         else:
+          let n = top.melds.count // 3 + 1
+          for each t in top.chosen:
+            set t.meld = n
+          for each t in offer:
+            set t.meld = n
           move top.chosen to top.melds
           move offer to top.melds
           set top.can_win = false
@@ -213,7 +221,7 @@ view:
               if p == dealer:
                 Token(shape: "circle", title: {en: "Dealer", ja: "親"})
               Hand(p.hand)
-              Row(p.melds)
+              Row(p.melds, group_by: .meld)
               Row(p.pond)
               Counter(p.points, title: {en: "Points", ja: "点数"})
       center:
@@ -226,7 +234,7 @@ view:
           if me == dealer:
             Token(shape: "circle", title: {en: "Dealer", ja: "親"})
           Row(me.pond)
-          Row(me.melds)
+          Row(me.melds, group_by: .meld)
           Counter(me.points, title: {en: "Points", ja: "点数"})
           Hand(me.hand)
       right:

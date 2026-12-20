@@ -1304,6 +1304,7 @@ The checker types view expressions with the rules of [section 4](#4-typing-rules
 - A string literal has type `Str`. In a `text` or `display` position it checks as `Text`. A `{expr}` part makes an `Interp`, whose mode is `asset` when the prop type is `string` and `text` otherwise.
 - An expression inside `{}` has type `Int`, `Bool`, an enum, or `Opt` of one of them ([SPEC.md section 3.6](SPEC.md#36-literals)). Any other type is `E0201`.
 - A `display` prop accepts `Text`, `Int`, an enum, or `Opt` of one of them. A `color` prop accepts `Color` or a string literal. The string is `#rrggbb` or one of the theme color names of [builtin-parts.md section 1.2](builtin-parts.md#12-prop-types). Any other string is `E0201`.
+- The `group_by` prop of `Row` reads each piece of the row through the implicit subject, as a look does, and has type `Int`, `Bool`, or an enum. A field that is not public is `E0201`, as in a `back` look ([section 10.4](#104-looks-e0910)), because the row also groups handles.
 - A call to a rules function is checked by [section 9.10](#910-functions-called-from-views-e0803).
 
 **Fields that may be hidden from `me`.** For a field read `x.f` in a view, where `f` is a face field or a variable field that is not public, the checker computes `face(x)` with the origins of [section 9.3](#93-origins-of-pieces) and the facts of [section 9.2](#92-player-terms). When `face(x)` is not visible to `me`, the field reads as `Opt(T)`. A face look is the exception, as [section 10.4](#104-looks-e0910) says.
@@ -1341,6 +1342,7 @@ Stage 11 builds a display table for each effective view. [Section 11.3](#113-unr
 | `Hand`, `Row` of `Z` | The pieces of `Z` |
 | `Deck`, `Pile` of `Z` | The top piece of `Z`, which counts as displaying `Z` |
 | `Card(e)` | The origin zones of `e` |
+| `PlayerArea(p)` | The player `p`, for the options of an ask over players ([builtin-parts.md](builtin-parts.md#playerarea)) |
 | `PlayerArea(p)` without children | The generated parts of `p`'s per-player zones ([SPEC.md section 15.9](SPEC.md#159-generated-ui)) |
 | A view without a layout | The generated layout of [SPEC.md section 15.9](SPEC.md#159-generated-ui) |
 | Any part of a `count_only` zone | Nothing |
@@ -1377,7 +1379,7 @@ For each effective view and each allowed action `A`, the checker decides whether
 2. **Generated.** When the view has no binding to `A`, the generated binding reaches `A` when every parameter can be prompted.
 3. **Inactive.** When every binding to `A` is inactive, as after `W0904`, step 2 applies.
 
-A parameter can be prompted when its element type is an enum, `Player`, `Int`, or `Bool`, because the prompt shows such options as buttons ([SPEC.md section 15.6](SPEC.md#156-highlighting-and-blocking)). A parameter of pieces, cells, or lists of them can be prompted when the display table displays its source zone. The source zone is the zone under `Filter`, `sort_by`, `subsets`, `bags`, and `Elements`, with `current` read as `Me`, since the deciding player of a turn or simultaneous action is the viewer. When the domain has no source zone, the checker treats the parameter as promptable, because it cannot tell.
+A parameter can be prompted when its element type is an enum, `Player`, `Int`, or `Bool`, because the prompt shows such options as buttons, or an integer range as a slider ([SPEC.md section 15.6](SPEC.md#156-highlighting-and-blocking)). A parameter of pieces, cells, or lists of them can be prompted when the display table displays its source zone. The source zone is the zone under `Filter`, `sort_by`, `subsets`, `bags`, and `Elements`, with `current` read as `Me`, since the deciding player of a turn or simultaneous action is the viewer. When the domain has no source zone, the checker treats the parameter as promptable, because it cannot tell.
 
 When `A` is not reached, the checker warns `W0902` at the action, and names the view and the zone that no part displays.
 

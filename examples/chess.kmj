@@ -225,7 +225,7 @@ view:
         PlayerArea(left_of(me)):
           Row(left_of(me).captured)
       center:
-        Grid(board)
+        Grid(board, flip: me == players[1])
       bottom:
         PlayerArea(me):
           Row(me.captured)

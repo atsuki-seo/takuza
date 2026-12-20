@@ -7,7 +7,7 @@ Draft 0.2. This file is reference for [SPEC.md](SPEC.md). It lists the layout co
 1. [Conventions](#1-conventions)
 2. [Layout containers](#2-layout-containers): Table, Row, Column, Stack, Free
 3. [Zone parts](#3-zone-parts): Grid, HexGrid, Graph, Deck, Pile, Hand, Row, Card
-4. [Value and status parts](#4-value-and-status-parts): Counter, Track, Die, Timer, PlayerArea, Log
+4. [Value and status parts](#4-value-and-status-parts): Counter, Text, Track, Die, Timer, PlayerArea, Log
 5. [Decision parts](#5-decision-parts): Button, ActionBar, Prompt
 6. [Look templates](#6-look-templates): CardFace, CardBack, Token, Meeple, Tile
 7. [Custom parts as look templates](#7-custom-parts-as-look-templates)
@@ -40,7 +40,7 @@ A prop name is never read as a bare name in an expression, so it may be any word
 
 ### 1.3 Elements and gestures
 
-A gesture source names pieces or cells, and an element counts only where a part in the layout displays it ([section 15.5](SPEC.md#155-gesture-bindings)). Each zone part below says which elements it displays. Value, status, and decision parts display no elements. Look templates display no elements of their own, because the part around them does.
+A gesture source names pieces or cells, and an element counts only where a part in the layout displays it ([section 15.5](SPEC.md#155-gesture-bindings)). Each zone part below says which elements it displays. Value, status, and decision parts display no elements, except that `PlayerArea` displays its player ([PlayerArea](#playerarea)). Look templates display no elements of their own, because the part around them does.
 
 A part supports some of these gesture roles for the elements it displays:
 
@@ -141,6 +141,7 @@ Draws a `grid` zone as rows of square cells, with `(0, 0)` at the top left.
 | --- | --- | --- | --- |
 | positional | `grid` zone | | The zone to draw. |
 | `background` | `string` | none | An image drawn under the cells. |
+| `flip` | `bool` | `false` | Draw the zone turned by 180 degrees, so `(0, 0)` is at the bottom right. Coordinates, gestures, and looks do not change. `flip: me == players[1]` shows each of two players the board from their own side. |
 
 - Generated for: a `grid` zone.
 - Displays: every cell, and every piece on each cell. A cell that holds several pieces fans them inside the cell, bottom first.
@@ -160,6 +161,7 @@ Draws a `hex` zone as hexagonal cells, with the cell `(0, 0)` at the center.
 | positional | `hex` zone | | The zone to draw. |
 | `orientation` | `string` | `"flat"` | `"flat"` puts a flat edge at the top of each cell. `"pointy"` puts a corner at the top. |
 | `background` | `string` | none | An image drawn under the cells. |
+| `flip` | `bool` | `false` | Draw the zone turned by 180 degrees around the cell `(0, 0)`, as `Grid` does. |
 
 - Generated for: a `hex` zone.
 - Corners and sides: when the zone declares them ([section 4.5](SPEC.md#45-cells)), the part draws each corner as a point and each side as a short line on the edge between two hexes, with their pieces on them. They take taps, drops, and looks as cells do.
@@ -237,9 +239,10 @@ Draws a container zone as a fan of cards.
 | --- | --- | --- | --- |
 | positional | container zone | | The zone to draw. |
 | `show_empty` | `bool` | `false` | For a `slots` zone, draw each empty slot as an outline, so slot positions stay fixed. Other zone kinds ignore it. |
+| `group_by` | `int`, `bool`, or enum, per piece | none | A key for each piece, where `.field` and `it` read the piece, as in a look ([section 6](#6-look-templates)). Pieces with equal keys sit together as one group, with a gap between groups. It may read only public fields, as a `back` look, so handles are grouped too (`E0201`). |
 
 - Generated for: a `set` or `slots` zone visible to `me`.
-- Displays: every piece, in zone order, side by side. An empty slot is drawn but is not an element, because a slot is neither a piece nor a cell.
+- Displays: every piece, in zone order, side by side. With `group_by`, the groups follow the zone order of their first pieces, and the pieces of a group keep their zone order. An empty slot is drawn but is not an element, because a slot is neither a piece nor a cell.
 - Gestures: tap a piece. Drag from a piece. Drop on the row. Select pieces.
 - Default gesture: tap.
 - Hidden pieces: handles are drawn with their back look. A `count_only` row shows the count and displays no element.
@@ -264,7 +267,7 @@ Draws one piece.
 
 ## 4. Value and status parts
 
-These parts display no elements and support no gestures.
+These parts display no elements and support no gestures. `PlayerArea` is the exception: it displays its player for the options of an ask.
 
 ### Counter
 
@@ -277,6 +280,18 @@ Shows an integer.
 
 - Generated for: an `int` variable.
 - Animation: none. Variable changes raise no events ([section 10.1](SPEC.md#101-events)).
+
+### Text
+
+Shows a value as text.
+
+| Prop | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| positional | `display` | | The value to show, such as an enum value or a text with interpolation. `none` shows nothing ([section 1.2](#12-prop-types)). |
+| `color` | `color` | `"text"` | The color of the text. |
+
+- Generated for: a variable that is not an `int` ([section 15.9](SPEC.md#159-generated-ui)).
+- Animation: none, as `Counter`.
 
 ### Track
 
@@ -329,7 +344,7 @@ Groups what belongs to one player under a header.
 - Generated for: each player, from the per-player zones and variables.
 - Header: `p.name` in `p.color`, a turn marker while `current == p`, a waiting marker while the engine waits for `p` ([section 14.5](SPEC.md#145-decisions-in-projections)), and an offline marker while `p.connected` is false.
 - Children: `PlayerArea(p):` with children draws those children below the header. `PlayerArea(p)` without children draws the generated parts for `p`'s per-player zones and variables: a `Counter` for each `int` variable and a text line for any other variable ([section 15.9](SPEC.md#159-generated-ui)). So `PlayerArea(me)` in `harvest_hall.kmj` displays `me.pool` in a generated `Row`, which is the source of its `drag` binding.
-- Displays: no element of its own. A player is not an element, so the options of an ask over players appear as buttons in the `Prompt` ([section 15.6](SPEC.md#156-highlighting-and-blocking)).
+- Displays: its player, as an element. While `me` has a pending ask over players, each shown `PlayerArea` of an option is live, and a tap on its header answers a `pick 1` or toggles the player in a larger pick ([section 15.6](SPEC.md#156-highlighting-and-blocking)). The `Prompt` shows as buttons only the options without a shown `PlayerArea`. A gesture binding cannot name a player, because a source names pieces or cells ([section 15.5](SPEC.md#155-gesture-bindings)).
 - Spectators: `PlayerArea(me)` reads `me`, so a spectator does not see it ([section 15.2](SPEC.md#152-view-scope)).
 
 `PlayerArea` is the only part that takes children.
@@ -380,7 +395,8 @@ Shows the decision `me` is making ([section 15.7](SPEC.md#157-prompts)).
 | None | | | `Prompt()` takes no arguments. |
 
 - Text: the first match of `prompt for ACTION.ASK`, `prompt for ACTION`, the `label` in `rules`, and the name derived from the identifier.
-- Options: the options of a pending ask that no part displays, such as enum members, players, and numbers, appear as buttons.
+- Options: the options of a pending ask that no part displays, such as enum members, numbers, and players without a shown `PlayerArea`, appear as buttons.
+- Slider: when the domain of a parameter the client prompts is an integer range `a..b`, or an ask picks one integer from such a range, the `Prompt` draws a slider and a confirm button instead of one button per value. The slider runs from the least to the greatest legal value and stops only on legal values. The confirm button sends the chosen value.
 - Buttons: the confirm button of a `select` binding, with its `TEXT`, and of a larger pick or an ordering ([section 15.6](SPEC.md#156-highlighting-and-blocking)). A cancel button while the client completes an action's arguments.
 - While another player decides: the players the engine is waiting for, such as "waiting for Alice". Other players never see the ask name or its options ([section 14.5](SPEC.md#145-decisions-in-projections)).
 - Placement: if the layout has no `Prompt`, the client places one above the `bottom` slot when the root is a `Table`, and at the end of the root container otherwise. The action bar sits under the `Prompt`, unless the layout has an `ActionBar` ([ActionBar](#actionbar)).
@@ -488,14 +504,15 @@ view:
 | `Row` | container zone | `set` or `slots` visible to `me` | pieces | yes | pieces | the row | yes |
 | `Card` | `T?` | | the piece | yes | the piece | the piece | yes |
 | `Counter` | `int` | `int` variable | | | | | |
+| `Text` | `display` | variable that is not an `int` | | | | | |
 | `Track` | `int` | | | | | | |
 | `Die` | `int`, optional | | | | | | |
 | `Timer` | | | | | | | |
-| `PlayerArea` | `Player` | each player | through children | | | | |
+| `PlayerArea` | `Player` | each player | its player, and through children | ask options | | | ask options |
 | `Log` | | `right` slot | | | | | |
 | `Button` | `text` | `button` bindings, parameterless actions | | | | | |
 | `ActionBar` | | | | | | | |
-| `Prompt` | | above `bottom` when missing | ask options as buttons | | | | |
+| `Prompt` | | above `bottom` when missing | ask options as buttons, an integer range as a slider | | | | |
 | `Token`, `Meeple` | | default look in spatial zones (`Token`) | | | | | |
 
 ## 9. Arguments used by the examples

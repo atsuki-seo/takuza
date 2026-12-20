@@ -535,8 +535,9 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Parts found missing by the stress games
 
-- **Status.** Open.
-- **Choice.** A `Text` part, a slider for an integer range in `Prompt`, `flip` on `Grid`, players as elements of `PlayerArea`, and `group_by` on `Row`. Source: [gap summary S25](../research/gaps/summary.md#s25).
+- **Status.** Changed in 0.3.
+- **Choice.** A `Text` part with a positional `display` value and a `color` prop. A slider with a confirm button in `Prompt` for an argument or a `pick 1` over an integer range. A `flip` prop on `Grid` and `HexGrid` that turns the zone by 180 degrees. `PlayerArea` displays its player as an element, so the options of an ask over players are live on the shown areas. A `group_by` prop on `Row` that draws pieces with equal keys together and reads only public fields. [builtin-parts.md](../../specs/komaji/builtin-parts.md), [SPEC.md section 15.6](../../specs/komaji/SPEC.md#156-highlighting-and-blocking), [section 15.7](../../specs/komaji/SPEC.md#157-prompts), and [CHECKER.md section 10.5](../../specs/komaji/CHECKER.md#105-view-expressions). Source: [gap summary S25](../research/gaps/summary.md#s25).
+- **Why.** Each is a common table element that the stress games built from stand-ins: roles and clue words in counter titles, a custom bet slider whose fallback lost the binding, a board seen from one side only, target players chosen from buttons, and one flat row of melds. `codenames.kmj`, `chess.kmj`, `holdem.kmj`, and `mahjong_calls.kmj` now use the new parts and props. `love_letter.kmj` needs no change, because its asks over players become live on the areas it already shows.
 - **Alternatives.** Leave each to a custom part.
 
 ### Optional values in views

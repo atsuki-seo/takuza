@@ -249,15 +249,6 @@ rules:
   end after showdown when count(players, alive(it)) <= 1: rank by .chips, .out_at, .start_stack
   end when flow_done: rank by .chips, .out_at, .start_stack
 
-part BetSlider from "parts/bet-slider.ts":
-  label en: "Bet size", ja: "ベット額"
-  props:
-    low: int
-    high: int
-  events:
-    commit(amount: int)
-  fallback: Counter(high)
-
 view:
   layout:
     Table:
@@ -284,7 +275,6 @@ view:
           Hand(me.hole)
           Counter(me.chips, title: {en: "Chips", ja: "チップ"})
           Counter(me.bet, title: {en: "Bet", ja: "ベット"})
-          BetSlider(low: min(high_bet + min_raise, me.bet + me.chips), high: me.bet + me.chips) as slider
       right:
         Log()
   look Card as CardFace(title: .rank, corner: .suit, image: "art/{.suit}_{.rank}.png")
@@ -293,6 +283,6 @@ view:
   on button {en: "Fold", ja: "フォールド"} -> fold()
   on button {en: "Call", ja: "コール"} -> call()
   on button {en: "All in", ja: "オールイン"} -> raise_to(me.bet + me.chips)
-  on slider.commit(n) -> raise_to(n)
+  on button {en: "Bet or raise", ja: "ベット・レイズ"} -> raise_to
   prompt for raise_to: {en: "Bet or raise to how much?", ja: "いくらまでベット・レイズする?"}
   prompt for settle.choice: {en: "Show your cards or muck them", ja: "手札を見せるか伏せるか選ぶ"}

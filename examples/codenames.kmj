@@ -159,7 +159,7 @@ view:
         Row:
           for each p in players:
             PlayerArea(p):
-              Token(shape: "circle", color: "danger" if team(p) == red else "accent", title: {en: "Spymaster", ja: "スパイマスター"} if p == spymaster(team(p)) else {en: "Operative", ja: "諜報員"})
+              Text({en: "Spymaster", ja: "スパイマスター"} if p == spymaster(team(p)) else {en: "Operative", ja: "諜報員"}, color: "danger" if team(p) == red else "accent")
       center:
         Grid(board)
       bottom:
@@ -167,7 +167,7 @@ view:
           for each t in Team:
             Counter(found[t], title: {en: "{t}: agents found of {goal(t)}", ja: "{t}: 発見したエージェント（全{goal(t)}人）"})
           if clue_word != none:
-            Counter(clue_number, title: {en: "Clue: {clue_word}", ja: "ヒント: {clue_word}"})
+            Text({en: "Clue: {clue_word}, {clue_number}", ja: "ヒント: {clue_word}、{clue_number}"})
           Counter(guesses_left, title: {en: "Guesses left", ja: "残りの推測"})
       right:
         Log()

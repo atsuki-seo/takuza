@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | G1 | Betting round that ends when every player has matched the bet since the last full raise | covered | - |  |  |  | [S31](summary.md#s31) |
 | G2 | No-limit bet amounts bounded by the stack | spec-change | common-and-finite | None after draft 0.3. Nine seats of at most 500 chips give the bound 4500. | A range type that faults instead of clamping, so stage 9 uses its bounds for decision bounds and does not warn `W0205`. | `strict` | [S20](summary.md#s20) |
-| G3 | Choosing a bet size | built-in | common-and-finite | A custom part `BetSlider` emits the amount. Its fallback loses the binding, and the generated prompt then shows one button per legal amount, up to several thousand. | Let `Prompt` draw a parameter whose legal values form one integer range as a slider with a confirm button. | - | [S25](summary.md#s25) |
+| G3 | Choosing a bet size | built-in | common-and-finite | None after draft 0.3. | Let `Prompt` draw a parameter whose legal values form one integer range as a slider with a confirm button. | `-> raise_to` | [S25](summary.md#s25) |
 | G4 | Fold | covered | - |  |  |  | [S32](summary.md#s32) |
 | G5 | Side pots and the odd chip | covered | - |  |  |  | [S32](summary.md#s32) |
 | G6 | The distinct values of a key | built-in | common-and-finite | `settle` visits the live players sorted by `committed` and acts only for the first seat of each level. `kinds` counts the ranks 2 to 14 that occur in a hand. | A built-in `distinct(S, f)` that returns the distinct values of `f` over `S`, in first-seen order. | `distinct(` | [S15](summary.md#s15) |

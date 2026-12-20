@@ -1118,11 +1118,11 @@ The client computes highlights from the move tree of the deciding player. The vi
 - For `select`, an element is live when some legal selection contains it, given the elements already selected. The confirm button is enabled only when the selection is a legal move.
 - A gesture on an element that is not live does nothing and shows a short "not allowed" cue.
 
-When `me` has a pending ask, the options of the ask become live wherever a part displays them, without any binding. A tap answers a `pick 1`. A larger pick enters selection mode with a confirm button. For `pick order`, the player taps the options in the order they choose, and the confirm button is enabled once every option has its place. Options that no part displays, such as enum members, players, and numbers, appear as buttons in the prompt.
+When `me` has a pending ask, the options of the ask become live wherever a part displays them, without any binding. A tap answers a `pick 1`. A larger pick enters selection mode with a confirm button. For `pick order`, the player taps the options in the order they choose, and the confirm button is enabled once every option has its place. A shown `PlayerArea` displays its player, so the options of an ask over players are live on those areas ([builtin-parts.md](builtin-parts.md#playerarea)). Options that no part displays, such as enum members, numbers, and players without a shown `PlayerArea`, appear as buttons in the prompt. Integer options that form a range appear as a slider instead ([section 15.7](#157-prompts)).
 
 ### 15.7 Prompts
 
-The `Prompt` part shows the decision `me` is making. It shows the prompt text, the options no part displays, and a confirm or cancel button when needed. If the layout has no `Prompt`, the client places one above the `bottom` slot when the root is a `Table`, and at the end of the root container otherwise.
+The `Prompt` part shows the decision `me` is making. It shows the prompt text, the options no part displays, and a confirm or cancel button when needed. When the domain of an argument the client completes is an integer range `a..b`, or an ask picks one integer from such a range, the prompt shows a slider over the legal values with a confirm button, in place of one button per value. If the layout has no `Prompt`, the client places one above the `bottom` slot when the root is a `Table`, and at the end of the root container otherwise.
 
 The prompt text comes from the first match in this list:
 
@@ -1160,7 +1160,7 @@ When the file has no view, or a view has no layout, the client builds one from t
 | `count_only` zone | `Pile` showing the count |
 | Per-player zones and variables | `PlayerArea` for each player |
 | `int` variable | `Counter` |
-| Any other variable | A text line in its `PlayerArea`, or in the `center` slot for a global variable |
+| Any other variable | A `Text` in its `PlayerArea`, or in the `center` slot for a global variable |
 
 The generated `Table` puts global zones in `center`, `PlayerArea(me)` in `bottom`, the other players in `top`, and `Log` in `right`.
 
