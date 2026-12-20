@@ -134,8 +134,23 @@ def check_examples_table(root):
            [f'SPEC.md section 19 lists {f}, which is not in examples/' for f in sorted(listed - files)]
 
 
+def check_open_questions(root):
+    path = 'docs/decisions/open-questions.md'
+    text = open(os.path.join(root, path), encoding='utf-8').read()
+    problems = []
+    for entry in re.split(r'(?m)^### ', text)[1:]:
+        status = re.search(r'(?m)^- \*\*Status\.\*\* (.*)$', entry)
+        if not status or '0.3' not in status.group(1):
+            continue
+        for key in ('Choice', 'Alternatives'):
+            if not re.search(rf'(?m)^- \*\*{key}\.\*\* ', entry):
+                problems.append(f'{path}: entry "{entry.splitlines()[0]}" has a 0.3 Status but no {key} line')
+    return problems
+
+
 def main(root):
-    problems = check_links(root) + check_keywords(root) + check_error_tables(root) + check_examples_table(root)
+    problems = check_links(root) + check_keywords(root) + check_error_tables(root) + check_examples_table(root) + \
+        check_open_questions(root)
     ir_problems, n = check_ir_json(root)
     problems += ir_problems
     for p in problems:
