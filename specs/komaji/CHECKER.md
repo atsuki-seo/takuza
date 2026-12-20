@@ -214,6 +214,7 @@ Each of these opens a scope. A name is visible from its binder to the end of the
 | `fn`, `def` | Each parameter | The body |
 | `let`, ask, roll, random | The name | The statements after it in the same block, and their nested blocks. In a `fn` body, the later `let` lines and the result expression. |
 | `for each x in S` | `x` | The loop body. `S` is outside the scope. |
+| `ask each P in S` | `P` | The `where` of `S`, the count, and the option set. The statements after the ask are outside the scope. |
 | Trigger | Pattern binders | `when` and the body |
 | `S as x` | `x` | The per-element arguments of the built-in ([section 3.1](#31-implicit-subject)) |
 | Gesture | Gesture names | The action call of the binding |
@@ -301,6 +302,8 @@ In a lambda body, `.m` becomes an access on `Local(subject)`, and `it` becomes `
 `S where P` becomes `Filter(S, Lambda(b, P))`, with the subject set to `b` in `P`. `S as x where P` becomes the same node with `b` named `x`, and the subject in `P` stays the one outside the filter ([section 3.1](#31-implicit-subject)).
 
 An action parameter `x in D` gives `x` a meaning inside `D` ([SPEC.md section 9](SPEC.md#9-actions)). When `D` is a `Filter`, possibly inside parentheses, lowering names the filter's binder `x`. So `o in current.hand where o.effect != trade` and `o in current.hand where .effect != trade` give the same IR. When `D` is not a `Filter`, a use of `x` inside `D` is `E0102`, because the parameter is not yet bound. A filter of `D` written with `as` is `E0206`, because its binder already has the name `x`.
+
+`ask each P in S` follows the same rule, with `P` as the parameter and `S` as its domain. Lowering makes an `Ask` whose `each` holds the binder `P` and the players `S`, and whose `player` is `Local(P)` ([ir-schema.md section 7.2](ir-schema.md#72-ask)).
 
 ### 3.3 Names, defaults, and ids
 
@@ -596,7 +599,7 @@ Narrowing does not cross a statement boundary. After `if x == none: end turn`, t
 | `Shuffle(Z)` | `Z` is a container zone. A spatial zone is `E0201` ([SPEC.md section 7](SPEC.md#7-effects)). |
 | `Roll(x, n, K)` | The name after `roll` is `d` followed by decimal digits with a value of at least 1 (`E0201`). `n ⇐ Int`. `x` is `Int` when the count is absent or the literal `1`, and `List(Int)` otherwise. |
 | `Random(x, n, S)` | `n ⇐ Int`. `S: Coll<T>`. `x` is `T` when `n` is the literal `1`, and `List(T)` otherwise. |
-| `Ask(x, P, pick)` | `P ⇐ Player`. `from: Coll<T>`. The count is `one` for the literal `1` and `order` for the word `order`, and its expressions are `⇐ Int` otherwise. `x` is `T` for `one` and `List(T)` otherwise. |
+| `Ask(x, P, pick)` | `P ⇐ Player`. `from: Coll<T>`. The count is `one` for the literal `1` and `order` for the word `order`, and its expressions are `⇐ Int` otherwise. `x` is `T` for `one` and `List(T)` otherwise. With `each`, `S ⇐ List(Player)`, the binder of `each` has type `Player`, and `x` is `Map(Player, List(T))` for every count ([SPEC.md section 7.2](SPEC.md#72-asks-to-several-players)). |
 | `Reveal(X, P)` | `X` as for `Move`. `P` is `Player` or `Coll<Player>`. |
 | `Remove(X)` | `X` as for `Move`. |
 | `If` | Each condition `⇐ Bool`. Narrowing as in [section 4.7](#47-narrowing). |
@@ -776,7 +779,7 @@ For each `(body, kind)` pair, the checker records the edge that first added `kin
 - **End clauses.** An end clause may read `current` ([SPEC.md section 11](SPEC.md#11-end-conditions)). The checker sets `reads_current` on an `EndDecl` whose condition or outcome reads `current`, directly or through a called function ([ir-schema.md section 10](ir-schema.md#10-end-clauses)). In check mode, it writes the field itself.
 - **`E0402`.** An `Ask` in a body whose `Ctx` holds `Setup` is `E0402` ([SPEC.md section 5.5](SPEC.md#55-setup)). That covers an ask in a procedure called from `setup` and an ask in a trigger that a `setup` effect can start.
 - **`E0305`.** An `EndTurn` in a body whose `Ctx` holds any kind other than `Turn` and `Trial` is `E0305` ([SPEC.md section 7](SPEC.md#7-effects)). That covers `setup`, a flow `do` block, a simultaneous action, and a trigger that such a body can fire. In a `turn_start` trigger, `end turn` is valid and ends the turn before its first decision.
-- **`E0306`.** An `Ask`, `Roll`, `Random`, or `Shuffle`, a `Draw` from a stack with `refill`, or a `BCall` of `can_act` in a body whose `Ctx` holds `Trial` is `E0306` ([SPEC.md section 9.4](SPEC.md#94-legality-after-the-move)). That covers the body and `after` of the action, the procedures and functions they call, and the triggers the body can start. A trigger on `action_done` is not covered, so it may ask after a checked move. The ban on `can_act` also rules out a trial inside a trial. The notes give the path back to the action, as for `E0301`.
+- **`E0306`.** An `Ask` with or without `each`, a `Roll`, `Random`, or `Shuffle`, a `Draw` from a stack with `refill`, or a `BCall` of `can_act` in a body whose `Ctx` holds `Trial` is `E0306` ([SPEC.md section 9.4](SPEC.md#94-legality-after-the-move)). That covers the body and `after` of the action, the procedures and functions they call, and the triggers the body can start. A trigger on `action_done` is not covered, so it may ask after a checked move. The ban on `can_act` also rules out a trial inside a trial. The notes give the path back to the action, as for `E0301`.
 
 An ask may appear only in an action, a procedure, a trigger, or a flow `do` block. A function body and every other expression position are expressions, and the IR has no ask expression, so the grammar already rules them out.
 
@@ -921,9 +924,9 @@ Each `ni` is `bound(Di)`, with the earlier parameters bound to their intervals a
 | --- | --- | --- |
 | Each `Turns` or `Turn` node | Its `allow` and `free` lists, or every turn action without `allow` | `1 + Σ nodes(A)` |
 | Each `Simultaneous` node, per participant | Its action list | `1 + Σ nodes(A)` |
-| Each `Ask` with `n = bound(from)` | None | `1 + Σ C(n, k)` over the allowed counts `k`: `{1}` for `one`, `[iv(N).lo, iv(N).hi]` for `exact`, `[lo.lo, hi.hi]` for `range`, `[0, N.hi]` for `up_to`, each clipped to `[0, n]`. For `order`: `1 + Σ n! / (n - k)!` for `k` from 1 to `n`, one node per partial order |
+| Each `Ask` with `n = bound(from)`, and for an `Ask` with `each`, per asked player | None | `1 + Σ C(n, k)` over the allowed counts `k`: `{1}` for `one`, `[iv(N).lo, iv(N).hi]` for `exact`, `[lo.lo, hi.hi]` for `range`, `[0, N.hi]` for `up_to`, each clipped to `[0, n]`. For `order`: `1 + Σ n! / (n - k)!` for `k` from 1 to `n`, one node per partial order |
 
-When `nodes` exceeds the move budget of 50,000 ([SPEC.md section 18](SPEC.md#18-limits)), the checker warns `W0304` at the decision. An `Unbounded` factor makes `nodes` `Unbounded`, which exceeds the budget, so the checker warns too. The message then names the unbounded domain or `from` instead of a count. A component with a `Put` outside `setup` has `pieces(C) = 10,000` ([section 8.3](#83-piece-counts)), so a domain over a zone of it can pass the budget even when the game never makes that many pieces. The message gives `nodes` and `Σ leaves`, and names the action or the ask with the largest share. The budget counts move tree nodes, not legal moves ([SPEC.md section 18](SPEC.md#18-limits)).
+When `nodes` exceeds the move budget of 50,000 ([SPEC.md section 18](SPEC.md#18-limits)), the checker warns `W0304` at the decision. An `Unbounded` factor makes `nodes` `Unbounded`, which exceeds the budget, so the checker warns too. The message then names the unbounded domain or `from` instead of a count. A component with a `Put` outside `setup` has `pieces(C) = 10,000` ([section 8.3](#83-piece-counts)), so a domain over a zone of it can pass the budget even when the game never makes that many pieces. The message gives `nodes` and `Σ leaves`, and names the action or the ask with the largest share. The budget counts move tree nodes, not legal moves ([SPEC.md section 18](SPEC.md#18-limits)). An `Ask` with `each` has one decision per asked player, with the binder of `each` bound to `S`. Its bound is the bound of one asked player, which is the largest over `S`, because each player receives only their own tree.
 
 ### 8.6 Worked examples
 
@@ -1078,6 +1081,7 @@ For each binder `b` in an effect body, the checker keeps two labels: `val(b)`, f
 | A parameter or pattern binder | `val` from [section 9.5](#95-propagation). `know = face_label` over its origin. |
 | `let x = e`, `for each x in S` | `val(x)` is the label of `e`, or `elems(S)`. `know(x)` is the face label over the origin. |
 | `let x = ask P: pick ... from S` | `val(x)` is the label of the answer as the other players receive it: `ans(S)`, below. `know(x)` is the face label over the origin of `S`. |
+| `let x = ask each p in Q: pick ... from S` | `val(x) = ans(S) ⊔ elems(Q)`, because the map also shows who was asked. `know(x)` is the face label over the origin of `S`, with `p` as `Binder(p)`. |
 | `let x = roll ...` | `val(x) = Public` |
 | `let x = random n from S` | `val(x) = Secret`, because the choice is not announced. `know(x)` is the face label over the origin of `S`. |
 | `move X to D`, where the zone of `D` is `public` | For each binder `b` whose value is `X`, or whose elements are the elements of `X`: `know(b) = Public` |
@@ -1101,6 +1105,7 @@ Each decision has a deciding player `d` and an option set.
 | A turn action | `Current` | The domain of each parameter, with its `where`, `when`, and the trial reads of `after` |
 | A simultaneous action | `Current` | The same |
 | An ask | `canon(P)` of `ask P` | `from` and the count expressions |
+| An `ask each p in S` | `Binder(p)`, the canon of its `player` | The same, once for every player of `S` |
 
 The trial reads of an action with `after` are every read of `after`, of the body, of the procedures and functions they call, and of the `when` and the body of each trigger that the body can start ([section 6.2](#62-matching)). Nobody sees a trial, so these reads take the labels of [section 9.4](#94-read-labels) with no update of [section 9.6](#96-knowledge-in-effect-bodies). A move to a public zone in the body makes no face public. In `after`, the origin of a piece in a zone `Z` also holds every origin zone of the pieces that a `move` or `draw` in the trial can bring to `Z` ([section 9.3](#93-origins-of-pieces)). So a piece keeps the face label of its place before the trial, and `after` cannot read the top of a hidden deck by drawing it. `trial(A)` is the join of the labels of the trial reads.
 
@@ -1117,11 +1122,13 @@ For each decision, the checker walks every read in the option set, including rea
 
 The note says that the highlight of the action or ask would show the value to `d`. The help suggests a domain that does not test the hidden value, with the test moved into `do`.
 
+The trade reply of `catan.kmj` is `ask each p in others(current): pick 1 from Reply where it == decline or holds(p, get)`. Inside `holds`, the read `.kind` on the `owner_only` zone `p.hand` has the label `Owner(Binder(p))`, and `d` is `Binder(p)`, so the ask has no `E0802`.
+
 An ask's options are evaluated with the knowledge state of [section 9.6](#96-knowledge-in-effect-bodies) at the ask. So `let c = first(current.hand)` followed by `ask left_of(current): pick 1 from market where .color == c.color` is `E0802`, and the same ask after `move c to discard` with a public `discard` is valid.
 
 ### 9.8 Public options
 
-When the option set of an ask has a label of `Public`, the checker sets `"public_options": true` on the `Ask` node. Without it, the field is absent. The engine may answer an ask automatically only when the flag is set and exactly one answer exists ([SPEC.md section 7.1](SPEC.md#71-ask)). [ir-schema.md section 7.2](ir-schema.md#72-ask) defines the field. In check mode, the checker writes the field itself and ignores a value that a tool wrote.
+When the option set of an ask has a label of `Public`, the checker sets `"public_options": true` on the `Ask` node. Without it, the field is absent. For an `Ask` with `each`, the label is taken for the deciding player `Binder(p)`, as in [section 9.7](#97-the-option-rule-e0802). The engine may answer an ask automatically only when the flag is set and exactly one answer exists ([SPEC.md section 7.1](SPEC.md#71-ask)). [ir-schema.md section 7.2](ir-schema.md#72-ask) defines the field. In check mode, the checker writes the field itself and ignores a value that a tool wrote.
 
 The elements of a `hidden` or `owner_only` zone are `Public`, because every player sees their count and their handles. So `pick 1 from current.hand` has public options, and an automatic answer for a one-card hand shows nothing new.
 
@@ -1135,7 +1142,7 @@ Every player can see six facts ([SPEC.md section 14.5](SPEC.md#145-decisions-in-
 W(ask) = base(body) ⊔ path(ask) ⊔ label(P)
 ```
 
-`label(P)` is the label of the asked player, because every player sees whom the engine waits for. `path(ask)` is the join of the labels of the conditions on the way to the ask in its body: each enclosing `If` condition, the conditions of the earlier branches of that `If`, each enclosing `Match` subject, and `elems(S)` of each enclosing `ForEach`. The knowledge state of [section 9.6](#96-knowledge-in-effect-bodies) applies at each condition.
+`label(P)` is the label of the asked player, because every player sees whom the engine waits for. For an `Ask` with `each`, `label(P)` is `elems(S)`, because every player sees who is asked. So `ask each p in players where .hand.count > 7` has `Public` here. `path(ask)` is the join of the labels of the conditions on the way to the ask in its body: each enclosing `If` condition, the conditions of the earlier branches of that `If`, each enclosing `Match` subject, and `elems(S)` of each enclosing `ForEach`. The knowledge state of [section 9.6](#96-knowledge-in-effect-bodies) applies at each condition.
 
 | Body | `base(body)` |
 | --- | --- |
@@ -1213,7 +1220,7 @@ The bodies are those of the actions that `N` lists, the procedures they call, an
 
 When no read of `A` touches `Writes(N)`, no submission of `A` can become void, and `Void(A)` is `Public`. Otherwise `Void(A)` is the join of the labels of every read of `A`. For an action with `after`, the reads of `A` include its trial reads ([section 9.7](#97-the-option-rule-e0802)), because its trial runs again at the resolution. The join keeps the reads that do not touch `Writes(N)`, because a changed public read can combine with an unchanged hidden one. When `Void(A)` is not `Public`, the checker warns at the node, names `A`, and points at the witness read in a note.
 
-For example, a per-player `var gold: int = 5, owner_only` and `simultaneous action buy(x in market where .cost <= current.gold)`, whose body moves `x` out of `market`, give `Void(buy) = Owner(Current)`, because of `current.gold`. The other players would learn from a void `buy` that the buyer could not pay, so the checker warns. In `sealed_bids.kmj`, the domain `0..current.coins` of `bid` reads only the public `coins`, so `Void(bid) = Public` and the node has no `W0804`. In `mahjong_calls.kmj`, the four actions of the claim node store only into `claim` and `chosen`, raise no event, and start no trigger. `chi`, `pon`, and `ron` read `current.hand`, `offer`, `active`, and `can_win`, none of which is in `Writes(N)`. So every `Void(A)` is `Public`, and the node has no `W0804`.
+For example, a per-player `var gold: int = 5, owner_only` and `simultaneous action buy(x in market where .cost <= current.gold)`, whose body moves `x` out of `market`, give `Void(buy) = Owner(Current)`, because of `current.gold`. The other players would learn from a void `buy` that the buyer could not pay, so the checker warns. In `sealed_bids.kmj`, the domain `0..current.coins` of `bid` reads only the public `coins`, so `Void(bid) = Public` and the node has no `W0804`. A node whose actions store only into variables that no listed action reads, raise no event, and start no trigger has `Public` for every `Void(A)`, and no `W0804`.
 
 **Fact 6: a turn ends by `end turn`.** Every player sees when a turn ends. For each `EndTurn` statement, the checker computes `W(end turn) = base(body) ⊔ path(end turn)`, with `base` and `path` as in fact 1. No player is asked, so no player label joins. When `W(end turn)` is not `Public`, the checker warns at the statement, with the witness read in a note. For example, `if card.kind == assassin: end turn` warns when `card` is in a `hidden` zone. It does not warn after `reveal card to players`, because every player then knows the face ([section 9.6](#96-knowledge-in-effect-bodies)).
 

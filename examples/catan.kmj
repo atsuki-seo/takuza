@@ -42,8 +42,8 @@ rules:
     monopoly(2) label en: "Monopoly", ja: "独占"
 
   enum Reply:
-    accept label en: "Accept", ja: "受ける"
     decline label en: "Decline", ja: "断る"
+    accept label en: "Accept", ja: "受ける"
 
   component Land:
     terrain: Terrain
@@ -89,7 +89,6 @@ rules:
   var rolled: bool = false
   var dev_played: bool = false
   var dealt: 0..18 = 0
-  var takers: list of Player = []
   var road_holder: Player? = none
   var army_holder: Player? = none
 
@@ -211,11 +210,10 @@ rules:
       set rolled = true
       let dice = roll 2d6
       if dice[0] + dice[1] == 7:
+        let lost = ask each p in players where .hand.count > 7: pick p.hand.count // 2 from p.hand
+          label en: "Discard half of your cards", ja: "手札の半分を捨てる"
         for each p in players:
-          if p.hand.count > 7:
-            let lost = ask p: pick p.hand.count // 2 from p.hand
-              label en: "Discard half of your cards", ja: "手札の半分を捨てる"
-            move lost to bank
+          move lost[p] to bank
         rob()
       else:
         produce(dice[0] + dice[1])
@@ -288,12 +286,9 @@ rules:
     label en: "Offer a trade", ja: "交易を申し出る"
     when rolled
     do:
-      set takers = []
-      for each p in others(current):
-        let reply = ask p: pick 1 from Reply where it == decline or holds(p, get)
-          label en: "Accept the trade?", ja: "交易を受ける?"
-        if reply == accept:
-          set takers += p
+      let replies = ask each p in others(current): pick 1 from Reply where it == decline or holds(p, get)
+        label en: "Accept the trade?", ja: "交易を受ける?"
+      let takers = others(current) where accept in replies[it]
       if takers.count > 0:
         let partner = ask current: pick 1 from takers
           label en: "Trade with whom?", ja: "誰と交易する?"

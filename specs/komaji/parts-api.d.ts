@@ -242,7 +242,9 @@ export interface Host<E extends EventsShape<E> = NoEvents> {
 
   /**
    * Every legal value of the parameter after `partial`, given the values in
-   * `partial`. Empty while `me` is not deciding. `null` when the binding
+   * `partial`. Empty while `me` is not deciding. During an `ask each`, `me`
+   * decides only until `me` has answered, and the legal targets come from the
+   * move tree of `me` alone (section 7.2). `null` when the binding
    * passes that parameter inside a larger expression, such as `bid(n + 1)`;
    * test values with `isLegal` then. Example:
    * `legalTargets("commit", {})` lists the amounts `me` may bid.

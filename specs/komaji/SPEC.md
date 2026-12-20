@@ -569,6 +569,7 @@ Effects are the statements in `setup`, `do` blocks, procedures, and triggers. Ea
 | `remove X` | Destroys a piece, or each piece of a collection. The fields of a removed piece stay readable, so a trigger on its `leave` can read them. Moving, revealing, setting a field of, removing, or reading `.location` or `.position` of a removed piece is a rule fault. Comparing it, binding it to a name, and storing it are not. |
 | `end turn` | Ends the turn once the current action finishes ([section 8.3](#83-turns)). The rest of the action still runs. In a `turn_start` trigger it ends the turn before the first decision. Where no turn can be running, such as in `setup` or a flow `do` block, it is an error (`E0305`). |
 | `let x = ask P: pick ...` | Asks player `P` to choose ([section 7.1](#71-ask)). |
+| `let x = ask each p in S: pick ...` | Asks every player of `S` at once ([section 7.2](#72-asks-to-several-players)). |
 | `if C: ... elif C: ... else: ...` | Conditional. |
 | `for each x in S: ...` | Runs the block once per element of `S`. The engine takes a snapshot of `S` before the first iteration, so changes inside the loop do not change which elements it visits. |
 | `match E: ...` | Branches on an enum value. Each case lists one or more members. The cases must cover every member, or end with `else` (`E0203`). |
@@ -581,7 +582,7 @@ let target = ask P: pick COUNT from S
   label en: "Rob whom?", ja: "誰から奪う?"
 ```
 
-`ask` is the only way an effect can wait for a player. It suspends the effect until player `P` answers ([section 12.5](#125-ask-suspension-and-resumption)).
+An ask is the only way an effect can wait for a player. It suspends the effect until player `P` answers ([section 12.5](#125-ask-suspension-and-resumption)).
 
 | COUNT | The player chooses | Result type |
 | --- | --- | --- |
@@ -598,6 +599,26 @@ let target = ask P: pick COUNT from S
 The engine drops repeated elements of `S` before it asks, keeping the first of each. If `S` then has fewer elements than the minimum count, the ask is a rule fault. An ordering has no minimum, so an empty `S` gives the empty answer. Guard the ask with `if` or with the action's `where` and `when` clauses. If exactly one answer is possible, and the checker proves that the option set and the count read only public data, the engine takes the answer without asking. Otherwise the engine asks even when one answer is possible, so other players cannot learn how many options the asked player had. The log entry of an automatic answer goes to the asked player only.
 
 The binding name identifies the ask. Its full name is `OWNER.NAME`, where `OWNER` is the enclosing action, procedure, or named trigger. For an ask written directly in a flow `do` block, the owner is the enclosing phase. A view refers to `play.victim` or `set_bonus.bonus` in a `prompt for` line. An ask inside an unnamed trigger, or in a `do` block outside every phase, is `E0601`. Two asks with one full name are `E0108`.
+
+### 7.2 Asks to several players
+
+```
+let calls = ask each p in others(current): pick up to 1 from Call where callable(p, it)
+  label en: "Call this tile?", ja: "鳴く?"
+```
+
+`ask each P in S` asks every player of `S` at once. `S` has type `list of Player` (`E0201`). `P` names one player of `S`. It is visible in the `where` of `S`, in the count, and in the option set. An `ask each` may stand wherever an `ask` may, and its name follows the rules of [section 7.1](#71-ask).
+
+- The engine evaluates `S` once. It drops repeated players, keeping the first of each, and keeps the order of `S`.
+- For each player of `S` in order, the engine binds `P` and evaluates the count and the options as for `ask`, on one state. A player with no valid answer is a rule fault. When exactly one answer is possible and the options are public, the engine takes it without asking, and only that player sees it.
+- Every other player of `S` is asked at once. This is one decision. Each asked player has their own options, move tree, and clock. No player of `S` is left out, because a player left out would show the table that the player had no choice.
+- An answer is final. Until the ask closes, only the answering player sees the answer. The other players see that the player has answered.
+- The ask closes when every asked player has answered. The engine then shows every answer at once, with one log entry per answer in the order of `S`, and resumes the effect.
+- The name has type `map Player to list of T`, where `T` is the element type of the options. The entry of a player holds the chosen elements: one element for `pick 1`, and `[]` for a player outside `S`. An empty `S` binds this map and asks nobody.
+- The answers are values, and no answer is void. When an earlier part of the effect can move a chosen piece, the effect checks the piece again.
+- Priority between answers is effect code. `max_by` returns the first element with the largest key, so the order of `S` breaks ties.
+- The statement costs the steps of one ask for each player of `S` ([section 12.8](#128-step-limit)). The checker bounds the move tree of each asked player as for `ask`, and `W0304` takes the largest of these bounds ([section 13.4](#134-budget)).
+- A player whose clock runs out gets the timeout answer of [section 12.9](#129-timeouts).
 
 ## 8. Flow
 
@@ -626,7 +647,7 @@ flow:
 | `turns ...:` | Gives turns to players ([section 8.3](#83-turns)). |
 | `turn E:` | Gives one turn to the player that `E` names ([section 8.2](#82-turn-order)). |
 | `do:` | Runs effects. No player is current. The effects may `ask` named players. |
-| `simultaneous A, B [for S]` | Collects one secret move from each player of `S` and then resolves them ([section 12.6](#126-simultaneous-resolution)). `S` defaults to `players`. |
+| `simultaneous A, B [for S]` | Collects one secret move from each player of `S` and then resolves them in the order of `S` ([section 12.6](#126-simultaneous-resolution)). `S` defaults to `players`. |
 
 The flow finishes when its last node finishes. `flow_done` then becomes `true` and the engine checks the end conditions ([section 11](#11-end-conditions)).
 
@@ -696,7 +717,7 @@ A domain must have a collection type: a zone, a cell, a list, a set, an enum typ
 
 ### 9.2 Who may act
 
-A turn action belongs to the current player. Out-of-turn decisions use `ask`.
+A turn action belongs to the current player. An out-of-turn decision uses `ask` for one player, `ask each` for several players at once ([section 7.2](#72-asks-to-several-players)), or a `simultaneous` node.
 
 ### 9.3 Simultaneous actions
 
@@ -718,7 +739,7 @@ The trial state of a move is the state that the move would produce. The engine f
 - The trial is part of the check of a complete argument tuple ([section 13.2](#132-how-each-construct-becomes-finite)). It runs only for tuples that pass `when`, and it shares the step budget of that check.
 - A rule fault or a step overrun in the trial makes the move not legal, and the match goes on. The engine records the fault in the match diagnostics so that the author can find it.
 - When the engine accepts an `act` move, the trial state becomes the state of the resolution, which goes on at step 4 of [section 12.4](#124-resolving-a-move). The body does not run a second time. The record of the move comes first, then the records of the trial, in the order they were raised.
-- The trial of an action with `after` may not `ask`, `roll`, take `random`, `shuffle`, `draw` from a stack with `refill`, or call `can_act` (`E0306`). That covers the body, `P`, the procedures and functions they call, and the triggers the body can start. A trial is then a function of the state and the arguments. A trigger on `action_done` runs after the trial and may do all of these.
+- The trial of an action with `after` may not ask (`ask` or `ask each`), `roll`, take `random`, `shuffle`, `draw` from a stack with `refill`, or call `can_act` (`E0306`). That covers the body, `P`, the procedures and functions they call, and the triggers the body can start. A trial is then a function of the state and the arguments. A trigger on `action_done` runs after the trial and may do all of these.
 - A simultaneous action may have `after`. Its trial decides whether a participant has a legal move (step 1 of [section 12.6](#126-simultaneous-resolution)). At resolution, the engine runs the trial again on the state of that moment. A submission whose trial fails is void (step 5). Otherwise its trial state becomes the state of the resolution, as for an `act` move.
 - In `P`, a piece that the trial can move counts as hidden as it was in its place before the trial. Nobody sees a trial, so a move in the trial does not make a face known ([section 14.6](#146-the-option-visibility-rule)). `after` cannot read the top of a hidden deck by drawing it.
 
@@ -800,7 +821,7 @@ The engine state of a match is:
 - every piece, its container, and its position,
 - the reveal set of each piece,
 - the flow cursor: the path of running flow nodes, with their counters,
-- the continuation stack of a suspended resolution ([section 12.5](#125-ask-suspension-and-resumption)),
+- the continuation stack of a suspended resolution, with the answers already given to a running `ask each` ([section 12.5](#125-ask-suspension-and-resumption)),
 - the pending trigger queue,
 - the secret submissions of a running `simultaneous` node,
 - the random stream key, derived from the seed, and the stream position ([section 12.7](#127-randomness)),
@@ -815,10 +836,10 @@ The engine advances on its own until it needs a player. That place is a decision
 | Kind | Who decides | Legal moves |
 | --- | --- | --- |
 | Turn decision | `current` | Every legal invocation of an allowed action. |
-| Ask decision | The asked player | Every valid answer to the ask. |
+| Ask decision | The asked player. For an `ask each`, every asked player who has not answered. | Every valid answer of that player to the ask. |
 | Simultaneous decision | Every participant, until the node reveals | Every legal invocation of the listed simultaneous actions. |
 
-A move is one of: `act(action, args)` for a turn decision, `answer(ask, choice)` for an ask, and `submit(action, args)` for a simultaneous decision. Each move carries the sequence number of the decision it answers. The engine rejects a move whose number is stale, so a repeated or delayed message has no effect. A `submit` also carries the submitter's own counter, which starts at 1 in each simultaneous node and grows with each submission. The engine ignores a `submit` whose counter is not above the last accepted one, so a delayed copy of an old submission cannot replace a newer one.
+A move is one of: `act(action, args)` for a turn decision, `answer(ask, choice)` for an ask, and `submit(action, args)` for a simultaneous decision. Each move carries the sequence number of the decision it answers. The asked players of an `ask each` answer one sequence number, each once. The engine rejects a move whose number is stale, and a second answer of one player, so a repeated or delayed message has no effect. A `submit` also carries the submitter's own counter, which starts at 1 in each simultaneous node and grows with each submission. The engine ignores a `submit` whose counter is not above the last accepted one, so a delayed copy of an old submission cannot replace a newer one.
 
 ### 12.3 The history
 
@@ -829,7 +850,7 @@ The history of a match is the list of accepted moves in order. A timeout move ([
 The engine resolves a move in these steps.
 
 1. Check that the move is in the legal move set of the decision. If it is not, reject it. The state does not change.
-2. Run the effects. For an `act` move these are the action's `do` block. For an `answer` move, the engine resumes the suspended effect. For an `act` move or a resolved submission of an action with `after`, the check of step 1 has already run the body and its triggers in the trial, so the engine keeps the trial state and goes on at step 4 ([section 9.4](#94-legality-after-the-move)).
+2. Run the effects. For an `act` move these are the action's `do` block. For an `answer` move, the engine resumes the suspended effect. An answer to an `ask each` that other players have not yet answered only stores the answer, and the resolution stays suspended. For an `act` move or a resolved submission of an action with `after`, the check of step 1 has already run the body and its triggers in the trial, so the engine keeps the trial state and goes on at step 4 ([section 9.4](#94-legality-after-the-move)).
 3. After each effect statement in the action body, run the trigger queue (below).
 4. When the body finishes and the queue is empty, raise `action_done` and run the queue again.
 5. Check the end conditions.
@@ -858,18 +879,20 @@ When an effect reaches `ask`:
 2. If no valid answer exists, it is a rule fault. If exactly one valid answer exists and the option set is public ([section 7.1](#71-ask)), the engine uses it and continues.
 3. Otherwise the engine saves a continuation and creates an ask decision for the asked player.
 
+An `ask each` runs steps 1 and 2 for each player of `S` in order ([section 7.2](#72-asks-to-several-players)). If any player is left to ask, the engine saves one continuation and creates one ask decision for all of them. It keeps each answer until the last one arrives.
+
 The continuation is a stack of frames. Each frame records the code location of a block (the IR node id of the statement), the index of the next statement, the local bindings, the current player, and the remaining elements of each running `for each` snapshot. Because Komaji has no recursion, the stack depth is bounded by the nesting depth of the source. The trigger queue is saved with the continuation.
 
-When the answer arrives, the engine binds the answer to the ask's name and continues from the saved location. The state between the ask and the answer is visible to all players as it is, so other players see a partly resolved action. Asks can follow one another and can ask different players, as the `thief` effect in `gem_market.kmj` does.
+When the answer arrives, the engine binds the answer to the ask's name and continues from the saved location. For an `ask each`, the last answer binds the map of every answer. The state between the ask and the answer is visible to all players as it is, so other players see a partly resolved action. Asks can follow one another and can ask different players, as the `thief` effect in `gem_market.kmj` does.
 
 ### 12.6 Simultaneous resolution
 
 A `simultaneous` node runs in these steps.
 
-1. The engine computes the legal moves of each participant against the same state. A participant with no legal move is left out.
+1. The engine evaluates `S` and drops repeated players, keeping the first of each. It computes the legal moves of each participant against the same state. A participant with no legal move is left out. The participants keep the order of `S`.
 2. Each participant submits one move. The server keeps the move secret. Other players see only that the participant has submitted (`p.submitted` in a view). Until the node reveals, a participant may submit again, and the new move replaces the old one. A replacement shows nothing new to other players. A participant's clock stops at their first submission and does not run again for a replacement. A participant who timed out holds the timeout move as a submission and may still replace it until the node reveals. Every submission, replacements included, is a move in the history and changes the state.
 3. When every participant has a submission, or the clock of every participant without one has run out, the engine reveals all submissions at once, raising one log entry per submission. A participant whose clock ran out gets the timeout move of [section 12.9](#129-timeouts), unless they already had a submission.
-4. The engine resolves the submissions one at a time in seat order, starting at seat 0. Each resolution is a normal resolution ([section 12.4](#124-resolving-a-move)) with `current` set to the submitter.
+4. The engine resolves the submissions one at a time in the order of the participants. Each resolution is a normal resolution ([section 12.4](#124-resolving-a-move)) with `current` set to the submitter.
 5. Before each resolution, the engine checks the submission against the state at that moment. If it is no longer legal, because an earlier submission changed the state, it is void: the engine skips it and logs that it was void.
 
 Asks inside a simultaneous action run in turn, during step 4.
@@ -898,9 +921,9 @@ A resolution is the work from one accepted move to the next decision point. The 
 
 ### 12.9 Timeouts
 
-When the header sets `timeout`, each decision has that many seconds. When a player runs out of time, the engine takes the first legal move in canonical order ([section 13.3](#133-canonical-order)) and records it in the history like any other move, with a mark that a timeout chose it. In a simultaneous node, each participant has their own clock.
+When the header sets `timeout`, each decision has that many seconds. When a player runs out of time, the engine takes the first legal move in canonical order ([section 13.3](#133-canonical-order)) and records it in the history like any other move, with a mark that a timeout chose it. In a simultaneous node and in an `ask each`, each participant has their own clock.
 
-Choose the first domain value with care. For example, `bid(amount in 0..current.coins)` makes a timed-out player bid 0.
+Choose the first domain value with care. For example, `bid(amount in 0..current.coins)` makes a timed-out player bid 0. Put the passive option of an ask first, so that a timeout passes. With `pick up to N`, the timeout answer is `[]`. The enum `Reply` of `catan.kmj` lists `decline` before `accept`.
 
 ### 12.10 Rule faults
 
@@ -1011,6 +1034,7 @@ The server projects each event for each viewer.
 ### 14.5 Decisions in projections
 
 - Every viewer sees which players the engine is waiting for.
+- During an `ask each`, every viewer sees who has answered. Only the answering player sees an answer before the ask closes. At the close, every viewer receives the record of each answer, in the order of `S`.
 - Every viewer receives the record of an answer. Each chosen element is projected for that viewer: an enum member, a number, or a player as itself, and a piece by the rule above. So other players learn which handle was chosen, never a hidden face.
 - Only the deciding player sees the ask name, its prompt, its options, and its legal move tree. Other players see "waiting for Alice". So the choice of which ask to show does not leak which branch of an effect is running.
 - Every player can see when a turn ends because the player had no legal move or an effect ran `end turn`, and when a player is left out of a simultaneous node, as at a real table. The checker warns (`W0804`) when any of these facts depends on hidden information.
@@ -1071,7 +1095,7 @@ The view also has these built-in members, which the rules cannot read:
 | --- | --- |
 | `p.color` | The seat color the platform assigned to player `p`. |
 | `p.name` | The display name of `p`. |
-| `p.submitted` | Whether `p` has submitted in the running simultaneous node. |
+| `p.submitted` | Whether `p` has submitted in the running simultaneous node, or has answered the running `ask each`. |
 | `p.connected` | Whether `p` is online. |
 | `timer` | The clock of the current decision ([section 6.4](#64-built-in-names)). |
 

@@ -247,7 +247,7 @@ IR written directly by a tool must pass the same static checks ([SPEC 17](SPEC.m
 | `EndDecl` | see [section 10](#10-end-clauses) | `end when ...` | [11](SPEC.md#11-end-conditions) |
 | `Binder` | `name`?, `t`, `domain: Expr`? | a parameter or a local name | |
 
-`Binder` is the one node for every name that a scope introduces: action, function, procedure, and part event parameters, `let` names, `for each` names, ask names, roll and random names, trigger pattern names, lambda parameters, look subjects, and gesture names. A binder made from the implicit subject has no `name`. Only an action parameter has `domain`.
+`Binder` is the one node for every name that a scope introduces: action, function, procedure, and part event parameters, `let` names, `for each` names, ask names, the player name of `ask each`, roll and random names, trigger pattern names, lambda parameters, look subjects, and gesture names. A binder made from the implicit subject has no `name`. Only an action parameter has `domain`.
 
 A `FieldDecl` has one of four forms, from its two flags.
 
@@ -311,7 +311,7 @@ A block is a `Block` node. Every statement list in the IR is a `Block`, so every
 | `Shuffle` | `zone: Expr` | `shuffle Z` | 7 |
 | `Roll` | `bind: Binder`, `dice: Expr`, `sides: int` | `let x = roll N dK` | 7 |
 | `Random` | `bind: Binder`, `n: Expr`, `from: Expr` | `let x = random N from S` | 7 |
-| `Ask` | `bind: Binder`, `player: Expr`, `pick`, `public_options: bool`?, `label`? | `let x = ask P: pick C from S` | [7.1](SPEC.md#71-ask) |
+| `Ask` | `bind: Binder`, `player: Expr`, `each`?, `pick`, `public_options: bool`?, `label`? | `let x = ask P: pick C from S`, `let x = ask each p in S: pick C from O` | [7.1](SPEC.md#71-ask), [7.2](SPEC.md#72-asks-to-several-players) |
 | `Reveal` | `item: Expr`, `to: Expr` | `reveal X to P` | 7 |
 | `Remove` | `item: Expr` | `remove X` | 7 |
 | `EndTurn` | none | `end turn` | 7, 8.3 |
@@ -361,6 +361,8 @@ The `id` of an `Ask` is `ask:` followed by its full name `OWNER.NAME` ([SPEC 7.1
 | `range` | `lo: Expr`, `hi: Expr` | `pick a..b` | `list of T` |
 | `up_to` | `n: Expr` | `pick up to N` | `list of T` |
 | `order` | none | `pick order` | `list of T` |
+
+`each` is present only for `ask each p in S` ([SPEC 7.2](SPEC.md#72-asks-to-several-players)). It is a record `{binder: Binder, players: Expr}`. `binder` is the `Binder` of `p`, of type `"player"`. `players` is `S`, of type `{"list": "player"}`. When `S` is a `Filter`, its lambda binder is named `p` too, as for an action parameter ([CHECKER.md section 3.2](CHECKER.md#32-where-and-parameter-names)). `player` is then a `Local` that refers to `binder`, and the count and `from` may refer to it. The type of `bind` is `{"map": ["player", {"list": T}]}` for every count.
 
 `public_options` is `true` when the checker proved that the option collection and the count read only public data ([SPEC 7.1](SPEC.md#71-ask)). Only then may the engine take the single possible answer without asking. The field is omitted otherwise. The checker writes it, also for IR that a tool wrote ([CHECKER.md section 9.8](CHECKER.md#98-public-options)).
 
@@ -1053,7 +1055,7 @@ In a projection, a piece held in a variable, a field of a piece, or a cell field
 
 ### 14.2 Move records
 
-A move answers one decision ([SPEC 12.2](SPEC.md#122-decision-points)). `seq` is the sequence number of that decision. The engine rejects a move whose `seq` is not the number of an open decision. All participants of a simultaneous decision answer the same `seq`. The decision stays open until the node reveals.
+A move answers one decision ([SPEC 12.2](SPEC.md#122-decision-points)). `seq` is the sequence number of that decision. The engine rejects a move whose `seq` is not the number of an open decision. All participants of a simultaneous decision answer the same `seq`. The decision stays open until the node reveals. The asked players of an `ask each` answer the same `seq` too, each once, and the decision stays open until the last answer ([SPEC 7.2](SPEC.md#72-asks-to-several-players)).
 
 | Field | Meaning |
 | --- | --- |
@@ -1106,7 +1108,7 @@ Each frame describes one running block.
 
 Each queue entry is `{"trigger": trigger id, "bindings": {binder id: value}, "current": seat}`, with `current` omitted when the event was raised while no player was current.
 
-The waiting ask is `{"ask": ask id, "seq": number, "player": seat, "options": [values], "count": count}`. `options` holds the evaluated options, without duplicates, in option order. `count` is `{"mode": "one"}` for `pick 1`, `{"mode": "order"}` for `pick order`, and `{"lo": number, "hi": number}` for the clipped sizes otherwise.
+The waiting ask is `{"ask": ask id, "seq": number, "each": bool, "asks": [pending]}`. `asks` holds one entry for a plain ask, and one per player of `S` in the order of `S` for an `ask each`. A pending entry is `{"player": seat, "options": [values], "count": count, "answer": value, "auto": bool}`. `answer` is omitted until that player answers, and `auto` is `true` for an automatic answer. `options` holds the evaluated options, without duplicates, in option order. `count` is `{"mode": "one"}` for `pick 1`, `{"mode": "order"}` for `pick order`, and `{"lo": number, "hi": number}` for the clipped sizes otherwise.
 
 In the top frame, the statement at `next - 1` is the waiting ask. In a lower frame, the statement at `next - 1` is the `If`, `ForEach`, `Match`, or `CallProc` that runs the frame above it. The block id tells the engine which body it is: an action body, a procedure body, a trigger body, a flow `do` block, or a nested block.
 
@@ -1117,8 +1119,8 @@ This continuation waits for `loot` in [section 13.2](#132-gem-market-thief-asks)
   {"block": "b_play", "next": 2, "locals": {"act:play.o": {"piece": 12}}, "current": 0},
   {"block": "b_thief", "next": 2, "locals": {"n1": {"player": 1}}, "current": 0}],
  "queue": [],
- "waiting": {"ask": "ask:play.loot", "seq": 32, "player": 1,
-  "options": [{"piece": 31}, {"piece": 34}], "count": {"mode": "one"}}}
+ "waiting": {"ask": "ask:play.loot", "seq": 32, "each": false, "asks": [
+  {"player": 1, "options": [{"piece": 31}, {"piece": 34}], "count": {"mode": "one"}, "auto": false}]}}
 ```
 
 When the answer arrives, the engine binds it to the ask's binder `n13` in the top frame and continues at `next`.

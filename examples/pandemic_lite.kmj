@@ -287,11 +287,11 @@ rules:
           move back to infection_deck
 
   def event_window():
-    for each p in players:
-      if not lost() and any(p.hand, .kind == event_card):
-        let chosen = ask p: pick up to 1 from p.hand where .kind == event_card
-          label en: "Play an event card now?", ja: "今イベントカードを使う?"
-        for each card in chosen:
+    if not lost():
+      let chosen = ask each p in players where any(p.hand, .kind == event_card): pick up to 1 from p.hand where .kind == event_card
+        label en: "Play an event card now?", ja: "今イベントカードを使う?"
+      for each p in players:
+        for each card in chosen[p]:
           resolve_event(card, p)
 
   def enforce_limit(p: Player):
@@ -338,6 +338,9 @@ rules:
         move first(supply where .color == d) to world[c]
       else:
         set out_of_cubes = true
+
+  on action_done(_, _) when not lost():
+    event_window()
 
   on enter(o, outbreaks):
     for each n in adjacent(world[o.city]):

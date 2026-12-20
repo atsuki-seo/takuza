@@ -12,8 +12,7 @@ rules:
     sou label en: "Bamboo", ja: "索子"
     honor label en: "Honors", ja: "字牌"
 
-  enum Call(priority: 0..3):
-    no_call(0) label en: "No call", ja: "なし"
+  enum Call(priority: 1..3):
     chi_call(1) label en: "Chi", ja: "チー"
     pon_call(2) label en: "Pon", ja: "ポン"
     ron_call(3) label en: "Ron", ja: "ロン"
@@ -35,8 +34,6 @@ rules:
     zone melds: set of Tile, public
     zone pond: stack of Tile, public
     var points: int = 25000
-    var claim: Call = no_call
-    var chosen: list of Tile = [], owner_only
 
   var dealer: Player = players[0]
   var active: Player = players[0]
@@ -60,11 +57,6 @@ rules:
           turn active:
             allow: tsumo, discard
             actions: 1
-          do:
-            open_claims()
-          simultaneous decline, chi, pon, ron for others(active) where not hand_over
-          do:
-            resolve_claims()
 
   fn tiles_of(p: Player, s: Suit, r: int) -> int = count(p.hand, .suit == s and .rank == r) + count(offer, .suit == s and .rank == r)
 
@@ -82,6 +74,12 @@ rules:
 
   fn wins(p: Player) -> bool = pairs(p) == 7 or any(Suit as ps, any(1..9 as pr, tiles_of(p, ps, pr) >= 2 and all(Suit as s, suit_fits(p, s, ps, pr))))
 
+  fn chis(p: Player) -> list of list of Tile = subsets(p.hand where .suit == offered().suit and .suit != honor, 2..2) where runs_with(it)
+
+  fn pons(p: Player) -> list of list of Tile = subsets(p.hand where .suit == offered().suit and .rank == offered().rank, 2..2)
+
+  fn callable(p: Player, c: Call) -> bool = (c == chi_call and p == left_of(current) and any(chis(p))) or (c == pon_call and any(pons(p))) or (c == ron_call and wins(p))
+
   def deal():
     for each p in players:
       move p.hand to wall
@@ -89,8 +87,6 @@ rules:
         set t.meld = 0
       move p.melds to wall
       move p.pond to wall
-      set p.claim = no_call
-      set p.chosen = []
     move dead_wall to wall
     move offer to wall
     shuffle wall
@@ -109,37 +105,6 @@ rules:
       else:
         draw 1 from wall to active.hand
 
-  def open_claims():
-    if not hand_over:
-      for each p in others(active):
-        set p.claim = no_call
-        set p.chosen = []
-
-  def resolve_claims():
-    if not hand_over:
-      let claimants = others(active) where .claim != no_call
-      if claimants.count == 0:
-        move offer to active.pond
-        set active = left_of(active)
-      else:
-        let top = max_by(claimants, .claim.priority)
-        if top.claim == ron_call:
-          let winners = claimants where .claim == ron_call if double_ron else [top]
-          for each w in winners:
-            set active.points -= 6000
-            set w.points += 6000
-          set hand_over = true
-        else:
-          let n = top.melds.count // 3 + 1
-          for each t in top.chosen:
-            set t.meld = n
-          for each t in offer:
-            set t.meld = n
-          move top.chosen to top.melds
-          move offer to top.melds
-          set active = top
-          set called = true
-
   action tsumo():
     label en: "Win on your draw", ja: "ツモ"
     when not called and not hand_over and wins(current)
@@ -155,30 +120,32 @@ rules:
     do:
       move t to offer
       set called = false
-
-  simultaneous action decline():
-    label en: "Let it go", ja: "見送る"
-    do:
-      set current.claim = no_call
-
-  simultaneous action chi(pair in subsets(current.hand where .suit == offered().suit and .suit != honor, 2..2) where runs_with(pair)):
-    label en: "Chi", ja: "チー"
-    when current == left_of(active)
-    do:
-      set current.claim = chi_call
-      set current.chosen = pair
-
-  simultaneous action pon(pair in subsets(current.hand where .suit == offered().suit and .rank == offered().rank, 2..2)):
-    label en: "Pon", ja: "ポン"
-    do:
-      set current.claim = pon_call
-      set current.chosen = pair
-
-  simultaneous action ron():
-    label en: "Ron", ja: "ロン"
-    when wins(current)
-    do:
-      set current.claim = ron_call
+      let calls = ask each p in others(current): pick up to 1 from Call where callable(p, it)
+        label en: "Call this tile?", ja: "鳴く?"
+      let claimants = others(current) where calls[it].count > 0
+      if claimants.count == 0:
+        move offer to current.pond
+        set active = left_of(current)
+      else:
+        let top = max_by(claimants, first(calls[it]).priority)
+        if ron_call in calls[top]:
+          let winners = claimants where ron_call in calls[it] if double_ron else [top]
+          for each w in winners:
+            set current.points -= 6000
+            set w.points += 6000
+          set hand_over = true
+        else:
+          let shown = ask top: pick 1 from chis(top) if chi_call in calls[top] else pons(top)
+            label en: "Show which two tiles?", ja: "晒す2枚は?"
+          let n = top.melds.count // 3 + 1
+          for each x in shown:
+            set x.meld = n
+          for each x in offer:
+            set x.meld = n
+          move shown to top.melds
+          move offer to top.melds
+          set active = top
+          set called = true
 
   end when any(players, .points < 0): rank by .points, -.seat
   end when flow_done: rank by .points, -.seat
@@ -214,9 +181,6 @@ view:
   look Tile as CardFace(title: .rank, corner: .suit, image: "art/{.suit}_{.rank}.png")
   look Tile back as CardBack(image: "art/back.png")
   on tap t in me.hand -> discard(t)
-  on select pair in me.hand, confirm {en: "Chi", ja: "チー"} -> chi(pair)
-  on button {en: "Pon", ja: "ポン"} -> pon()
-  on button {en: "Ron", ja: "ロン"} -> ron()
   on button {en: "Tsumo", ja: "ツモ"} -> tsumo()
-  on button {en: "Pass", ja: "見送る"} -> decline()
-  prompt for pon: {en: "Pick the two tiles to show", ja: "晒す2枚を選ぶ"}
+  prompt for discard.calls: {en: "Call this tile, or confirm none", ja: "鳴くか、鳴かずに確定する"}
+  prompt for discard.shown: {en: "Pick the two tiles to show", ja: "晒す2枚を選ぶ"}

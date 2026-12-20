@@ -1,0 +1,7 @@
+game ask_each_two_binders:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  def f():
+    let x = ask each p, q in players: pick 1 from players

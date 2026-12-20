@@ -205,9 +205,12 @@ struct Each { stmt: String, remaining: Vec<Value> }   // stmt = ForEach id
 
 struct Queued { trigger: u32, bindings: Vec<Local>, current: Option<u32> }
 
-struct Waiting { ask: String, seq: u32, player: u32, options: Vec<Value>, count: Count }
+struct Waiting { ask: String, seq: u32, each: bool, asks: Vec<Pending> }
+struct Pending { player: u32, options: Vec<Value>, count: Count, answer: Option<Value>, auto: bool }
 enum Count { One, Sizes { lo: u32, hi: u32 }, Order }
 ```
+
+A plain `ask` waits with one `Pending` and `each = false`. An `ask each` has one `Pending` for each player of `S`, in the order of `S` ([SPEC.md section 7.2](SPEC.md#72-asks-to-several-players)). `answer` holds the answer of that player once it is given, and `auto` is true for an automatic answer.
 
 The continuation JSON of [ir-schema.md section 14.3](ir-schema.md#143-continuation-frames) is a view of `Exec` for logs and traces. The state record above is the form that engines store and hash.
 
@@ -234,7 +237,7 @@ These belong to one call of `init` or `apply` and are not part of the state:
 - the step counter,
 - the output records ([section 11.5](#115-records-and-projected-events)),
 - the diagnostics, such as clamp records ([section 4.6](#46-stores-and-clamping)) and candidate faults ([section 8.2](#82-domains-and-the-canonical-search)),
-- the flag `resumed`, which is true during an `apply` of an answer ([section 7.2](#72-advance)).
+- the flag `resumed`, which is true during an `apply` of the answer that closes an ask ([section 7.2](#72-advance)).
 
 The handle key belongs to the match host and never enters the state ([contracts.md section 1](../takuza/contracts.md#1-the-engine-library)).
 
@@ -722,6 +725,27 @@ fn relocate(s: &mut State, cx: &mut Cx, id: u32, dest: Dest) -> Result<(), Fault
 
 ```rust
 fn exec_ask(s: &mut State, cx: &mut Cx, a: &Ask) -> Result<(), Fault> {
+    let mut asks = vec![];
+    match &a.each {
+        None => asks.push(pending(cx, a)?),
+        Some(e) => {
+            let seats = dedupe(eval(&e.players)?);      // once, keeping the first of each, in the order of S
+            cx.charge(seats.len())?;
+            for p in seats {
+                asks.push(with_local(&e.binder, p, || pending(cx, a))?);   // `player` is Local(e.binder)
+            }
+        }
+    }
+    if asks.iter().all(|q| q.answer.is_some()) {        // every answer automatic, or an empty S
+        bind(&a.bind, result(a.each.is_some(), &asks));
+        return Ok(());
+    }
+    let seq = new_seq(s);
+    s.exec.waiting = Some(Waiting { ask: a.id.clone(), seq, each: a.each.is_some(), asks });
+    Ok(())
+}
+
+fn pending(cx: &mut Cx, a: &Ask) -> Result<Pending, Fault> {
     let player = eval(&a.player)?;
     let (lo, hi) = match a.pick.count {                 // evaluated in field order
         One => (1, 1),
@@ -743,22 +767,32 @@ fn exec_ask(s: &mut State, cx: &mut Cx, a: &Ask) -> Result<(), Fault> {
     };
     if unique && a.public_options {                     // false when the field is absent
         let choice = only_answer(&options, count);      // the element, [], or every option in order
-        bind(&a.bind, choice.clone());
-        emit(Answer { player, ask: a.id.clone(), choice, auto: true });
-        return Ok(());
+        emit(Answer { player, ask: a.id.clone(), choice: choice.clone(), auto: true });
+        return Ok(Pending { player, options, count, answer: Some(choice), auto: true });
     }
-    let seq = new_seq(s);
-    s.exec.waiting = Some(Waiting { ask: a.id.clone(), seq, player, options, count });
-    Ok(())
+    Ok(Pending { player, options, count, answer: None, auto: false })
+}
+
+fn result(each: bool, asks: &[Pending]) -> Value {
+    if !each { return asks[0].answer.clone().unwrap() }
+    let mut entries = vec![List(vec![]); player_count()];   // [] for a player outside S
+    for q in asks {
+        let v = q.answer.clone().unwrap();
+        entries[q.player] = if q.count == Count::One { List(vec![v]) } else { v };
+    }
+    Map(entries)                                            // map Player to list of T, in seat order
 }
 ```
 
 - The number of valid answers is `m` for `pick 1`, `m!` for `pick order`, and the sum of `C(m, k)` for `k` from `lo` to `hi` otherwise. It is exactly 1 in the cases `unique` names.
 - `public_options` is the checker's proof that the option set and the count read only public data ([SPEC.md section 7.1](SPEC.md#71-ask), [ir-schema.md section 7.2](ir-schema.md#72-ask)).
 - The waiting ask keeps the evaluated options, so the answer is checked against them without evaluating anything again. Nothing runs between the suspension and the answer, so the state they were computed from does not change.
+- `with_local` binds the player to the binder of `P` while one `pending` runs. The binding is not stored in the frame, because no statement after the ask can name `P`.
+- An `ask each` charges the evaluation of `S`, one step per player of `S`, and one `pending` per player. That is the cost of one ask for each player ([SPEC.md section 7.2](SPEC.md#72-asks-to-several-players)).
+- An automatic answer emits its record at once, to the asked seat only. It needs no number.
 - An ask reached during `init` is the fault `SetupAsk`. The checker rejects every such ask, also one in a trigger that `setup` starts (`E0402`).
 
-When the answer arrives, [section 9.2](#92-the-procedure) binds it to `a.bind` in the top frame, clears `waiting`, and continues the statement loop. The top frame's `next` already points past the ask.
+When the last answer arrives, [section 9.2](#92-the-procedure) binds `result` to `a.bind` in the top frame, clears `waiting`, and continues the statement loop. The top frame's `next` already points past the ask.
 
 ## 6. The trigger queue
 
@@ -967,13 +1001,13 @@ The `Turns` frame keeps the seat of the next position (`seat`), the number of po
 
 | Stage | Step |
 | --- | --- |
-| `Start` | Evaluate `for` with no current player. Drop duplicate players and sort by seat. For each player in seat order, search for a first legal move among the actions of the node in declaration order, with that player current. A player with none is left out: `emit(LeftOut { p })`. If nobody is left, pop. Otherwise set `participants`, set `subs` to one `None` and `replacements` and `counters` to one 0 per participant, set stage `Collect { seq: new_seq(s) }`, and return `Stop::Decision`. |
+| `Start` | Evaluate `for` with no current player. Drop repeated players, keeping the first of each, in the order of `for`. For each player in that order, search for a first legal move among the actions of the node in declaration order, with that player current. A player with none is left out: `emit(LeftOut { p })`. If nobody is left, pop. Otherwise set `participants`, set `subs` to one `None` and `replacements` and `counters` to one 0 per participant, set stage `Collect { seq: new_seq(s) }`, and return `Stop::Decision`. |
 | `Collect` | Only `apply` leaves this stage. |
 | `Resolve` | If `i == participants.len()`, pop. Otherwise validate `subs[i]` against the state now, with `participants[i]` current ([section 8.4](#84-validating-a-move)). If it is not legal, also because its check faults ([section 8.2](#82-domains-and-the-canonical-search)), `emit(Void { .. })` and `i += 1`. If it is legal and the action has `after`, the state becomes the trial state that validation found, and the engine emits the trial's records in the order they were raised ([section 9.2](#92-the-procedure)). If it is legal without `after`, push a frame for the action body with the parameters bound and current `participants[i]`. Either way, set stage `Body`. |
 | `Body` | Set stage `Done`. `raise(action_done(action, p), Some(p))` for the submission at `i`. |
 | `Done` | `end_check`. `i += 1`. Set stage `Resolve`. |
 
-`apply` stores each submission at stage `Collect`. Every participant may submit again until the reveal, and the new submission replaces the old one ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Each `submit` carries the submitter's counter. `apply` ignores a `submit` whose counter is not above the participant's entry in `counters`, and stores the counter of each accepted one ([SPEC.md section 12.2](SPEC.md#122-decision-points)). `replacements` counts the replacements of each participant. `apply` rejects a replacement after the 20th, and no replacement counts toward the move limit. When every participant has one, `apply` emits one `SubmissionShown` record per participant in seat order, sets `i = 0`, and sets stage `Resolve` ([section 9.2](#92-the-procedure)). Resolution therefore runs in seat order from seat 0 ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). A void submission raises no `action_done` and gets no end check.
+`apply` stores each submission at stage `Collect`. Every participant may submit again until the reveal, and the new submission replaces the old one ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). Each `submit` carries the submitter's counter. `apply` ignores a `submit` whose counter is not above the participant's entry in `counters`, and stores the counter of each accepted one ([SPEC.md section 12.2](SPEC.md#122-decision-points)). `replacements` counts the replacements of each participant. `apply` rejects a replacement after the 20th, and no replacement counts toward the move limit. When every participant has one, `apply` emits one `SubmissionShown` record per participant in the order of `participants`, sets `i = 0`, and sets stage `Resolve` ([section 9.2](#92-the-procedure)). Resolution therefore runs in the order of `for S` ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). A void submission raises no `action_done` and gets no end check.
 
 ### 7.7 End checks
 
@@ -1017,7 +1051,7 @@ End checks happen at exactly these points: `Turns` and `Single` stages `Done` an
 ```rust
 fn decision(s: &State) -> DecisionOrResult {
     if let Finished(o) = &s.status { return Result(o) }
-    if let Some(w) = &s.exec.waiting { return Ask { seq: w.seq, player: w.player, ask: w.ask } }
+    if let Some(w) = &s.exec.waiting { return Ask { seq: w.seq, ask: w.ask, waiting: seats_without_answer(&w.asks) } }
     match s.cursor.last() {
         Some(Turns { stage: Await { seq }, seat, .. }) => Turn { seq, player: seat },
         Some(Single { stage: Await { seq }, seat, .. }) => Turn { seq, player: seat },
@@ -1028,9 +1062,9 @@ fn decision(s: &State) -> DecisionOrResult {
 }
 ```
 
-After `init` or `apply` returns a running state, exactly one of these cases holds.
+After `init` or `apply` returns a running state, exactly one of these cases holds. The `waiting` of an ask lists the seats of `asks` without an answer, in the order of `asks`. It holds one seat for a plain `ask`.
 
-`new_seq(s)` adds 1 to `last_seq` and returns it. The first decision of a match has sequence number 1. Every turn decision and every suspended ask gets a new number. A simultaneous node gets one number for its whole collection, and every submission and replacement answers that number ([ir-schema.md section 14.2](ir-schema.md#142-move-records)). An automatic answer gets no number.
+`new_seq(s)` adds 1 to `last_seq` and returns it. The first decision of a match has sequence number 1. Every turn decision and every suspended ask gets a new number. An `ask each` gets one number for all its asked seats, and each seat answers that number once. A simultaneous node gets one number for its whole collection, and every submission and replacement answers that number ([ir-schema.md section 14.2](ir-schema.md#142-move-records)). An automatic answer gets no number.
 
 ### 8.2 Domains and the canonical search
 
@@ -1128,7 +1162,7 @@ For example, a hand holds cards of rank 3 and rank 5, and an action has the doma
 `legal(state, player, path, start, limit)` returns one page of the move tree of [SPEC.md section 13.1](SPEC.md#131-the-move-tree). It changes nothing and charges nothing to any resolution.
 
 - For a turn or a simultaneous decision, the children of the root are the actions with a legal move, in declaration order. The children of an action, or of a parameter value, are the legal values of the next parameter in domain order. A child is listed only when the canonical search below it finds a leaf.
-- For an ask, the children of the root are the valid answers: each option for `pick 1`, and each selection by ascending size and then by positions in lexicographic order otherwise. For `Count::Order`, the children of the root are the options, and the children of a node are the options not yet on its path, in option order. A leaf is a complete order.
+- For an ask, the tree of a seat comes from its own `Pending`. The children of the root are the valid answers: each option for `pick 1`, and each selection by ascending size and then by positions in lexicographic order otherwise. For `Count::Order`, the children of the root are the options, and the children of a node are the options not yet on its path, in option order. A leaf is a complete order.
 - `start` and `limit` select a run of children. The page reports whether more children follow. The host picks `limit` to stay within the move budget of [SPEC.md section 18](SPEC.md#18-limits).
 - Values in the page are projected for the player. A piece is a piece view of its current container ([section 11.2](#112-visibility-of-a-piece)), an id or a zone handle, so the client can name it in a move ([section 11.6](#116-pieces-in-incoming-moves)). A removed piece is a token ([section 11.4](#114-project)), which no move can name.
 
@@ -1176,7 +1210,7 @@ Validation tests a lazy source directly. A `Range` source costs its node and its
 
 A fault anywhere in `check_args`, the trial included, makes the move not legal, as for any candidate. The move is rejected, the diagnostics hold the fault, and the state stays as it was ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)).
 
-An answer is valid when it matches the waiting ask. Validation reads only the options that the waiting ask holds, so it cannot fault except by `StepLimit`.
+An answer is valid when it matches the `Pending` of the answering seat. Validation reads only the options that the `Pending` holds, so it cannot fault except by `StepLimit`.
 
 - For `Count::One`, the choice equals one of the options. The engine compares the choice with each option in order and stops at the first equal one. It charges 1 per comparison.
 - For `Count::Sizes { lo, hi }`, the choice is a list whose size is in `lo..=hi`, whose elements equal options at strictly increasing positions. The engine first checks the size, which costs nothing. Then it walks the options and the choice with two indices, `i` over the options and `j` over the choice, both from 0. While `j` is below the size of the choice: if `i` has reached the end of the options, the answer is not valid. Otherwise it compares option `i` with element `j` and charges 1, adds 1 to `j` when they are equal, and adds 1 to `i`. The answer is valid when `j` reaches the size of the choice.
@@ -1220,6 +1254,7 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
     if s.status != Running { return Err(Reject(Finished)) }
     let d = decision(&s);
     if mv.seq != d.seq() { return Err(Reject(Stale)) }
+    let mut open = false;                                 // true while an ask each waits for more answers
     match (&mv.kind, d) {
         (Act { action, args }, Turn { player, .. }) if mv.player == player => {
             if !turn_allows(&s, *action) { return Err(Reject(Illegal)) }
@@ -1235,15 +1270,25 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
             }
             set_turns_stage(&mut s, Body { action: *action });
         }
-        (Answer { ask, choice }, Ask { player, .. }) if mv.player == player => {
-            let w = s.exec.waiting.as_ref().unwrap();
-            if *ask != w.ask || !valid_answer(&mut cx, w, choice).map_err(Fault)? { return Err(Reject(Illegal)) }
+        (Answer { ask, choice }, Ask { waiting, .. }) if waiting.contains(&mv.player) => {
+            let w = s.exec.waiting.as_mut().unwrap();
+            let k = w.asks.iter().position(|q| q.player == mv.player).unwrap();
+            if *ask != w.ask || !valid_answer(&mut cx, &w.asks[k], choice).map_err(Fault)? { return Err(Reject(Illegal)) }
             s.move_count += 1;
-            cx.emit(Answer { player, ask: ask.clone(), choice: snap(choice), auto: false });
-            bind_in_top_frame(&mut s, ask_binder(ask), choice.clone());
-            s.exec.waiting = None;
-            cx.resumed = true;
+            w.asks[k].answer = Some(choice.clone());
+            if w.asks.iter().any(|q| q.answer.is_none()) {      // an ask each that waits for other seats
+                cx.emit(Answered { player: mv.player, ask: ask.clone(), choice: snap(choice) });
+                open = true;
+            } else {
+                for q in w.asks.iter().filter(|q| !q.auto) {    // in the order of S
+                    cx.emit(Answer { player: q.player, ask: ask.clone(), choice: snap(q.answer.as_ref().unwrap()), auto: false });
+                }
+                bind_in_top_frame(&mut s, ask_binder(ask), result(w.each, &w.asks));
+                s.exec.waiting = None;
+                cx.resumed = true;
+            }
         }
+        (Answer { .. }, Ask { .. }) if has_answered(&s, mv.player) => return Err(Reject(Stale)),
         (Submit { action, args, counter }, Simultaneous { participants, submitted, .. }) if participants.contains(&mv.player) => {
             let k = index_of(&participants, mv.player);
             if *counter <= counters(&s)[k] { return Err(Ignored) }   // an old or repeated submission
@@ -1266,7 +1311,7 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
         }
         _ => return Err(Reject(WrongMove)),
     }
-    advance(&mut s, &mut cx).map_err(Fault)?;
+    if !open { advance(&mut s, &mut cx).map_err(Fault)? }
     if s.status == Running && s.move_count >= max_moves() {
         finish(&mut s, Outcome { clause: None, kind: Draw(MoveLimit) });
     }
@@ -1278,6 +1323,7 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
 - For an action with `after`, validation has already run the body in the trial. `apply` keeps the trial state and its records, so the body runs once ([SPEC.md section 9.4](SPEC.md#94-legality-after-the-move)). A submission drops its trial when it is stored. Stage `Resolve` runs the trial again on the state of that moment and keeps it ([section 7.6](#76-simultaneous)).
 - The step counter covers validation, the effects, the triggers, and the flow up to the next decision. That is the resolution of [SPEC.md section 12.8](SPEC.md#128-step-limit).
 - A submission that is not the last one only stores the move. `advance` then finds the `Collect` stage and returns at once.
+- An answer of an `ask each` that is not the last one only stores the answer. The resolution stays suspended, so `apply` does not call `advance`. The last answer emits one `Answer` record for each answer that was not automatic, in the order of `S`, binds the map, and resumes. A second answer from a seat is `Reject(Stale)`, because that seat no longer has an open decision. A plain `ask` closes at its only answer and emits one `Answer`, as before.
 - `Ignored` is not a rejection of the move as illegal. It means that the engine already accepted this submission or a newer one from that participant. The state does not change, and the move does not enter the history ([SPEC.md section 12.2](SPEC.md#122-decision-points)). The counter check comes before every other check of a submission, so it charges no step. A rejected submission does not move the counter.
 - The move count includes every accepted act, answer, and first submission. A replacement does not count, and a participant may replace at most 20 times in one node ([SPEC.md section 12.6](SPEC.md#126-simultaneous-resolution)). The move limit ends the match in a draw at once, also while a resolution waits at an ask ([SPEC.md section 18](SPEC.md#18-limits)).
 - The `timeout` mark is metadata of the history. It does not enter the state.
@@ -1424,7 +1470,7 @@ Example: `handle_key` of 32 bytes `0x42`, piece 57, seat 1, epoch 3. The message
 - `player_count`, the options, `turn_number`, `round_number`, `current_of(state)`, the status and outcome, and the seed hash,
 - each variable slot that the viewer may see ([SPEC.md section 14.2](SPEC.md#142-variable-visibility)): a `public` slot for everyone, an `owner_only` slot for its owner, and no `hidden` slot,
 - each zone instance in canonical order. A `count_only` zone gives its count. Any other container zone gives its entries in zone order, each a piece view, with `None` for an empty slot. A spatial zone gives each cell with its pieces as piece views and its cell field values, which every viewer sees ([SPEC.md section 14.1](SPEC.md#141-zone-visibility)),
-- the decision: the seats it waits for, which are the turn player, the asked player, or the participants without a submission. In a simultaneous node, every viewer also gets the seats that have submitted. The deciding player alone gets the sequence number, the kind, the ask id and count for an ask, its own submission and its last accepted counter in a simultaneous node, and the first page of its move tree ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)).
+- the decision: the seats it waits for, which are the turn player, the asked players without an answer, or the participants without a submission. In a simultaneous node, every viewer also gets the seats that have submitted, and in an `ask each`, the seats that have answered. The deciding player alone gets the sequence number, the kind, the ask id and its own count for an ask, its own answer to an `ask each` before the close, its own submission and its last accepted counter in a simultaneous node, and the first page of its move tree ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)).
 
 The projection holds nothing from `rng`, `exec`, or the cursor beyond what this list names.
 
@@ -1480,6 +1526,7 @@ enum Record {
     NoLegalMove { p: u32 },
     LeftOut { p: u32 },
     Finished { outcome: Outcome },
+    Answered { player: u32, ask: String, choice: SnapValue },
 }
 
 struct PieceSnap { id: u32, comp: u32, removed: bool, fields: Vec<Value>, zone: ZoneInst, cell: Option<u32>, reveal: Vec<u32>, epoch: u32 }
@@ -1504,6 +1551,7 @@ A snapshot is the piece as it was at one moment: before it left, for `Leave`, an
 | `Void` | All | The submission was void. |
 | `NoLegalMove`, `LeftOut` | All | The turn ended without a legal move, or the seat was left out. |
 | `Finished` | All | The result. |
+| `Answered` | All | An answer to an `ask each` before it closes. The answering seat gets the ask id and the choice. Other viewers get only that the seat answered ([SPEC.md section 14.5](SPEC.md#145-decisions-in-projections)). |
 
 A piece view in an event follows [section 11.2](#112-visibility-of-a-piece) on its snapshot. So a card drawn from a hidden deck into the viewer's own hand leaves as a handle and enters as an id, and another viewer sees two unrelated handles ([ir-schema.md section 14.4](ir-schema.md#144-projected-events)). The same holds for the arguments of `Act`, `Submitted`, `SubmissionShown`, and `Void`, and for the choice of `Answer`, so other players learn which handle was chosen and never a hidden face. A snapshot with `removed = true` projects as a token with the place `03` ([section 11.4](#114-project)).
 
@@ -1528,12 +1576,12 @@ The host makes these checks before `apply`, and before it looks at the sequence 
 | Decision | Timeout move |
 | --- | --- |
 | Turn | `act` with the result of `first_legal` over the turn's actions. The search always finds one, because `Choose` created the decision only after it found one. |
-| Ask, `Count::One` | `answer` with the first option. |
+| Ask, `Count::One` | `answer` with the first option of the seat's `Pending`. |
 | Ask, `Count::Sizes { lo, hi }` | `answer` with the first `lo` options, in option order. |
 | Ask, `Count::Order` | `answer` with every option, in option order. |
 | Simultaneous | `submit` with the result of `first_legal` for that participant, and the participant's last accepted counter plus 1 ([section 8.5](#85-moves)). None for a participant who already has a submission. |
 
-The host applies the timeout move with `timeout: true`. `apply` handles it like any move, and rejects a timeout submission from a participant who already has one. In a simultaneous node, the reveal happens when the last participant without a submission gets one, whether by a choice or by a timeout.
+The host applies the timeout move with `timeout: true`. `apply` handles it like any move, and rejects a timeout submission from a participant who already has one. In a simultaneous node, the reveal happens when the last participant without a submission gets one, whether by a choice or by a timeout. In an `ask each`, each asked seat has its own clock and its own timeout answer, and the ask closes when the last seat answers in either way.
 
 The search in `timeout_move` runs outside a resolution and charges nothing. `apply` validates the move and charges the validation as usual.
 

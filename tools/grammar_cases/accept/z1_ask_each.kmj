@@ -1,0 +1,36 @@
+game ask_each:
+  version: "0.1.0"
+  players: 3
+
+rules:
+  enum Reply:
+    decline
+    accept
+
+  component Card
+
+  per player:
+    zone hand: set of Card, owner_only
+
+  zone bank: set of Card, public
+
+  var each: Player = players[0]
+
+  flow:
+    turns from players[0]:
+      allow: offer, pass
+
+  action offer():
+    do:
+      let replies = ask each p in others(current): pick 1 from Reply where it == decline or p.hand.count > 0
+        label en: "Accept?", ja: "受ける?"
+      let lost = ask each p in players where .hand.count > 7: pick p.hand.count // 2 from p.hand
+      for each p in players:
+        move lost[p] to bank
+      let taken = ask each each in players: pick up to 1 from bank
+      let one = ask each: pick 1 from players
+      let two = ask each in players: pick 1 from players
+
+  action pass():
+    do:
+      end turn
