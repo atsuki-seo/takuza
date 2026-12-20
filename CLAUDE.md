@@ -21,6 +21,7 @@ This repository holds the design of Komaji, a language for board games, and Taku
 ## Skills
 
 - [.claude/skills/komaji-port-game/SKILL.md](.claude/skills/komaji-port-game/SKILL.md) writes a published game in Komaji and reports the gaps of the language.
+- [.claude/skills/komaji-spec-change/SKILL.md](.claude/skills/komaji-spec-change/SKILL.md) changes the specs in order and keeps the dependent files in step.
 
 ## Checks
 
