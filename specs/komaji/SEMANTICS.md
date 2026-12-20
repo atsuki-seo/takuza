@@ -335,7 +335,8 @@ Element charges of expression nodes:
 | `ToSet` | The number of source elements. |
 | `MapFill` | The number of keys. |
 | `Member` `pieces`, `cells` | The number of elements in the result. |
-| `Bin` `in`, `not_in` | The number of elements compared ([section 4.3](#43-expression-nodes)). |
+| `Bin` `==`, `!=` on lists | The number of element pairs compared ([section 4.3](#43-expression-nodes)). |
+| `Bin` `in`, `not_in` | The number of elements compared ([section 4.3](#43-expression-nodes)), plus the element pairs of each comparison of two lists. |
 | `BCall` | The visits in [section 4.4](#44-built-in-functions). |
 
 Element charges of statements are in [section 5.3](#53-statements). Raising an event and testing trigger patterns cost nothing. The nodes of a trigger's `when` condition cost their node charges.
@@ -361,7 +362,7 @@ Element charges of statements are in [section 5.3](#53-statements). Raising an e
 | `Index` | Evaluate `obj`, then `args` in order. See the index table below. |
 | `Bin` `and` | Evaluate `l`. If it is false, the result is false and `r` is not evaluated. Otherwise the result is `r`. |
 | `Bin` `or` | Evaluate `l`. If it is true, the result is true and `r` is not evaluated. Otherwise the result is `r`. |
-| `Bin` `==`, `!=` | Evaluate `l`, then `r`. Equality of [section 2.1](#21-values). The operands are scalars or `None` ([SPEC.md section 6.1](SPEC.md#61-precedence)). |
+| `Bin` `==`, `!=` | Evaluate `l`, then `r`. Equality of [section 2.1](#21-values). The operands are scalars, `None`, or lists ([SPEC.md section 6.1](SPEC.md#61-precedence)). Two lists of different lengths are unequal with no element charge. Otherwise the elements are compared in order, and the comparison stops at the first unequal pair. Each pair compared is one element charge, and a pair of lists inside charges its own pairs too. |
 | `Bin` `<`, `<=`, `>`, `>=` | Integer comparison. |
 | `Bin` `in`, `not_in` | Evaluate `l`, then `r`. Compare `l` with each element of `r` in collection order and stop at the first equal one. The number of comparisons is the element charge. |
 | `Bin` `+`, `-`, `*`, `//`, `%` | Checked `i32` arithmetic ([section 4.5](#45-integers)). |

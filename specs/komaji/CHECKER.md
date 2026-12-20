@@ -450,7 +450,7 @@ The member rule comes before the collection rule ([SPEC.md section 4.8](SPEC.md#
 | `Call(f, args)` | Argument count equals parameter count. Each argument is checked against its parameter type as a range entry. Named arguments are `E0201`. | The return type |
 | `BCall` | [Section 4.6](#46-built-in-functions) | [Section 4.6](#46-built-in-functions) |
 
-The equality types are `Bool`, `Int`, ranges, enums, pieces, `Player`, cells, zones, and optional forms of these ([SPEC.md section 6.1](SPEC.md#61-precedence)). Lists, sets, maps, `Phase`, and `Action` are not equality types. The ordering operators take only integers. A comparison with `none` on a type that is not optional is `E0201`, because it is always false ([Q30](#132-settled-by-the-second-answers)).
+The equality types are `Bool`, `Int`, ranges, enums, pieces, `Player`, cells, zones, optional forms of these, and `List(T)` when `T` is an equality type ([SPEC.md section 6.1](SPEC.md#61-precedence)). Sets, maps, `Phase`, and `Action` are not equality types. The ordering operators take only integers. A comparison with `none` on a type that is not optional is `E0201`, because it is always false ([Q30](#132-settled-by-the-second-answers)).
 
 `Is` narrows a local `v` where it is true ([section 4.7](#47-narrowing)). A field of a piece of type `Piece(A)` must exist in every component of `A`, with one type and one field kind. Otherwise the field access is `E0201`.
 

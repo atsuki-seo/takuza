@@ -324,9 +324,10 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Repeated positions
 
-- **Status.** Open.
-- **Choice.** Lists of equality types compare with `==`, and a built-in tests whether a zone held the same contents at an earlier decision point. Source: [gap summary S06](../research/gaps/summary.md#s06).
-- **Alternatives.** Keep a position key in a list variable. Or leave repetition to the move limit.
+- **Status.** Changed in 0.3.
+- **Choice.** A list whose element type is an equality type is an equality type. Two lists are equal when they have the same length and equal elements in order. No built-in tests a repeated position. A game records a position key, built with `values`, in a list variable from an `action_done` trigger, and compares the keys with `==`. Superko compares the key of the trial state of [legality after the move](#legality-after-the-move) with the recorded keys. [SPEC.md section 6.1](../../specs/komaji/SPEC.md#61-precedence). Source: [gap summary S06](../research/gaps/summary.md#s06).
+- **Why.** A built-in `repeated(z)` needs the contents of a zone at every decision point in the state, which grows the state encoding for two games. A list variable keeps the history in the game's own state, and the game decides what a position is, such as the side to move and the castling rights in chess.
+- **Alternatives.** A built-in `repeated(z)` over the earlier contents of a zone. Or leave repetition to the move limit.
 
 ### Per-player options
 

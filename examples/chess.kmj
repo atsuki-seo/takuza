@@ -141,8 +141,6 @@ rules:
     + (4 if castle_right(players[1], 7) else 0)
     + (8 if castle_right(players[1], 0) else 0))
 
-  fn same(a: list of int, b: list of int) -> bool = a.count == b.count and all(0..a.count - 1 as i, a[i] == b[i])
-
   fn dead() -> bool = (
     board.count == 2
     or (board.count == 3 and any(board.pieces, .kind == bishop or .kind == knight))
@@ -156,7 +154,10 @@ rules:
   def record():
     let key = position_key()
     set history += key
-    set reps = count(history, same(it, key))
+    set reps = count(history, it == key)
+
+  on action_done(step, p):
+    record()
 
   action step(man in board.pieces where .owner == current, dst in board where legal(current, man.position, it)):
     label en: "Move a piece", ja: "駒を動かす"
@@ -185,7 +186,6 @@ rules:
         set checked = in_check(to_move)
         if irreversible:
           set history = []
-        record()
         end turn
 
   action offer_draw():

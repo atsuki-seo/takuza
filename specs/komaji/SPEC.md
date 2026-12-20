@@ -462,7 +462,7 @@ From lowest to highest:
 
 `and` and `or` evaluate left to right and stop early. Comparisons do not chain.
 
-`==` and `!=` compare two values of one scalar type: `bool`, `int`, an enum, `Player`, a piece, a cell, or a zone. Either side may be optional, so `x == none` works. `<`, `<=`, `>`, and `>=` compare integers only. `?.` on a value that is not optional is a type error (`E0201`).
+`==` and `!=` compare two values of one scalar type: `bool`, `int`, an enum, `Player`, a piece, a cell, or a zone. Either side may be optional, so `x == none` works. They also compare two lists whose element type `==` compares. Two lists are equal when they have the same length and equal elements in order. So a list of position keys can test a repeated position: `count(history, it == key)`. `<`, `<=`, `>`, and `>=` compare integers only. `?.` on a value that is not optional is a type error (`E0201`).
 
 ### 6.2 Ranges
 
