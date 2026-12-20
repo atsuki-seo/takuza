@@ -418,9 +418,13 @@ The collection argument of a built-in is evaluated first, in the enclosing scope
 | `all(S, P)` | Stops at the first element for which `P` is false. True for an empty `S`. | Elements up to and including that one, or `S.count` |
 | `sum(S, f)` | Checked sum in order, starting at 0. Any overflow of a partial sum is the fault `Overflow`. | `S.count` |
 | `max_of(S, f)`, `min_of(S, f)` | The largest or smallest `f`. Empty `S`: `default`, or the fault `Empty` without one. | `S.count` |
-| `max_by(S, f)`, `min_by(S, f)` | The first element with the largest or smallest `f`. Empty `S`: the fault `Empty`. | `S.count` |
+| `max_by(S, f1, ...)`, `min_by(S, f1, ...)` | The first element with the largest or smallest keys, compared by the first key, then each next key on a tie. Each visit evaluates every key in order. Empty `S`: the fault `Empty`. | `S.count` |
 | `first(S)`, `last(S)` | The first or last element. Empty `S`: the fault `Empty`. | 0 |
-| `sort_by(S, f)` | Evaluates `f` once per element in order, then sorts stably by ascending key. | `S.count` |
+| `sort_by(S, f1, ...)` | Evaluates every key once per element in order, then sorts stably by ascending keys, compared as for `max_by`. Comparisons cost nothing. | `S.count` |
+| `values(S, f)` | The `List` of `f` for each element, in order. | `S.count` |
+| `distinct(S)` | A `Set` built by adding each element in order, as `ToSet` does. | `S.count`, as `ToSet` charges, so an engine that hashes and one that scans agree |
+| `concat(a, b, ...)` | The `List` of the elements of each argument in turn. The arguments are evaluated in order. | The sum of the element counts of the arguments |
+| `reduce(S, init, f)` | Evaluates `S`, then `init`. Binds the accumulator to `init`. For each element in order, pushes the element binding and the accumulator binding, evaluates `f`, pops both, and binds the accumulator to the result. The result is the last accumulator. | `S.count` |
 | `subsets(S, a..b)` | Every sub-list with a size from `max(a, 0)` to `min(b, S.count)`. By ascending size, then by the positions in `S` in lexicographic order. The second argument is a `Range` node. The engine evaluates its bounds and charges the node, but builds no list. | The sum of the sizes of the produced sub-lists |
 | `bags(S, a..b)` | Drops repeated elements of `S`, keeping the first of each. Then every multiset with a size from `max(a, 0)` to `b`, each a list in the order of `S`, by ascending size, then by the positions in `S` in lexicographic order. The second argument is a `Range` node, as for `subsets`. | `S.count` plus the sum of the sizes of the produced lists |
 | `min(a, b)`, `max(a, b)` | Integer minimum and maximum. | 0 |

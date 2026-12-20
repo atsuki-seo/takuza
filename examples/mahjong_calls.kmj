@@ -37,15 +37,11 @@ rules:
     var points: int = 25000
     var claim: Call = no_call
     var chosen: list of Tile = [], owner_only
-    var can_win: bool = false, owner_only
 
   var dealer: Player = players[0]
   var active: Player = players[0]
   var called: bool = false
   var hand_over: bool = false
-  var fits: bool = false, hidden
-  var run1: int = 0, hidden
-  var run2: int = 0, hidden
 
   setup:
     for each s in Suit:
@@ -80,6 +76,12 @@ rules:
 
   fn runs_with(pair: list of Tile) -> bool = spans(first(pair).rank, last(pair).rank, offered().rank)
 
+  fn carry(c: int, rest: int, honors: bool) -> int = 9 if c >= 9 or rest < 0 or (honors and rest % 3 != 0) else c % 3 * 3 + rest % 3
+
+  fn suit_fits(p: Player, s: Suit, ps: Suit, pr: int) -> bool = reduce(1..9 as r, 0 as c, carry(c, tiles_of(p, s, r) - (2 if s == ps and r == pr else 0) - c % 3 - c // 3 % 3, s == honor)) == 0
+
+  fn wins(p: Player) -> bool = pairs(p) == 7 or any(Suit as ps, any(1..9 as pr, tiles_of(p, ps, pr) >= 2 and all(Suit as s, suit_fits(p, s, ps, pr))))
+
   def deal():
     for each p in players:
       move p.hand to wall
@@ -89,7 +91,6 @@ rules:
       move p.pond to wall
       set p.claim = no_call
       set p.chosen = []
-      set p.can_win = false
     move dead_wall to wall
     move offer to wall
     shuffle wall
@@ -101,45 +102,18 @@ rules:
     set called = false
     set hand_over = false
 
-  def assess(p: Player):
-    set p.can_win = pairs(p) == 7
-    for each ps in Suit:
-      for each pr in 1..9:
-        if tiles_of(p, ps, pr) >= 2:
-          set fits = true
-          for each s in Suit:
-            set run1 = 0
-            set run2 = 0
-            for each r in 1..9:
-              let rest = tiles_of(p, s, r) - (2 if s == ps and r == pr else 0) - run1 - run2
-              if rest < 0:
-                set fits = false
-              elif s == honor:
-                if rest % 3 != 0:
-                  set fits = false
-              else:
-                set run2 = run1
-                set run1 = rest % 3
-            if run1 != 0 or run2 != 0:
-              set fits = false
-          if fits:
-            set p.can_win = true
-
   def begin_turn():
-    set active.can_win = false
     if not called:
       if wall.count == 0:
         set hand_over = true
       else:
         draw 1 from wall to active.hand
-        assess(active)
 
   def open_claims():
     if not hand_over:
       for each p in others(active):
         set p.claim = no_call
         set p.chosen = []
-        assess(p)
 
   def resolve_claims():
     if not hand_over:
@@ -163,13 +137,12 @@ rules:
             set t.meld = n
           move top.chosen to top.melds
           move offer to top.melds
-          set top.can_win = false
           set active = top
           set called = true
 
   action tsumo():
     label en: "Win on your draw", ja: "ツモ"
-    when current.can_win and not hand_over
+    when not called and not hand_over and wins(current)
     do:
       for each p in others(current):
         set p.points -= 2000
@@ -182,7 +155,6 @@ rules:
     do:
       move t to offer
       set called = false
-      set current.can_win = false
 
   simultaneous action decline():
     label en: "Let it go", ja: "見送る"
@@ -204,7 +176,7 @@ rules:
 
   simultaneous action ron():
     label en: "Ron", ja: "ロン"
-    when current.can_win
+    when wins(current)
     do:
       set current.claim = ron_call
 

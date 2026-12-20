@@ -33,7 +33,6 @@ rules:
   var ep_y: int = -1
   var halfmoves: int = 0
   var history: list of list of int = []
-  var scratch: list of int = []
   var reps: int = 0
   var stuck: bool = false
   var checked: bool = false
@@ -152,15 +151,12 @@ rules:
       and count(board, any(it, .kind == bishop and .owner == players[1])) == 1
       and sum(board where any(it, .kind == bishop), (.x + .y) % 2) != 1))
 
+  fn position_key() -> list of int = concat(values(board, sum(it, .kind.code + 6 * .owner.seat)), [to_move.seat, passant_key(), rights()])
+
   def record():
-    set scratch = []
-    for each c in board:
-      set scratch += sum(c, .kind.code + 6 * .owner.seat)
-    set scratch += to_move.seat
-    set scratch += passant_key()
-    set scratch += rights()
-    set history += scratch
-    set reps = count(history, same(it, scratch))
+    let key = position_key()
+    set history += key
+    set reps = count(history, same(it, key))
 
   action step(man in board.pieces where .owner == current, dst in board where legal(current, man.position, it)):
     label en: "Move a piece", ja: "駒を動かす"

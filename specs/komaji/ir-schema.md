@@ -473,7 +473,7 @@ Every expression node has `t`.
 | --- | --- | --- |
 | `Call` | `fn: fn id`, `args: Expr[]` | `score(p)` |
 | `BCall` | `fn`, `args: (Expr or Lambda)[]`, `default: Expr`?, `edge_set: string`? | a built-in function. `edge_set` is the `E` of `adjacent(c, E)`. |
-| `Lambda` | `param: Binder`, `body: Expr` | a per-element argument, a predicate, a rank key, or `skip when` |
+| `Lambda` | `param: Binder`, `acc: Binder`?, `body: Expr` | a per-element argument, a predicate, a rank key, or `skip when`. `acc` is present only on the third argument of `reduce`, and binds the `as` name of its start value. |
 
 A `Lambda` is not an expression and has no `t`. It appears only where this document names it.
 
@@ -485,7 +485,11 @@ A `Lambda` is not an expression and has no `t`. It appears only where this docum
 | `all` | `S, P` | 2 |
 | `sum` | `S, f` | 2 |
 | `max_of`, `min_of` | `S, f`, plus `default` | 2 |
-| `max_by`, `min_by`, `sort_by` | `S, f` | 2 |
+| `max_by`, `min_by`, `sort_by` | `S, f1, f2, ...` | 2 and later |
+| `values` | `S, f` | 2 |
+| `distinct` | `S` | none |
+| `concat` | `a, b, ...` | none |
+| `reduce` | `S, init, f` | 3, with `acc` |
 | `first`, `last` | `S` | none |
 | `subsets` | `S, a..b` (a `Range`) | none |
 | `bags` | `S, a..b` (a `Range`) | none |

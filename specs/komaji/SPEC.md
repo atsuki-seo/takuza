@@ -485,10 +485,10 @@ In the second line, `it` is a line, because the first argument of `all` belongs 
 The subject scope rules:
 
 1. The collection argument of a built-in is evaluated in the enclosing scope.
-2. Every later argument is evaluated once per element, with the subject set to that element.
+2. Every later argument is evaluated once per element, with the subject set to that element. The start value of `reduce` is evaluated once, in the enclosing scope.
 3. `S where P` evaluates `P` with each element of `S` as the subject.
 4. `look` bodies have the piece or cell as the subject. `rank by` and `skip when` have the player as the subject.
-5. `S as x` names the element `x` and leaves the subject unchanged. `sum(Resource as r, .stock[r])` inside `rank by` sums over resources while `.stock` still reads the player. `S as x where P` names the element of a filter in the same way, so `P` can name it inside a nested built-in: `Resource as r where any(bank, .kind == r)` keeps the resources that the bank holds. `as` is allowed only on the collection argument of a built-in that takes per-element arguments and on the source of a `where` (`E0206`). An action parameter already names the element of its domain, so `as` on the filter of a domain is also `E0206`.
+5. `S as x` names the element `x` and leaves the subject unchanged. `sum(Resource as r, .stock[r])` inside `rank by` sums over resources while `.stock` still reads the player. `S as x where P` names the element of a filter in the same way, so `P` can name it inside a nested built-in: `Resource as r where any(bank, .kind == r)` keeps the resources that the bank holds. `init as a` names the accumulator of `reduce`. The name is required, and it is a local name inside the last argument only. `as` is allowed only on the collection argument of a built-in that takes per-element arguments, on the source of a `where`, and on the start value of `reduce` (`E0206`). An action parameter already names the element of its domain, so `as` on the filter of a domain is also `E0206`.
 6. A named argument, such as `default:`, is evaluated once, in the enclosing scope.
 
 A local name (a parameter, a `let`, a `for each` name, or an `as` name) cannot hide another local name, a name declared in `rules`, or an enum member (`E0110`).
@@ -520,9 +520,13 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | `all(S, P)` | `bool` | Whether `P` holds for every element. `true` for an empty `S`. |
 | `sum(S, f)` | `int` | The sum of `f` over `S`. |
 | `max_of(S, f)`, `min_of(S, f)` | `int` | The largest or smallest `f`. Takes an optional `default:`. An empty `S` without a default is a rule fault. |
-| `max_by(S, f)`, `min_by(S, f)` | `T` | The first element with the largest or smallest `f`. An empty `S` is a rule fault. |
+| `max_by(S, f1, f2, ...)`, `min_by(S, f1, f2, ...)` | `T` | The first element with the largest or smallest keys. Keys compare as `rank by` does: the first key, then each next key breaks ties. An empty `S` is a rule fault. |
 | `first(S)`, `last(S)` | `T` | The first or last element. An empty `S` is a rule fault. |
-| `sort_by(S, f)` | `list of T` | `S` sorted by `f` ascending. The sort is stable. |
+| `sort_by(S, f1, f2, ...)` | `list of T` | `S` sorted by the keys ascending, compared as for `max_by`. The sort is stable. |
+| `values(S, f)` | `list of R` | The value of `f` for each element, in the order of `S`. |
+| `distinct(S)` | `set of T` | The elements of `S` without repeats, in order of first appearance. `T` must be a type that `==` compares. |
+| `concat(a, b, ...)` | `list of T` | The elements of each argument in turn. It takes two or more arguments. `concat([p], others(p))` lists every player in seat order from `p`. |
+| `reduce(S, init as a, f)` | the type of `init` | `a` starts as `init`. For each element of `S` in order, `f` is evaluated and its value becomes `a`. The result is the last `a`, or `init` when `S` is empty. |
 | `subsets(S, a..b)` | `list of list of T` | Every sub-list of `S` with a size from `a` to `b`, by size, then in order of first position in `S`. |
 | `bags(S, a..b)` | `list of list of T` | Every multiset of elements of `S` with a size from `a` to `b`, each as a list in the order of `S`, by size, then in order of positions in `S`. Repeated elements of `S` count once. `bags(Resource, 1..2)` holds `[brick]`, `[lumber]`, and the others of size 1, then `[brick, brick]`, `[brick, lumber]`, and so on. |
 | `min(a, b)`, `max(a, b)`, `abs(a)` | `int` | Integer arithmetic. |
@@ -541,6 +545,8 @@ Using `.name` or `it` where no subject exists is `E0202`.
 | `distance(a, b)` | `int` | The number of adjacency steps between two cells of one zone, ignoring contents. On a graph zone, and between two corners or two sides, it is the number of steps of a shortest path, and two cells that no path joins are a rule fault. |
 | `longest_trail(S, P)` | `int` | The number of cells of the longest trail in `S`. A trail is a sequence of cells of `S`, each at most once and each adjacent to the next. It passes through each cell between its two ends only where `P` holds for that cell. 0 when `S` is empty. On the sides of a hex zone, two sides of a trail meet at the corner they share, the trail leaves each side by its other end, and `P` holds for each corner that the trail passes through instead. |
 | `bottom(z)` | position | The bottom of stack `z`, as a destination for `move`. |
+
+The accumulator of `reduce` is a `bool`, an `int` or a range, an enum, a `Player`, a piece, a cell, or an optional of one of these. It is never a collection (`E0201`). So `values` and `concat` are the only built-ins that build a list from computed values, and the size of every list stays bounded by its sources.
 
 Every built-in runs in time bounded by the sizes of its arguments, and the engine charges its work against the step limit ([section 12.8](#128-step-limit)). `longest_trail` can try every trail, so its cost grows fast with `S`, and the step limit bounds it. Keep `S` small, such as the roads of one player. New needs are met by adding built-ins. Rules never run creator-supplied code.
 
@@ -1310,7 +1316,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0202` | `.name` or `it` is used where no subject exists. |
 | `E0203` | A `match` does not cover every member. |
 | `E0204` | A literal is outside the range type it is stored into. |
-| `E0206` | `as` is written outside the collection argument of a built-in with per-element arguments and outside the source of a `where`, or on the filter of an action domain. |
+| `E0206` | `as` is written outside the collection argument of a built-in with per-element arguments, outside the source of a `where`, and outside the start value of `reduce`, or on the filter of an action domain, or the start value of `reduce` has no `as`. |
 | `E0207` | A value that must be constant reads state or calls a function: enum data, a field default, or an option default. |
 | `E0208` | The target of `set` is not a place that can be set, such as an option, a face field, a local name, or a list element. |
 | `E0209` | Two `match` cases name the same member. |

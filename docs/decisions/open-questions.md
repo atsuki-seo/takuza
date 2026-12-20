@@ -350,9 +350,10 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Collection built-ins
 
-- **Status.** Open.
-- **Choice.** A small set of collection built-ins that covers folding, mapping to a list, joining, distinct values, several sort keys, and seats from a player. Source: [gap summary S15](../research/gaps/summary.md#s15). Arena report: [collection-builtins](../research/arena/collection-builtins.md).
-- **Alternatives.** Add one built-in per need. Or add none and keep the workarounds.
+- **Status.** Changed in 0.3.
+- **Choice.** Four built-ins and several keys for three existing ones, with no grammar change and no new error code. `values(S, f)` maps to a list, `distinct(S)` drops repeats, and `concat(a, b, ...)` joins two or more collections, so `concat([p], others(p))` gives the seats from `p`. `reduce(S, init as a, f)` folds, with the accumulator named by `as` on the start value. The accumulator is a scalar or an optional scalar, never a collection, so every list stays bounded by its sources. `max_by`, `min_by`, and `sort_by` take several keys, compared as `rank by` compares them. [SPEC.md sections 6.3 and 6.5](../../specs/komaji/SPEC.md#65-built-in-functions). Source: [gap summary S15](../research/gaps/summary.md#s15). Arena report: [collection-builtins](../research/arena/collection-builtins.md).
+- **Why.** The name `fold` is not used, because holdem declares `action fold`. A named accumulator lets a nested `reduce` read the outer one.
+- **Alternatives.** An implicit name `acc` for the accumulator. `top_by(S, k1, k2, ...)` and list-valued sort keys, which would remove the base-15 packing of the poker hand but add an order on lists that only that game needs. A built-in `seats_from(p)`. One built-in per need, or none.
 
 ### Spatial built-ins
 

@@ -52,7 +52,6 @@ rules:
     var acted: bool = false
     var start_stack: int = 0
     var out_at: int = 0
-    var seven: list of Card = [], hidden
     var strength: int = 0, hidden
 
   var dealer: Player = players[0]
@@ -111,8 +110,8 @@ rules:
 
   fn tally(h: list of Card, r: int) -> int = count(h, .rank == r)
   fn most(h: list of Card) -> int = max_of(h as c, tally(h, c.rank))
-  fn kinds(h: list of Card) -> int = count(2..14 as r, any(h, .rank == r))
-  fn ordered(h: list of Card) -> list of Card = sort_by(h as c, 0 - 16 * tally(h, c.rank) - c.rank)
+  fn kinds(h: list of Card) -> int = distinct(values(h, .rank)).count
+  fn ordered(h: list of Card) -> list of Card = sort_by(h as c, -tally(h, c.rank), -c.rank)
   fn kickers(s: list of Card) -> int = s[0].rank * 50625 + s[1].rank * 3375 + s[2].rank * 225 + s[3].rank * 15 + s[4].rank
   fn score(h: list of Card) -> int:
     let k = kinds(h)
@@ -123,7 +122,7 @@ rules:
     let flush = all(h, .suit == first(h).suit)
     let cat = 8 if straight and flush else 7 if m == 4 else 6 if m == 3 and k == 2 else 5 if flush else 4 if straight else 3 if m == 3 else 2 if m == 2 and k == 3 else 1 if m == 2 else 0
     cat * 759375 + ((5 if wheel else hi) * 50625 if straight else kickers(ordered(h)))
-  fn best(p: Player) -> int = max_of(subsets(p.seven, 5..5), score(it))
+  fn best(p: Player) -> int = max_of(subsets(concat(p.hole, board), 5..5), score(it))
 
   def pay(p: Player, n: int):
     set p.chips -= n
@@ -142,7 +141,6 @@ rules:
       set p.committed = 0
       set p.acted = false
       set p.folded = p.chips == 0
-      set p.seven = []
       set p.strength = 0
     shuffle deck
     set dealer = next_seat(dealer)
@@ -208,12 +206,10 @@ rules:
     let live = players where not .folded
     if live.count >= 2:
       for each p in live:
-        set p.seven += p.hole
-        set p.seven += board
         set p.strength = best(p)
       let a = aggressor
       let lead = a if a != none else first(others(dealer) where not .folded)
-      let order = sort_by(live, (.seat - lead.seat + player_count) % player_count)
+      let order = concat([lead], others(lead)) where not .folded
       for each p in order:
         if p == first(order) or any(live, .chips == 0):
           reveal p.hole to players
@@ -226,9 +222,8 @@ rules:
             muck_hand:
               set p.folded = true
               move p.hole to muck
-    for each p in sort_by(players where not .folded, .committed):
-      if first(players where not .folded and .committed == p.committed) == p:
-        award(p.committed)
+    for each lvl in sort_by(distinct(values(players where not .folded, .committed)), it):
+      award(lvl)
     for each p in players:
       set p.bet = 0
       set p.committed = 0
@@ -240,7 +235,7 @@ rules:
     let amount = sum(players, min(.committed, lvl) - min(.committed, below))
     let rivals = players where not .folded and .committed >= lvl
     let best_value = max_of(rivals, .strength)
-    let winners = sort_by(rivals where .strength == best_value, (.seat - dealer.seat + player_count - 1) % player_count)
+    let winners = concat(others(dealer), [dealer]) where not .folded and .committed >= lvl and .strength == best_value
     let share = amount // winners.count
     for each w in winners:
       set w.chips += share

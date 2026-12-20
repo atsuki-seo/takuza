@@ -169,7 +169,7 @@ These names are built in. A declaration with one of these names, in a namespace 
 | Kind | Names | Reserved in |
 | --- | --- | --- |
 | Values | `players`, `player_count`, `current`, `turn_number`, `round_number`, `flow_done`, `it`, `me`, `timer`, `width`, `height` | The rules namespace, enum members, locals, the view namespace, and custom part props |
-| Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `subsets`, `bags`, `min`, `max`, `abs`, `can_act`, `others`, `left_of`, `right_of`, `adjacent`, `corners`, `sides`, `lines`, `groups`, `connected`, `group_of`, `neighbors`, `between`, `distance`, `longest_trail`, `bottom` | The same |
+| Functions | `count`, `any`, `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `first`, `last`, `sort_by`, `values`, `distinct`, `concat`, `reduce`, `subsets`, `bags`, `min`, `max`, `abs`, `can_act`, `others`, `left_of`, `right_of`, `adjacent`, `corners`, `sides`, `lines`, `groups`, `connected`, `group_of`, `neighbors`, `between`, `distance`, `longest_trail`, `bottom` | The same |
 | Types | `bool`, `int`, `Player`, `Cell`, `Corner`, `Side`, `text`, `color` | The same |
 | Parts and templates | Every name in [builtin-parts.md section 8](builtin-parts.md#8-summary), plus `Table`, `Column`, `Stack`, `Free`, `CardFace`, `CardBack`, `Tile` | The view namespace |
 
@@ -276,7 +276,9 @@ These positions evaluate an expression once per element ([SPEC.md section 6.3](S
 | Position | Collection | Lambda |
 | --- | --- | --- |
 | `count`, `any` with 2 arguments | Argument 1 | Argument 2 |
-| `all`, `sum`, `max_of`, `min_of`, `max_by`, `min_by`, `sort_by`, `longest_trail` | Argument 1 | Argument 2 |
+| `all`, `sum`, `max_of`, `min_of`, `values`, `longest_trail` | Argument 1 | Argument 2 |
+| `max_by`, `min_by`, `sort_by` | Argument 1 | Arguments 2 and later, all over one binder |
+| `reduce` | Argument 1 | Argument 3, with an `acc` binder named by the `as` of argument 2 |
 | `S where P`, `S as x where P` | `S` | `P` |
 | `rank by K1, K2` | `players` | Each key |
 | `skip when P` | The player | `P` |
@@ -287,11 +289,12 @@ The rule for a built-in call with a lambda position:
 1. Lower the collection argument in the current environment.
 2. Make a binder `b`. If the collection argument has `as x`, name `b` `x`, bind `x` in a new scope, and keep the current subject. Otherwise leave `b` without a name and set the subject to `b`.
 3. Lower each lambda argument in that environment, and wrap it in `Lambda(b, body)`.
-4. Lower the named argument `default:` of `max_of` and `min_of` in the current environment, as `BCall.default`, because a named argument is evaluated once, in the enclosing scope ([SPEC.md section 6.3](SPEC.md#63-implicit-subject), rule 6).
+4. For `reduce`, lower argument 2 in the current environment before step 2. Its `as a` names a second binder `acc`, which is bound to `a` in the scope of argument 3 only. The lambda of argument 3 is `Lambda(b, acc, body)`. A start value without `as` is `E0206`. A nested `reduce` names its own accumulator, and `E0110` keeps the two names apart.
+5. Lower the named argument `default:` of `max_of` and `min_of` in the current environment, as `BCall.default`, because a named argument is evaluated once, in the enclosing scope ([SPEC.md section 6.3](SPEC.md#63-implicit-subject), rule 6).
 
 In a lambda body, `.m` becomes an access on `Local(subject)`, and `it` becomes `Local(subject)`. Where the subject is nothing, `.m` and `it` are `E0202`. The access node kind (`Field`, `Member`, `PlayerZone`, `PlayerVar`) is chosen in stage 5.
 
-`S as x where P` follows the same rule, with `S` as the collection and `P` as the lambda. `as` on any other argument is `E0206`. That covers an argument of a function, a procedure, or a part, an argument after the first, and the first argument of a built-in without a lambda position, such as `first(S as x)`.
+`S as x where P` follows the same rule, with `S` as the collection and `P` as the lambda. `as` on any other argument, other than the start value of `reduce`, is `E0206`. That covers an argument of a function, a procedure, or a part, an argument after the first, and the first argument of a built-in without a lambda position, such as `first(S as x)`.
 
 ### 3.2 Where and parameter names
 
@@ -500,11 +503,15 @@ all(S: Coll<T>, P: Fn(T) -> Bool) -> Bool
 sum(S: Coll<T>, f: Fn(T) -> Int) -> Int
 max_of(S: Coll<T>, f: Fn(T) -> Int, default: Int = absent) -> Int
 min_of(S: Coll<T>, f: Fn(T) -> Int, default: Int = absent) -> Int
-max_by(S: Coll<T>, f: Fn(T) -> Int) -> T
-min_by(S: Coll<T>, f: Fn(T) -> Int) -> T
+max_by(S: Coll<T>, k1: Fn(T) -> Int, ...) -> T
+min_by(S: Coll<T>, k1: Fn(T) -> Int, ...) -> T
 first(S: Coll<T>) -> T
 last(S: Coll<T>) -> T
-sort_by(S: Coll<T>, f: Fn(T) -> Int) -> List(T)
+sort_by(S: Coll<T>, k1: Fn(T) -> Int, ...) -> List(T)
+values(S: Coll<T>, f: Fn(T) -> R) -> List(R)
+distinct(S: Coll<T>) -> Set(T)                     // T an equality type
+concat(a: Coll<T1>, b: Coll<T2>, ...) -> List(join(T1, T2, ...))
+reduce(S: Coll<T>, init: A, f: Fn(T, A) -> A) -> A
 subsets(S: Coll<T>, r: Range) -> List(List(T))      // r is a Range node
 bags(S: Coll<T>, r: Range) -> List(List(T))         // r is a Range node
 min(a: Int, b: Int) -> Int
@@ -533,6 +540,9 @@ These rules apply to every call.
 
 - A wrong argument count, a named argument other than `default:`, or `default:` on another function is `E0201`.
 - `subsets` and `bags` take a `Range` node as their second argument. Any other expression is `E0201`.
+- `max_by`, `min_by`, and `sort_by` take one or more keys. `concat` takes two or more arguments. Fewer is `E0201`.
+- `distinct` needs an element type that `==` compares ([SPEC.md section 6.1](SPEC.md#61-precedence)). Any other type is `E0201`.
+- In `reduce`, `A` is the expected type when the call has one, and the inferred type of `init` otherwise. `A` is `Bool`, `Int`, a range, an enum, `Player`, a piece type, a cell type, or an optional of one of these. A collection type is `E0201`. The body of `f` is not a range entry, so a range-typed `A` needs a body that already has that type ([section 4.9](#49-range-entry)). An `init` of `[]` or `none` needs an expectation, as elsewhere.
 - `can_act` takes an `ActionRef` as its first argument, a turn action or a simultaneous action. Any other expression is `E0201`.
 - `Position` is accepted only as the destination of `move`, `put`, and `draw`. Anywhere else it is `E0201`.
 - The cells of `groups`, `connected`, `group_of`, `neighbors`, `between`, `distance`, and `longest_trail` must come from one zone, so `Z` is one zone id. `Cell(None)` is `E0201`.
@@ -794,6 +804,8 @@ Stage 9 gives every integer expression an interval `Iv`. Bounds are `i64` values
 | `min(a, b)`, `max(a, b)` | `[min(a.lo, b.lo), min(a.hi, b.hi)]`, `[max(a.lo, b.lo), max(a.hi, b.hi)]` |
 | `sum(S, f)` | `[min(0, n * f.lo), max(0, n * f.hi)]` with `n = bound(S)`. `TOP` when `n` is `Unbounded`. |
 | `max_of(S, f)`, `min_of(S, f)` | The interval of `f`, joined with the interval of `default` |
+| `reduce(S, init as a, f)` | The hull of the intervals of `init` and of `f`, where `f` is evaluated with `a` at `TOP`. So stage 9 needs no fixpoint. |
+| An element of `values(S, f)`, `distinct(S)`, `concat(a, b, ...)` | The interval of `f`, the element interval of `S`, and the hull of the element intervals of the arguments |
 | `distance(a, b)` | `[0, W + H - 2]` on a grid, `[0, 2R]` on a hex zone, `[0, n - 1]` on a graph of `n` nodes |
 | `longest_trail(S, P)` | `[0, bound(S)]` |
 | `C if c else D` | The hull of both |
@@ -852,7 +864,8 @@ A per-player zone has the bound of its declaration for every player, since all p
 | `others(p)` | `pmax - 1` |
 | `Range(lo, hi)` | `max(0, hi.hi - lo.lo + 1)`, or `Unbounded` when either bound is `TOP` |
 | `ListLit` with `n` items | `n` |
-| `Filter(S, _)`, `sort_by(S, _)`, `groups(S)`, `group_of(c, S)` | `bound(S)` |
+| `Filter(S, _)`, `sort_by(S, _)`, `values(S, _)`, `distinct(S)`, `groups(S)`, `group_of(c, S)` | `bound(S)` |
+| `concat(a, b, ...)` | The sum of the bounds of the arguments |
 | `neighbors(S)` | The cell count of the zone |
 | `between(a, b)` | `max(W, H) - 2` on a grid, `2R - 1` on a hex zone |
 | `subsets(S, lo..hi)` | `Σ C(n, k)` for `k` from `max(0, lo.lo)` to `min(n, hi.hi)`, with `n = bound(S)` |
@@ -882,7 +895,9 @@ A per-player zone has the bound of its declaration for every player, since all p
 | `Range(lo, hi)` | `max(0, hi.lo - lo.hi + 1)` |
 | `ListLit` with `n` items | `n` as a list, `min(n, 1)` as a set |
 | `Filter(S, P)` when `covers(S, P)` holds ([section 9.9](#99-observable-facts-w0804)) | `min(1, low(S))` |
-| `sort_by(S, _)` | `low(S)` |
+| `sort_by(S, _)`, `values(S, _)` | `low(S)` |
+| `distinct(S)` | `min(1, low(S))` |
+| `concat(a, b, ...)` | The sum of the lower bounds of the arguments |
 | A `let` binder, `C if c else D`, `Call(f, args)` | The lower bound of the value, the smaller of both, the lower bound of the body |
 | Anything else | 0 |
 
@@ -1039,6 +1054,7 @@ The label of an expression is the join of the labels of its reads, with these ru
 - A `Local(b)` has the value label of `b`. A binder over a collection `S` has the value label of the elements of `S`. A `let` binder has the label of its value. An ask answer follows [section 9.6](#96-knowledge-in-effect-bodies).
 - A `Filter(S, Lambda(b, P))` has the label `elems(S) ⊔ label(P)`, where `b` has the value label `elems(S)` and the origin of `S`.
 - A `BCall` with a lambda has the label `elems(S) ⊔ label(body)`, with the same binder rule.
+- In `reduce(S, init as a, f)`, the accumulator `a` starts with the label of `init`. The label of the body of `f`, with `a` at the current label, is joined into it, and this repeats until the label of `a` does not change. The label chain is `Public`, `Owner(t)`, `Secret`, so this takes at most three rounds. The call has the final label of `a` joined with `elems(S)`.
 - `count(S)` and `any(S)` without a predicate on a filter have the label of the filter.
 - `can_act(A, p)` has the label of `p` joined with the labels of every read in the option set of `A` ([section 9.7](#97-the-option-rule-e0802)), with `Current` read as the term of `p`.
 - A `Call(f, args)` has the label of the body of `f` with each parameter bound to the abstract value of its argument, and each `let` binder of the body bound to the label of its value. The checker inlines the call. The call graph is acyclic, so inlining ends. It caches results by function and argument abstractions.
@@ -1407,7 +1423,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0202` | 4 | `.name` or `it` is used where no subject exists. | [3.1](#31-implicit-subject) |
 | `E0203` | 5 | A `match` does not cover every member. | [4.8](#48-statements) |
 | `E0204` | 5 | A literal is outside the range type it is stored into. | [4.9](#49-range-entry) |
-| `E0206` | 4 | `as` is written outside the collection argument of a built-in with per-element arguments and outside the source of a `where`, or on the filter of an action domain. | [3.1](#31-implicit-subject) |
+| `E0206` | 4 | `as` is written outside the collection argument of a built-in with per-element arguments, outside the source of a `where`, and outside the start value of `reduce`, or on the filter of an action domain, or the start value of `reduce` has no `as`. | [3.1](#31-implicit-subject) |
 | `E0207` | 5 | A value that must be constant reads state or calls a function: enum data, a field default, or an option default. | [4.10](#410-declarations) |
 | `E0208` | 5 | The target of `set` is not a place that can be set, such as an option, a face field, a local name, or a list element. | [4.8](#48-statements) |
 | `E0209` | 5 | Two `match` cases name the same member. | [4.8](#48-statements) |
