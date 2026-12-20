@@ -1332,6 +1332,7 @@ This table lists every code of [SPEC.md section 17](SPEC.md#17-static-checks-and
 | `E0207` | 5 | A value that must be constant reads state or calls a function: enum data, a field default, or an option default. | [4.10](#410-declarations) |
 | `E0208` | 5 | The target of `set` is not a place that can be set, such as an option, a face field, a local name, or a list element. | [4.8](#48-statements) |
 | `E0209` | 5 | Two `match` cases name the same member. | [4.8](#48-statements) |
+| `E0210` | 5 | A constant expression faults when the checker evaluates it, such as `1 // 0` in enum data. | [4.10](#410-declarations) |
 | `W0205` | 9 | A store into a range-typed place can clamp. | [8.2](#82-range-stores-w0205) |
 | `E0301` | 8 | `current` is used where no player is current. | [7.4](#74-checks) |
 | `E0302` | 5 | An action parameter has no finite domain. | [4.10](#410-declarations) |

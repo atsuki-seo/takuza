@@ -1018,9 +1018,12 @@ fn search(s: &State, cx: &mut Cx, a: u32, p: u32, args: &mut Vec<Value>) -> Resu
 
 // One candidate check: a domain for a prefix of arguments, a `where` for one value, or `when` for a tuple.
 fn candidate<T>(cx: &mut Cx, a: u32, check: impl FnOnce(&mut Cx) -> Result<T, Fault>) -> Result<Option<T>, Fault> {
-    match check(cx) {
+    let outer = cx.candidate_limit.replace(cx.steps + cx.max_steps);   // a budget of its own
+    let r = check(cx);
+    cx.candidate_limit = outer;
+    match r {
         Ok(v) => Ok(Some(v)),
-        Err(StepLimit) => Err(StepLimit),                 // Provisional (Q34): ends the call
+        Err(StepLimit) if cx.resolution_spent() => Err(StepLimit),     // the resolution's own budget
         Err(kind) => { cx.diagnostics.push(CandidateFault { action: a, kind }); Ok(None) }
     }
 }
@@ -1030,7 +1033,7 @@ The search runs with `p` as the current player. During a resolution, every searc
 
 **Candidate faults.** A rule fault while the engine checks one candidate makes that candidate not legal, and the search goes on ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). A fault in the domain of a parameter, given the arguments before it, removes every value of that parameter. A fault in `where` removes that value. A fault in `when` removes that argument tuple. The engine records each such fault in the diagnostics of the call, as `CandidateFault { action, kind }`. The steps that the check charged before the fault stay charged. The canonical search, the move tree ([section 8.3](#83-the-move-tree)), and validation ([section 8.4](#84-validating-a-move)) all follow this rule. So a player whose move would make the check fault gets a rejection, and the match goes on.
 
-`StepLimit` is the exception (Provisional, [Q34](#143-open)). The step counter belongs to the whole call, so after it passes the limit every later check would fault too. So `StepLimit` inside a candidate check still ends the call as a rule fault.
+**Candidate budgets.** Each candidate check has a step budget of its own, equal to the step limit ([SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite)). `cx.charge` fails with `StepLimit` when the steps pass `cx.candidate_limit`, and also, inside a resolution, when they pass the resolution's limit. A check that runs past its own budget makes that candidate not legal, like any other fault. Only a resolution that runs past its own limit ends as a rule fault. Validation and move tree pages run outside every resolution, so for them a heavy candidate is only not legal. A player therefore cannot stop a match with a move whose check is expensive.
 
 For example, a hand holds cards of rank 3 and rank 5, and an action has the domain `c in current.hand where c.rank // (c.rank - 5) > 0`. The filter faults with `DivZero` on the rank 5 card. That card is not legal, the diagnostics hold one `CandidateFault`, and the rank 3 card is tested as usual. The match does not stop.
 
@@ -1128,7 +1131,7 @@ fn apply(s0: &State, mv: &Move) -> Result<(State, Vec<Record>, Diagnostics), Fai
     match (&mv.kind, d) {
         (Act { action, args }, Turn { player, .. }) if mv.player == player => {
             if !turn_allows(&s, *action) { return Err(Reject(Illegal)) }
-            // valid_args returns Err only for StepLimit (Q34). Any other fault makes the move illegal.
+            // Validation runs outside the resolution, so every candidate fault, StepLimit included, makes the move illegal.
             if !valid_args(&s, &mut cx, *action, player, args).map_err(Fault)? { return Err(Reject(Illegal)) }
             s.move_count += 1;
             cx.emit(Act { player, action: *action, args: snaps(args) });
@@ -1336,6 +1339,7 @@ message = "komaji-token-v1"             15 ASCII bytes
         ‖ u32 piece id                  big-endian
         ‖ u8 viewer kind                0 for a seat, 1 for a spectator
         ‖ u32 seat                      big-endian, 0 for a spectator
+        ‖ u32 epoch                     big-endian, the epoch of the piece
 ```
 
 | Place of the value | `place` bytes |
@@ -1346,10 +1350,11 @@ message = "komaji-token-v1"             15 ASCII bytes
 | A value in a record ([section 11.5](#115-records-and-projected-events)) | `03` |
 
 - A token starts with `t:` and a handle with `h:`, so a token never equals a zone handle. A token carries no component and no field.
-- A token depends on the place, the piece, and the viewer, and on nothing that a move or a shuffle changes. So a variable that keeps pointing at one card keeps one token through every shuffle, while the zone handles of that card change. The token links the variable to no zone position.
-- Two tokens are equal only for one piece in one place. A view that compares two pieces sees two tokens as different when they come from different places.
+- A token depends on the place, the piece, the viewer, and the epoch of the piece ([section 11.3](#113-handles)). The epoch changes exactly when a handle of the piece would change: when the piece enters another container and when its zone is shuffled. So a variable that keeps pointing at one undisturbed card keeps one token, and after a shuffle its token is new. A viewer cannot tell whether a variable points at the same card before and after a shuffle, the guarantee that handles give for zones.
+- The token links the variable to no zone position, because a token never equals a handle.
+- Two tokens are equal only for one piece in one place and one epoch. A view that compares two pieces sees two tokens as different when they come from different places.
 
-Example: `handle_key` of 32 bytes `0x42`, the token of piece 57 in variable slot 2 for seat 1. The message is `6b6f6d616a692d746f6b656e2d76310000000002000000390000000001`, and the token is `t:cba11a50d4858600b51ec23df9c07782`. This value comes from Python's `hmac` and `hashlib` modules, as the handle example of [section 11.3](#113-handles) does.
+Example: `handle_key` of 32 bytes `0x42`, the token of piece 57 in variable slot 2 for seat 1, at epoch 3. The message is `6b6f6d616a692d746f6b656e2d7631000000000200000039000000000100000003`, and the token is `t:7c4cfae4a1f3195ef84cc8665b1da944`. `tools/vectors/rng_vectors.py` computes this value.
 
 ### 11.5 Records and projected events
 
@@ -1499,7 +1504,7 @@ The same corpus runs on native builds and WebAssembly builds in CI ([TECH_STACK.
 
 ## 14. Questions for SPEC
 
-The first draft of this document asked SPEC.md and ir-schema.md 31 questions. They now answer all of them, and the body of this document follows the answers. Two questions came up while the answers were applied, and SPEC.md settled both. One question came up with the answers to the independent review. It is open, and the body marks its rule as provisional.
+The first draft of this document asked SPEC.md and ir-schema.md 31 questions. They now answer all of them, and the body of this document follows the answers. Two questions came up while the answers were applied, and SPEC.md settled both. One question came up with the answers to the independent review, and SPEC.md settled it too. No question is open.
 
 ### 14.1 Resolved
 
@@ -1544,8 +1549,8 @@ The first draft of this document asked SPEC.md and ir-schema.md 31 questions. Th
 | Q32 | Moving, revealing, removing, writing a field of, or reading `.location` or `.position` of a removed piece faults. Comparing, testing, binding, and storing it do not. | [section 7](SPEC.md#7-effects) |
 | Q33 | A fault anywhere in `init`, including the flow before the first decision, stops the match before it starts. | [section 5.5](SPEC.md#55-setup) |
 
-### 14.3 Open
+### 14.3 Settled after the review
 
-| # | Question | Provisional answer |
+| # | Answer | SPEC.md |
 | --- | --- | --- |
-| Q34 | Does `StepLimit` inside the check of one candidate make only that candidate not legal? [SPEC.md section 13.2](SPEC.md#132-how-each-construct-becomes-finite) says so of every rule fault. But the step counter belongs to the whole call, so after it passes the limit every later check would fault as well, and a search would find no legal move for that reason alone. | No. `StepLimit` ends the call as a rule fault, also inside a candidate check ([section 8.2](#82-domains-and-the-canonical-search)). Every other fault kind makes only that candidate not legal. |
+| Q34 | Each candidate check has a step budget of its own, equal to the step limit. Running past it makes the candidate not legal. Only a resolution that runs past its own limit is a rule fault ([section 8.2](#82-domains-and-the-canonical-search)). | [section 13.2](SPEC.md#132-how-each-construct-becomes-finite) |

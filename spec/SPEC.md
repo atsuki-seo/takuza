@@ -777,7 +777,7 @@ When the answer arrives, the engine binds the answer to the ask's name and conti
 A `simultaneous` node runs in these steps.
 
 1. The engine computes the legal moves of each participant against the same state. A participant with no legal move is left out.
-2. Each participant submits one move. The server keeps the move secret. Other players see only that the participant has submitted (`p.submitted` in a view). Until the node reveals, a participant may submit again, and the new move replaces the old one. A replacement shows nothing new to other players. A participant's clock stops at their first submission and does not run again for a replacement. Every submission, replacements included, is a move in the history and changes the state.
+2. Each participant submits one move. The server keeps the move secret. Other players see only that the participant has submitted (`p.submitted` in a view). Until the node reveals, a participant may submit again, and the new move replaces the old one. A replacement shows nothing new to other players. A participant's clock stops at their first submission and does not run again for a replacement. A participant who timed out holds the timeout move as a submission and may still replace it until the node reveals. Every submission, replacements included, is a move in the history and changes the state.
 3. When every participant has a submission, or the clock of every participant without one has run out, the engine reveals all submissions at once, raising one log entry per submission. A participant whose clock ran out gets the timeout move of [section 12.9](#129-timeouts), unless they already had a submission.
 4. The engine resolves the submissions one at a time in seat order, starting at seat 0. Each resolution is a normal resolution ([section 12.4](#124-resolving-a-move)) with `current` set to the submitter.
 5. Before each resolution, the engine checks the submission against the state at that moment. If it is no longer legal, because an earlier submission changed the state, it is void: the engine skips it and logs that it was void.
@@ -850,7 +850,7 @@ The engine removes every branch that has no leaf. So a highlighted element alway
 
 An implementation may evaluate a conjunct of `where` or `when` as soon as the parameters it reads are bound, but the result must equal the full product filtered by every condition. Inside a resolution, the step count follows the canonical evaluation of [SEMANTICS.md](SEMANTICS.md), so early evaluation must not change it.
 
-A rule fault while the engine evaluates one candidate, in its domain, its `where` filter, or `when`, makes that candidate not legal. The engine records the fault in the match diagnostics and goes on. This holds the same way in the canonical search, in move tree pages, and in move validation. So a player cannot stop a match by sending a move whose check would fault.
+A rule fault while the engine evaluates one candidate, in its domain, its `where` filter, or `when`, makes that candidate not legal. Each candidate has its own step budget equal to the step limit, so a candidate that runs past it is not legal either. The engine records the fault in the match diagnostics and goes on. This holds the same way in the canonical search, in move tree pages, and in move validation. So a player cannot stop a match by sending a move whose check would fault.
 
 ### 13.3 Canonical order
 
@@ -898,7 +898,7 @@ The server gives a piece a new handle for a viewer each time one of these happen
 
 A handle carries the component type of its piece and the public fields, so the client can choose the `back` look. A zone that holds several component types therefore shows which type each hidden piece is, as differently backed cards do at a real table.
 
-A piece held in a variable, a field, or an event parameter is projected by its own rule. If the viewer can see the piece, the value is its id. Otherwise the value is an opaque token made for this value and this viewer, which never equals a zone handle. A piece in a `count_only` zone and a removed piece project as such a token too. So a public variable that points at a card cannot be used to follow the card through a shuffle.
+A piece held in a variable or a field is projected by its own rule. Events and answer records follow [section 14.4](#144-events-and-log-in-projections) and [section 14.5](#145-decisions-in-projections) instead. If the viewer can see the piece, the value is its id. Otherwise the value is an opaque token made for this value and this viewer, which never equals a zone handle. The token changes whenever a handle of the piece would change. A piece in a `count_only` zone and a removed piece project as such a token too. So a public variable that points at a card cannot be used to follow the card through a shuffle.
 
 A client may name a piece by its id only while that viewer sees the piece as an id. The engine rejects a move that names any other piece by id, and the rejection says no more than that the move is not legal.
 
@@ -966,6 +966,7 @@ A view reads the projection of `me`. In a view:
 - The checker types every value that might be hidden from `me` as optional: a face field of a piece, another player's `owner_only` variable, and a `hidden` variable. For example, in `Hand(p.hand)` for another player `p`, `.suit` has type `Suit?`. In a `back` look ([section 15.4](#154-looks)) the checker allows only public fields.
 - A view may call a rules `fn` only when every read in it is public (`E0803`). `Counter(territory(p))` in `honeycomb.kmj` is allowed because the board is public.
 - A view cannot run effects, roll dice, or declare actions.
+- In a view, `==` on two pieces is true only when both are the same visible piece, or the same handle, or the same token. Two hidden pieces from different places compare as different, even when they are one piece.
 - A spectator has no `me`. The checker still types `me` as `Player`, and the client leaves out every layout node whose expression reads `me`.
 - Views have two value types that rules do not have. `text` is a plain string or a localized text literal ([section 3.7](#37-labels-and-localized-text)). `color` is a seat color such as `p.color`, a theme color name such as `"accent"`, or a string `"#rrggbb"`. Part props and custom part props can have these types.
 
@@ -1249,6 +1250,7 @@ The checker runs these checks before a game can be published. Errors block publi
 | `E0207` | A value that must be constant reads state or calls a function: enum data, a field default, or an option default. |
 | `E0208` | The target of `set` is not a place that can be set, such as an option, a face field, a local name, or a list element. |
 | `E0209` | Two `match` cases name the same member. |
+| `E0210` | A constant expression faults when the checker evaluates it, such as `1 // 0` in enum data. |
 | `W0205` | A store into a range-typed place can clamp. |
 | `E0301` | `current` is used where no player is current. |
 | `E0302` | An action parameter has no finite domain. |
