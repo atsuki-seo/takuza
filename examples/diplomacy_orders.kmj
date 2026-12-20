@@ -1,0 +1,275 @@
+game diplomacy_orders:
+  label en: "Diplomacy (orders)", ja: "ディプロマシー (命令)"
+  version: "0.1.0"
+  players: 3
+  timeout: 600
+  max_steps: 2000000
+
+rules:
+  enum Terrain: inland, coast, sea
+
+  enum Kind:
+    army label en: "Army", ja: "陸軍"
+    fleet label en: "Fleet", ja: "海軍"
+
+  enum Order:
+    hold label en: "Hold", ja: "維持"
+    attack label en: "Move", ja: "移動"
+    support label en: "Support", ja: "支援"
+
+  enum Res: open, moved, stayed
+
+  enum Province(terrain: Terrain, center: bool, home: int):
+    fjord(coast, true, 0) label en: "Fjord", ja: "フィヨルド"
+    highland(inland, true, 0) label en: "Highland", ja: "高地"
+    harbor(coast, true, 1) label en: "Harbor", ja: "港"
+    vale(inland, true, 1) label en: "Vale", ja: "谷"
+    delta(coast, true, 2) label en: "Delta", ja: "三角州"
+    steppe(inland, true, 2) label en: "Steppe", ja: "草原"
+    dunes(coast, true, -1) label en: "Dunes", ja: "砂丘"
+    crossing(inland, true, -1) label en: "Crossing", ja: "十字路"
+    marsh(coast, true, -1) label en: "Marsh", ja: "湿地"
+    moor(inland, false, -1) label en: "Moor", ja: "荒野"
+    cape(coast, false, -1) label en: "Cape", ja: "岬"
+    bay(sea, false, -1) label en: "North Bay", ja: "北湾"
+    gulf(sea, false, -1) label en: "West Gulf", ja: "西湾"
+    strait(sea, false, -1) label en: "East Strait", ja: "東海峡"
+
+  component Unit:
+    owner: Player
+    kind: Kind
+    var at: Province = fjord
+    var order: Order = hold
+    var dst: Province = fjord
+    var via: Province = fjord
+    var res: Res = stayed
+    var dislodged: bool = false
+    var beaten_from: Province = fjord
+
+  zone board: graph Province of Unit, public:
+    cell var holder: Player? = none
+    cell var bounced: bool = false
+    edge fjord, highland
+    edge fjord, dunes
+    edge highland, steppe
+    edge highland, moor
+    edge steppe, delta
+    edge steppe, crossing
+    edge delta, marsh
+    edge dunes, moor
+    edge dunes, harbor
+    edge moor, crossing
+    edge moor, vale
+    edge crossing, marsh
+    edge crossing, cape
+    edge harbor, vale
+    edge vale, cape
+    edge marsh, cape
+
+  zone lanes: graph Province of Unit, public:
+    edge bay, fjord
+    edge bay, delta
+    edge bay, strait
+    edge gulf, fjord
+    edge gulf, dunes
+    edge gulf, harbor
+    edge gulf, cape
+    edge gulf, strait
+    edge strait, cape
+    edge strait, marsh
+    edge strait, delta
+    edge fjord, dunes
+    edge dunes, harbor
+    edge cape, marsh
+    edge marsh, delta
+
+  per player:
+    var draw_vote: bool = false
+
+  var year: int = 1
+
+  setup:
+    for each c in board where .node.home >= 0:
+      set c.holder = players[c.node.home]
+      put Unit(owner: players[c.node.home], kind: fleet if c.node.terrain == coast else army, at: c.node) to c
+
+  flow:
+    repeat until any(players, centers(it) >= 5):
+      phase spring:
+        simultaneous orders for players where units(it).count > 0
+        do:
+          adjudicate()
+      phase spring_retreats:
+        simultaneous retreat for players where exiles(it).count > 0
+        do:
+          settle_retreats()
+      phase fall:
+        simultaneous orders for players where units(it).count > 0
+        do:
+          adjudicate()
+      phase fall_retreats:
+        simultaneous retreat for players where exiles(it).count > 0
+        do:
+          settle_retreats()
+          take_centers()
+      phase winter:
+        simultaneous adjust for players where surplus(it) > 0 or (builds(it) > 0 and sites(it).count > 0)
+        simultaneous vote for players where centers(it) > 0
+        do:
+          for each p in players:
+            set p.draw_vote = false
+          set year += 1
+
+  fn units(p: Player) -> list of Unit = board.pieces where .owner == p
+  fn has(p: Player, i: int) -> bool = i < units(p).count
+  fn spot(p: Player, i: int) -> Province = units(p)[i].at if has(p, i) else first(Province)
+  fn links(k: Kind, a: Province, b: Province) -> bool = lanes[b] in adjacent(lanes[a]) if k == fleet else board[b] in adjacent(board[a])
+  fn reach(u: Unit) -> list of Province = Province where links(u.kind, u.at, it)
+  fn can_back(q: Province, t: Province) -> bool = any(board[q], q == t or links(.kind, q, t))
+  fn kinds(p: Player, i: int) -> list of Order = Order if has(p, i) else [hold]
+  fn targets(p: Player, i: int, k: Order) -> list of Province = [spot(p, i)] if k == hold else reach(units(p)[i])
+  fn vias(p: Player, i: int, k: Order, t: Province) -> list of Province = Province where can_back(it, t) and it != spot(p, i) if k == support else [t]
+
+  simultaneous action orders(
+      k0 in kinds(current, 0), t0 in targets(current, 0, k0), v0 in vias(current, 0, k0, t0),
+      k1 in kinds(current, 1), t1 in targets(current, 1, k1), v1 in vias(current, 1, k1, t1),
+      k2 in kinds(current, 2), t2 in targets(current, 2, k2), v2 in vias(current, 2, k2, t2),
+      k3 in kinds(current, 3), t3 in targets(current, 3, k3), v3 in vias(current, 3, k3, t3)):
+    label en: "Write orders", ja: "命令を書く"
+    do:
+      give(current, 0, k0, t0, v0)
+      give(current, 1, k1, t1, v1)
+      give(current, 2, k2, t2, v2)
+      give(current, 3, k3, t3, v3)
+
+  def give(p: Player, i: int, k: Order, t: Province, v: Province):
+    if has(p, i):
+      let u = units(p)[i]
+      set u.order = k
+      set u.dst = t
+      set u.via = v
+
+  fn backs(s: Unit, u: Unit) -> bool = s.order == support and s.via == u.at and (s.dst == u.dst and s.via != s.dst if u.order == attack else s.dst == s.via)
+  fn cut(s: Unit) -> bool = any(board.pieces, .order == attack and .dst == s.at and .owner != s.owner and .at != s.dst)
+  fn hit(s: Unit) -> bool = any(board.pieces, .dst == s.at and .res == moved)
+  fn hittable(s: Unit) -> bool = any(board.pieces, .order == attack and .dst == s.at and .res != stayed)
+  fn sure(u: Unit, x: Player?) -> int = count(board.pieces, backs(it, u) and .owner != x and not cut(it) and not hittable(it))
+  fn maybe(u: Unit, x: Player?) -> int = count(board.pieces, backs(it, u) and .owner != x and not cut(it) and not hit(it))
+  fn free(t: Province) -> bool = all(board[t], .order == attack and .res == moved)
+  fn stays(t: Province) -> bool = any(board[t], .order != attack or .res == stayed)
+  fn facing(u: Unit) -> bool = any(board[u.dst], .order == attack and .dst == u.at)
+  fn foe(u: Unit) -> Player? = board[u.dst].top?.owner
+  fn foe_won(u: Unit) -> bool = any(board[u.dst], .order == attack and .dst == u.at and .res == moved)
+  fn foe_may_win(u: Unit) -> bool = any(board[u.dst], .order == attack and .dst == u.at and .res != stayed)
+  fn rivals(u: Unit) -> list of Unit = board.pieces where .order == attack and .dst == u.dst and it != u
+  fn min_attack(u: Unit) -> int = 1 + sure(u, none) if free(u.dst) and not facing(u) else (0 if foe(u) == u.owner else 1 + sure(u, foe(u)))
+  fn max_attack(u: Unit) -> int = (0 if foe(u) == u.owner else 1 + maybe(u, foe(u))) if stays(u.dst) or facing(u) else 1 + maybe(u, none)
+  fn min_hold(u: Unit) -> int = sum(board[u.dst], 1 + sure(it, none) if facing(u) or .order != attack else (1 if .res == stayed else 0))
+  fn max_hold(u: Unit) -> int = sum(board[u.dst], 1 + maybe(it, none) if facing(u) or .order != attack else (0 if .res == moved else 1))
+  fn min_prevent(w: Unit) -> int = 0 if foe_may_win(w) else 1 + sure(w, none)
+  fn max_prevent(w: Unit) -> int = 0 if foe_won(w) else 1 + maybe(w, none)
+  fn can_win(u: Unit) -> bool = min_attack(u) > max_hold(u) and all(rivals(u), min_attack(u) > max_prevent(it))
+  fn must_lose(u: Unit) -> bool = foe_won(u) or max_attack(u) <= min_hold(u) or any(rivals(u), max_attack(u) <= min_prevent(it))
+
+  def adjudicate():
+    for each u in board.pieces:
+      set u.res = open if u.order == attack else stayed
+    for each sweep in 1..board.count:
+      for each u in board.pieces where .res == open:
+        if can_win(u):
+          set u.res = moved
+        elif must_lose(u):
+          set u.res = stayed
+    for each u in board.pieces where .res == open:
+      set u.res = stayed if facing(u) else moved
+    for each u in board.pieces where .res == stayed:
+      let winners = board.pieces where .res == moved and .dst == u.at
+      if winners.count > 0:
+        set u.dislodged = true
+        set u.beaten_from = first(winners).at
+    for each u in board.pieces where .res == moved:
+      move u to board[u.dst]
+      set u.at = u.dst
+    for each c in board:
+      set c.bounced = c.empty and any(board.pieces, .order == attack and .dst == c.node and not (.dislodged and .beaten_from == c.node))
+
+  fn exiles(p: Player) -> list of Unit = units(p) where .dislodged
+  fn havens(u: Unit) -> list of Province = sort_by(Province where it == u.at or (links(u.kind, u.at, it) and board[it].empty and not board[it].bounced and it != u.beaten_from), 0 if it == u.at else 1)
+  fn flight(p: Player, i: int) -> list of Province = havens(exiles(p)[i]) if i < exiles(p).count else [first(Province)]
+  fn clash(u: Unit) -> bool = count(board.pieces, .dislodged and .dst == u.dst) > 1
+
+  simultaneous action retreat(r0 in flight(current, 0), r1 in flight(current, 1), r2 in flight(current, 2), r3 in flight(current, 3)):
+    label en: "Retreat or disband", ja: "退却か解散"
+    do:
+      flee(current, 0, r0)
+      flee(current, 1, r1)
+      flee(current, 2, r2)
+      flee(current, 3, r3)
+
+  def flee(p: Player, i: int, r: Province):
+    if i < exiles(p).count:
+      let u = exiles(p)[i]
+      set u.dst = r
+
+  def settle_retreats():
+    let doomed = board.pieces where .dislodged and (.dst == .at or clash(it))
+    let safe = board.pieces where .dislodged and not (.dst == .at or clash(it))
+    remove doomed
+    for each u in safe:
+      move u to board[u.dst]
+      set u.at = u.dst
+      set u.dislodged = false
+
+  def take_centers():
+    for each c in board where .node.center and not .empty:
+      set c.holder = c.top?.owner
+
+  fn centers(p: Player) -> int = count(board, .holder == p)
+  fn builds(p: Player) -> int = max(0, centers(p) - units(p).count)
+  fn surplus(p: Player) -> int = max(0, units(p).count - centers(p))
+  fn sites(p: Player) -> list of Province = Province where .home == p.seat and board[it].holder == p and board[it].empty
+  fn ports(p: Player) -> list of Province = sites(p) where .terrain == coast
+
+  simultaneous action adjust(gone in subsets(units(current), surplus(current)..surplus(current)), armies in subsets(sites(current), 0..builds(current)), fleets in subsets(ports(current), 0..builds(current) - armies.count)):
+    label en: "Build or disband", ja: "増設か解散"
+    when all(fleets, it not in armies)
+    do:
+      remove gone
+      for each x in armies:
+        put Unit(owner: current, kind: army, at: x) to board[x]
+      for each x in fleets:
+        put Unit(owner: current, kind: fleet, at: x) to board[x]
+
+  simultaneous action vote(agree in [false, true]):
+    label en: "Vote on a draw", ja: "引き分けの投票"
+    do:
+      set current.draw_vote = agree
+
+  end when any(players, centers(it) >= 5): winner players where centers(it) >= 5
+  end when all(players where centers(it) > 0, .draw_vote): rank by 1 if centers(it) > 0 else 0
+
+view:
+  layout:
+    Table:
+      top:
+        Row:
+          for each p in others(me):
+            PlayerArea(p):
+              Counter(centers(p), title: {en: "Centers", ja: "補給都市"})
+      center:
+        Column:
+          Counter(year, title: {en: "Year", ja: "年"})
+          Graph(board, layout: "layouts/board.json", background: "art/board.png")
+      bottom:
+        PlayerArea(me):
+          Counter(centers(me), title: {en: "Centers", ja: "補給都市"})
+      right:
+        Log()
+  look Unit as Token(shape: "square" if .kind == fleet else "circle", color: .owner.color, title: .kind)
+  look Cell of board as Tile(image: "art/province_{.node}.png")
+  on button {en: "Write orders", ja: "命令を書く"} -> orders()
+  on button {en: "Retreat", ja: "退却"} -> retreat()
+  on button {en: "Adjust", ja: "調整"} -> adjust()
+  on button {en: "Propose a draw", ja: "引き分けを提案"} -> vote(true)
+  on button {en: "Play on", ja: "続行"} -> vote(false)
+  prompt for orders: {en: "Give one order to each unit, in board order", ja: "盤の順に各部隊へ命令を出す"}
