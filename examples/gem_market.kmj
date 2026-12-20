@@ -1,0 +1,142 @@
+game gem_market:
+  label en: "Gem Market", ja: "ジェムマーケット"
+  version: "0.1.0"
+  players: 2..4
+
+rules:
+  enum Color:
+    ruby label en: "Ruby", ja: "ルビー"
+    emerald label en: "Emerald", ja: "エメラルド"
+    sapphire label en: "Sapphire", ja: "サファイア"
+    topaz label en: "Topaz", ja: "トパーズ"
+
+  enum Effect:
+    prospect label en: "Prospect", ja: "採掘"
+    trade label en: "Trade", ja: "取引"
+    thief label en: "Thief", ja: "盗賊"
+    polish label en: "Polish", ja: "研磨"
+
+  enum Bonus:
+    cash label en: "Take 3 coins", ja: "3コインを得る"
+    order label en: "Draw an order", ja: "注文を1枚引く"
+
+  component Gem:
+    color: Color
+    cost: 1..5
+    points: 1..3
+
+  component Order:
+    effect: Effect
+
+  zone gem_deck: stack of Gem, hidden
+  zone market: slots 4 of Gem, public
+  zone order_deck: stack of Order, hidden, refill from order_discard
+  zone order_discard: stack of Order, public
+
+  per player:
+    zone hand: set of Order, owner_only
+    zone vault: set of Gem, public
+    var coins: int = 2
+    var claimed: set of Color = []
+
+  setup:
+    for each c in Color:
+      for each v in 1..5:
+        put Gem(color: c, cost: v, points: (v + 1) // 2) to gem_deck
+    for each e in Effect:
+      put 4 Order(effect: e) to order_deck
+    shuffle gem_deck
+    shuffle order_deck
+    draw 4 from gem_deck to market
+    for each p in players:
+      draw 3 from order_deck to p.hand
+
+  flow:
+    turns from players[0] clockwise:
+      actions: 1
+
+  fn can_trade() -> bool = any(market, .cost <= current.coins)
+  fn can_rob() -> bool = any(others(current), .vault.count > 0)
+
+  action play(o in current.hand where (o.effect != trade or can_trade()) and (o.effect != thief or can_rob())):
+    label en: "Play an order", ja: "注文を出す"
+    do:
+      move o to order_discard
+      match o.effect:
+        prospect:
+          set current.coins += 2
+        trade:
+          let gem = ask current: pick 1 from market where .cost <= current.coins
+            label en: "Buy which gem?", ja: "どの宝石を買う?"
+          set current.coins -= gem.cost
+          move gem to current.vault
+        thief:
+          let victim = ask current: pick 1 from others(current) where .vault.count > 0
+            label en: "Rob whom?", ja: "誰から奪う?"
+          let loot = ask victim: pick 1 from victim.vault
+            label en: "Hand over a gem", ja: "渡す宝石を選ぶ"
+          move loot to current.vault
+        polish:
+          draw 2 from order_deck to current.hand
+          let spare = ask current: pick 1 from current.hand
+            label en: "Discard an order", ja: "捨てる注文を選ぶ"
+          move spare to order_discard
+
+  action swap(cards in subsets(current.hand, 1..2)):
+    label en: "Swap orders", ja: "注文を入れ替える"
+    do:
+      move cards to order_discard
+      draw cards.count from order_deck to current.hand
+
+  on leave(_, market):
+    draw 1 from gem_deck to market
+
+  on enter(g, p.vault) as set_bonus when g.color not in p.claimed and count(p.vault, .color == g.color) >= 3:
+    set p.claimed += g.color
+    let bonus = ask p: pick 1 from Bonus
+      label en: "Choose a set bonus", ja: "セットのボーナスを選ぶ"
+    match bonus:
+      cash:
+        set p.coins += 3
+      order:
+        draw 1 from order_deck to p.hand
+
+  on turn_end(p):
+    draw 3 - p.hand.count from order_deck to p.hand
+
+  fn score(p: Player) -> int = sum(p.vault, .points) + 3 * p.claimed.count
+
+  end when any(players, score(it) >= 15): rank by score(it), .coins
+  end when gem_deck.count == 0 and market.count == 0: rank by score(it), .coins
+
+view:
+  layout:
+    Table:
+      top:
+        Row:
+          for each p in others(me):
+            PlayerArea(p):
+              Hand(p.hand)
+              Row(p.vault)
+              Counter(p.coins, title: {en: "Coins", ja: "コイン"})
+      center:
+        Row:
+          Deck(gem_deck)
+          Row(market, show_empty: true)
+          Deck(order_deck)
+          Pile(order_discard)
+      bottom:
+        PlayerArea(me):
+          Row(me.vault)
+          Counter(me.coins, title: {en: "Coins", ja: "コイン"})
+          Hand(me.hand)
+      right:
+        Log()
+  look Gem as CardFace(title: .color, corner: .cost, badge: .points, image: "art/gem_{.color}.png")
+  look Gem back as CardBack(image: "art/gem_back.png")
+  look Order as CardFace(title: .effect, image: "art/order_{.effect}.png")
+  look Order back as CardBack(image: "art/order_back.png")
+  on drag o in me.hand to order_discard -> play(o)
+  on select cards in me.hand, confirm {en: "Swap", ja: "入れ替える"} -> swap(cards)
+  prompt for play.victim: {en: "Pick a player to rob", ja: "奪う相手を選ぶ"}
+  prompt for set_bonus.bonus: {en: "Three of a kind! Pick a bonus", ja: "3つ揃った!ボーナスを選ぶ"}

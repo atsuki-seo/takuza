@@ -1,0 +1,1303 @@
+# Komaji language specification
+
+Draft 0.1. Status: proposal. Komaji is the language that creators use to write games for the Takuza platform. "Write it in Komaji, play it on Takuza."
+
+This document is reference. It says what each construct means. [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md) records the choices that this draft made provisionally, with the alternatives. [PLATFORM.md](PLATFORM.md) describes the services that run a Komaji game.
+
+## Contents
+
+1. [Overview](#1-overview)
+2. [File structure](#2-file-structure)
+3. [Lexical structure](#3-lexical-structure)
+4. [Types](#4-types)
+5. [Rules declarations](#5-rules-declarations)
+6. [Expressions](#6-expressions)
+7. [Effects](#7-effects)
+8. [Flow](#8-flow)
+9. [Actions](#9-actions)
+10. [Triggers](#10-triggers)
+11. [End conditions](#11-end-conditions)
+12. [Execution model](#12-execution-model)
+13. [Legal move enumeration](#13-legal-move-enumeration)
+14. [Visibility and per-player projection](#14-visibility-and-per-player-projection)
+15. [Views](#15-views)
+16. [Custom parts](#16-custom-parts)
+17. [Static checks and error messages](#17-static-checks-and-error-messages)
+18. [Limits](#18-limits)
+19. [Reference examples](#19-reference-examples)
+
+## 1. Overview
+
+A Komaji game is a typed program with two halves.
+
+- The `rules` section defines the game state, the moves, and what the moves do. The Takuza engine runs the rules on the server. The rules are the only source of truth.
+- Each `view` section defines how one player's screen shows the state and which gestures map to which moves. The Takuza client runs views. A view never changes state. It reads the part of the state that its player may see and asks the engine to perform actions.
+
+The canonical form of a game is the typed IR, a JSON AST described in [ir-schema.md](ir-schema.md). The surface syntax in this document is one notation for writing that IR. Tools, such as a visual editor, may produce IR directly.
+
+The language guarantees these properties. The section that enforces each property is in parentheses.
+
+| Property | Guarantee |
+| --- | --- |
+| Enumerable moves | At every decision point the engine can list every legal move, because every argument comes from a finite collection ([section 13](#13-legal-move-enumeration)). |
+| Determinism and replay | The state is a function of the setup options, the seed, and the move history ([section 12.7](#127-randomness)). |
+| Termination and isolation | Komaji has no `while`, no recursion, and `for each` runs over finite collections only. Step and move limits bound every computation ([section 18](#18-limits)). |
+| Hidden information | Zones, variables, and fields declare their visibility. The server sends each player only what that player may see ([section 14](#14-visibility-and-per-player-projection)). |
+| Suspendable effects | `ask` suspends an effect to wait for a player and resumes it later ([section 12.5](#125-ask-suspension-and-resumption)). |
+| Static analysis | Types, finiteness, visibility, and reachability are checked before a game is published ([section 17](#17-static-checks-and-error-messages)). |
+
+Komaji covers 2D games with turns, with perfect or hidden information, and games where every player chooses in secret at the same time. Komaji has no real-time rules. The engine runs no AI during a game. Bots are players outside the engine that choose among legal moves (see PLATFORM.md).
+
+## 2. File structure
+
+A game is one source file with the extension `.kmj`. The file has these top-level sections, in this order:
+
+1. One `game` header.
+2. One `rules` section.
+3. Zero or more `part` declarations and `view` sections, in any order.
+
+```
+game tic_tac_toe:
+  label en: "Tic-Tac-Toe", ja: "三目並べ"
+  version: "0.1.0"
+  players: 2
+
+rules:
+  ...
+
+view:
+  ...
+```
+
+### 2.1 Reference boundary
+
+Names flow in one direction.
+
+- `rules` sees only names declared in `rules` and the built-in rules names. It cannot name a view, a part, a view instance, `me`, `timer`, or `width`. The checker reports `E0101` for such a reference.
+- A `view` sees the names declared in `rules`, the declared parts, and the built-in view names. A view reads state only through the per-player projection ([section 14](#14-visibility-and-per-player-projection)). A view invokes behavior only by binding gestures to actions ([section 15.5](#155-gesture-bindings)).
+- A `part` declaration is visible to every view and to nothing in `rules`.
+
+### 2.2 Game header
+
+The header holds `label` lines and `key: value` items.
+
+| Key | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `version` | string | yes | The game version, in semantic versioning. A published version is immutable. |
+| `players` | int or range | yes | The allowed player counts, such as `2` or `2..4`. |
+| `timeout` | int | no | Seconds a player has for each decision. Without it, decisions have no time limit. [Section 12.9](#129-timeouts) defines what happens when time runs out. |
+| `max_moves` | int | no | Overrides the move limit in [section 18](#18-limits). |
+| `max_steps` | int | no | Overrides the step limit per resolution in [section 18](#18-limits). |
+
+## 3. Lexical structure
+
+### 3.1 Encoding and lines
+
+Source files are UTF-8. The lexer normalizes the text to Unicode NFC before it reads tokens. A line ends at LF or CR LF.
+
+### 3.2 Indentation
+
+Blocks use indentation, as in Python.
+
+- Indentation is spaces only. A tab in indentation is an error.
+- A line that ends with `:` and then a line break opens a block. The next non-blank line must be indented deeper.
+- Every line in a block has the same indentation.
+- Inside `( )`, `[ ]`, and `{ }`, line breaks and indentation are ignored, so a long expression can span lines inside brackets.
+- Blank lines and lines that hold only a comment do not affect indentation.
+
+### 3.3 Comments
+
+`#` starts a comment that runs to the end of the line. Komaji has no block comments.
+
+### 3.4 Identifiers
+
+An identifier starts with `_` or a character with the Unicode property `XID_Start`, followed by characters with `XID_Continue`. So `得点` is a valid identifier. Identifiers are compared after NFC normalization.
+
+The checker warns (`W0106`) when one identifier mixes scripts, such as Latin and Cyrillic, because such names can look identical to other names. Keywords are ASCII.
+
+Conventions, which the checker does not enforce:
+
+- `snake_case` for games, zones, variables, fields, actions, functions, enum members, and phases.
+- `PascalCase` for enums, components, and parts.
+
+### 3.5 Keywords
+
+These words are reserved. They cannot be identifiers or field names.
+
+```
+action actions allow and as ask back button by cell clockwise component
+confirm count_only counterclockwise def do drag draw each elif else end
+enum events extends fallback false flow fn for from game graph grid hex
+hidden if in is label layout let list look map match move none not of on
+once or owner_only part per phase pick player prompt props public put
+radius random rank refill remove repeat reveal roll rounds rules select
+set setup shuffle simultaneous skip slots stack tap to true turn turns
+until up var view when where winner zone
+```
+
+Built-in names such as `players`, `current`, `me`, `it`, `count`, `Player`, and `int` are not keywords. They are ordinary names that the checker resolves. A declaration may not shadow a built-in name (`E0103`).
+
+### 3.6 Literals
+
+| Literal | Examples | Notes |
+| --- | --- | --- |
+| Integer | `0`, `42` | Decimal digits. A leading `-` is the unary minus operator. |
+| Boolean | `true`, `false` | |
+| None | `none` | The value of an empty optional ([section 4.6](#46-optional-types)). |
+| String | `"art/back.png"` | Escapes: `\"`, `\\`, `\n`, `\t`, `\{`, `\}`. |
+| List | `[1, 2, 3]`, `[]` | Also written for sets. The expected type decides. |
+| Text | `{en: "Pass", ja: "パス"}` | A localized text value ([section 3.7](#37-labels-and-localized-text)). |
+
+Strings appear only in the header, in labels, in text, and in views. Rules state never holds a string.
+
+Inside a string in a view, `{expr}` interpolates an expression. In an asset path, an enum value interpolates as its member name, so `"art/gem_{.color}.png"` becomes `"art/gem_ruby.png"`. In displayed text, an enum value interpolates as its label in the player's language. Write `\{` for a literal brace.
+
+### 3.7 Labels and localized text
+
+Anything a player reads on screen can carry text in several languages.
+
+A `label` line attaches names to a declaration:
+
+```
+label en: "Place a mark", ja: "印を置く"
+```
+
+Each entry is a language code and a string. A language code is a lowercase BCP 47 primary subtag, such as `en` or `ja`. Write a script or region subtag with an underscore, such as `zh_Hant`, which stands for `zh-Hant`.
+
+In a view, a text value is either a plain string or a localized text literal such as `{en: "Swap", ja: "入れ替える"}`. A plain string shows the same text in every language.
+
+The client picks the text in this order:
+
+1. The player's language.
+2. The first language of the same label or text literal.
+3. A name derived from the identifier, with underscores turned into spaces and the first letter capitalized. `order_discard` becomes "Order discard".
+
+These declarations accept `label`: the game header, enum members, components, zones, phases, actions, asks, and parts.
+
+## 4. Types
+
+Komaji is statically typed. Function parameters and variables declare their types. The checker infers the types of `let` bindings.
+
+### 4.1 Primitive types
+
+| Type | Values |
+| --- | --- |
+| `bool` | `true`, `false` |
+| `int` | Signed 32-bit integers. Overflow is a rule fault ([section 12.10](#1210-rule-faults)). Komaji has no floating-point numbers. |
+| `a..b` | A range type: the integers from `a` to `b`, both included. `a` and `b` are integer literals. A range type is a subtype of `int`. Storing a value outside the range is a rule fault. The checker warns (`W0205`) when an increment can push a value past its range, because a player who can reach a rule fault can void a match on purpose. |
+
+Division is `//`, which rounds toward negative infinity. `%` is the matching remainder, so `(a // b) * b + a % b == a`. Division by zero is a rule fault.
+
+### 4.2 Enums
+
+An enum is a closed set of named members, in declaration order.
+
+```
+enum Suit: stars, moons, suns, clouds
+
+enum Color:
+  ruby label en: "Ruby", ja: "ルビー"
+  emerald label en: "Emerald", ja: "エメラルド"
+```
+
+An enum can carry constant data. Each member then passes one value for each field:
+
+```
+enum Building(wood: int, stone: int, grain: int, vp: int):
+  cottage(2, 1, 0, 3) label en: "Cottage", ja: "小屋"
+```
+
+`plan.vp` reads a field of a member. The enum name used as an expression, such as `Building`, is the list of all its members in declaration order. A bare member name, such as `cottage`, resolves to the member when exactly one enum declares that name. Otherwise write `Building.cottage` (`E0104` reports the ambiguity).
+
+### 4.3 Components and pieces
+
+A `component` declares a type of piece. A piece is one physical object in the game, such as a card, a token, or a worker. Every piece has an identity that lasts for the whole game.
+
+```
+component Card:
+  suit: Suit
+  value: 1..10
+```
+
+A field is one of three kinds.
+
+| Declaration | Kind | Meaning |
+| --- | --- | --- |
+| `suit: Suit` | Face field | Fixed when the piece is created. Hidden whenever the piece is hidden. |
+| `public deck_color: Color` | Public field | Fixed when the piece is created. Visible wherever the piece appears as a handle, in `hidden` zones and in other players' `owner_only` zones, as the back of a card is. A `count_only` zone shows no fields. |
+| `var tapped: bool = false` | Variable field | Changes with `set`. Hidden whenever the piece is hidden, unless declared `public var`. |
+
+A field named `owner` of type `Player` has one extra meaning: it decides visibility in some zones ([section 14.1](#141-zone-visibility)).
+
+Each piece also has these built-in members:
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `.location` | zone | The zone that holds the piece. |
+| `.position` | `Cell?` | The cell that holds the piece, if the zone is spatial. |
+
+`x is Card` tests whether a piece is of a component type. A zone that holds several component types uses `or`, as in `of Stone or Rock`.
+
+### 4.4 Players
+
+`Player` is the type of a seat at the table. Players are ordered by seat. `players` is the list of all players in seat order, starting at seat 0. `p.seat` is the seat number. Per-player zones and variables are members of a player: `p.hand`, `p.coins`.
+
+### 4.5 Cells
+
+A spatial zone (`grid`, `hex`, `graph`) is made of cells. `Cell` is the type of a cell. A cell holds any number of pieces in a stack.
+
+| Member | Zone kinds | Meaning |
+| --- | --- | --- |
+| `.pieces` | all | The pieces on the cell, bottom first. |
+| `.count` | all | The number of pieces on the cell. |
+| `.empty` | all | `true` when the cell holds no piece. |
+| `.top` | all | The top piece, or `none` when the cell is empty. Its type is `T?`. |
+| `.x`, `.y` | `grid` | The column and the row. `(0, 0)` is the top-left cell. |
+| `.q`, `.r` | `hex` | Axial coordinates. `(0, 0)` is the center cell. |
+| `.node` | `graph` | The enum member that names this node. |
+| `.location` | all | The zone the cell belongs to. |
+
+A zone can declare variable fields on its cells, such as `cell var blocked: bool = false`.
+
+### 4.6 Optional types
+
+`T?` is the type of a value that is either a `T` or `none`. Use `?.` to read a member of an optional value: `c.top?.owner` is `none` when `c.top` is `none`. Plain `.` on a `T?` is a type error (`E0201`). The comparison `x == none` tests for `none`.
+
+After `if x != none:`, the checker treats `x` as `T` inside the block. Optional types do not nest: `a?.b` where `b` is already `U?` has type `U?`.
+
+### 4.7 Collections
+
+| Type | Meaning |
+| --- | --- |
+| `list of T` | An ordered sequence. Indexing starts at 0. |
+| `set of T` | A set without duplicates. It iterates in the order in which elements were added. |
+| `map K to V` | A total map from every value of `K` to a `V`. `K` must be `bool`, an enum, a range type, or `Player`. The initializer sets every key, so `var stock: map Resource to 0..99 = 0` starts every resource at 0. |
+
+All collections are finite, because every value the engine creates is finite. `s.count` is the number of elements in any collection. An index outside a list, or a coordinate outside a grid or hex zone, is a rule fault.
+
+### 4.8 Zones as collections
+
+A zone is a place that holds pieces. A zone value is a reference to a zone, such as `deck` or `p.hand`. Where an expression needs a collection, a zone stands for its elements:
+
+- A container zone (`stack`, `set`, `slots`) stands for its pieces, in zone order.
+- A spatial zone (`grid`, `hex`, `graph`) stands for its cells, in canonical order ([section 5.3](#53-zones)).
+- A cell stands for its pieces.
+
+So `pick 1 from market` picks a piece and `place(c in board where .empty)` ranges over cells. Members of the zone itself come before this rule: `market.count` is the number of pieces in `market`, and `board.count` is the number of pieces on all cells of `board`.
+
+| Zone member | Kinds | Meaning |
+| --- | --- | --- |
+| `.count` | all | The number of pieces. |
+| `.empty` | all | `true` when the zone holds no piece. |
+| `.pieces` | all | All pieces, in zone order. On a spatial zone, the pieces of every cell in cell order. |
+| `.cells` | spatial | All cells, in canonical order. |
+| `.top` | `stack` | The top piece, or `none`. |
+| `z[i]` | `slots` | The piece in slot `i`, or `none`. |
+| `z[x, y]` | `grid` | The cell at column `x`, row `y`. |
+| `z[q, r]` | `hex` | The cell at axial `(q, r)`. |
+| `z[m]` | `graph` | The cell of node `m`. |
+
+### 4.9 Subtyping and conversions
+
+- A range type is a subtype of `int` and of any range that contains it.
+- `T` is a subtype of `T?`.
+- `list of T` converts to `set of T` where a set is expected. The conversion drops duplicates.
+- Komaji has no other implicit conversions. `int` never converts to `bool`.
+
+## 5. Rules declarations
+
+`rules` holds at most one `setup` and exactly one `flow`. All other declarations may appear in any order and any number.
+
+All names declared directly in `rules` share one namespace: enums, components, global zones, global variables, phases, actions, functions, procedures, and named triggers. Two declarations with one name are `E0105`. Per-player zones and variables are members of `Player` and have their own namespace, so `var bid` inside `per player` and `action bid` do not clash. Enum members live in their enum, and a bare member name must not equal a name in that namespace (`E0104`). Ask names are unique within their owner.
+
+### 5.1 Enums
+
+See [section 4.2](#42-enums).
+
+### 5.2 Components
+
+See [section 4.3](#43-components-and-pieces). A component with no fields is written `component Rock`.
+
+### 5.3 Zones
+
+```
+zone NAME: KIND of TYPE, VISIBILITY [, refill from ZONE]
+```
+
+| Kind | Elements | Order |
+| --- | --- | --- |
+| `stack` | Pieces | Bottom to top. `draw` takes from the top. |
+| `set` | Pieces | No player-visible order. Rules iterate in arrival order. |
+| `slots N` | Pieces in `N` numbered slots, at most one piece per slot | By slot number. A piece moved into the zone takes the lowest empty slot. |
+| `grid W by H` | `W × H` cells | Row-major: `y` first, then `x`. |
+| `hex radius R` | The cells within distance `R` of the center, a hexagon of `3R² + 3R + 1` cells | By `r`, then by `q`. |
+| `graph E` | One cell per member of enum `E` | Enum order. |
+
+Spatial zones define adjacency for `adjacent`, `groups`, and `connected`. Grid cells are adjacent when they share an edge. Hex cells are adjacent when they share an edge. Graph nodes have no edges in this draft, so `adjacent` on a graph cell returns an empty list. [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md) proposes edge declarations.
+
+`refill from Z` applies to a `stack`. When a `draw` finds the stack empty, the engine moves every piece of `Z` into the stack and shuffles it, then continues the draw.
+
+Every zone declares exactly one visibility. The sizes `N`, `W`, `H`, and `R` are integer literals, so the shape of every zone is known before the game starts.
+
+A zone declared inside `per player` exists once for each player. In a per-player zone, `refill from Z` names a zone of the same player when `Z` is also declared inside `per player`.
+
+A spatial zone can declare cell fields in a block:
+
+```
+zone board: hex radius 3 of Stone, public:
+  cell var blocked: bool = false
+```
+
+### 5.4 Variables
+
+```
+var NAME: TYPE = EXPR [, VISIBILITY]
+```
+
+A variable at the top level of `rules` is global. A variable inside `per player` exists once for each player. The initializer runs before `setup`. It may read `players` and other variables declared above it.
+
+Variable visibility is `public` (the default), `owner_only` (per-player variables only: the owning player sees it), or `hidden` (no player sees it).
+
+### 5.5 Setup
+
+`setup:` holds effects that run once, after the variables are initialized and before the flow starts. Setup cannot `ask` (`E0402`), because no player can be asked before the game starts. Setup can use randomness.
+
+### 5.6 Functions
+
+```
+fn NAME(PARAMS) -> TYPE = EXPR
+```
+
+A function is a named pure expression. It reads state and returns a value. It has no effects. A function may read `current` when every call site has a current player.
+
+### 5.7 Procedures
+
+```
+def NAME(PARAMS):
+  EFFECTS
+```
+
+A procedure is a named block of effects. A procedure may `ask`. Call it as a statement: `resolve(s, w.owner)`.
+
+Functions and procedures cannot call themselves, directly or through others. The checker builds the call graph and reports a cycle as `E0501`. This rule, together with finite `for each`, makes every evaluation terminate.
+
+## 6. Expressions
+
+### 6.1 Precedence
+
+From lowest to highest:
+
+| Level | Operators | Associativity |
+| --- | --- | --- |
+| 1 | `A if C else B` | right |
+| 2 | `S where P`, which returns a list in the order of `S` | none |
+| 3 | `or` | left |
+| 4 | `and` | left |
+| 5 | `not` | prefix |
+| 6 | `==` `!=` `<` `<=` `>` `>=` `in` `not in` `is` | none |
+| 7 | `a..b` | none |
+| 8 | `+` `-` | left |
+| 9 | `*` `//` `%` | left |
+| 10 | unary `-` | prefix |
+| 11 | `.m` `?.m` `x[i]` `f(args)` | left |
+
+`and` and `or` evaluate left to right and stop early. Comparisons do not chain.
+
+### 6.2 Ranges
+
+`a..b` as an expression is the list of integers from `a` to `b`, ascending. When `b < a`, the list is empty. The bounds are evaluated at run time, so `0..current.coins` is a valid action domain.
+
+### 6.3 Implicit subject
+
+Many built-ins take a collection and an expression about each element. Inside that expression, the element is the implicit subject:
+
+- `.name` reads a member of the subject. `.cost` means "the cost of this element".
+- `it` is the subject itself.
+
+```
+market where .cost <= current.coins
+any(lines(board, 3), all(it, .top?.owner == p))
+```
+
+In the second line, `it` is a line, because the first argument of `all` belongs to the outer scope. Inside `all`, the subject changes to each cell of that line.
+
+The subject scope rules:
+
+1. The collection argument of a built-in is evaluated in the enclosing scope.
+2. Every later argument is evaluated once per element, with the subject set to that element.
+3. `S where P` evaluates `P` with each element of `S` as the subject.
+4. `look` bodies have the piece or cell as the subject. `rank by` and `skip when` have the player as the subject.
+5. `S as x` names the element `x` and leaves the subject unchanged. `sum(Resource as r, .stock[r])` inside `rank by` sums over resources while `.stock` still reads the player.
+
+Using `.name` or `it` where no subject exists is `E0202`.
+
+### 6.4 Built-in names
+
+| Name | Type | Available in | Meaning |
+| --- | --- | --- | --- |
+| `players` | `list of Player` | rules, view | All players, in seat order. |
+| `player_count` | `int` | rules, view | The number of players. |
+| `current` | `Player` | rules, view | The player whose turn it is, or the actor of a simultaneous action ([section 9.3](#93-simultaneous-actions)). The checker reports `E0301` where no current player exists: in `setup`, in a flow `do` block, in an `end when` clause, and in procedures called from those. In a view, `current` has type `Player?`. |
+| `turn_number` | `int` | rules, view | The number of turns started since the game began. It is 1 during the first turn. |
+| `round_number` | `int` | rules, view | The iteration count of the innermost running `rounds` node, starting at 1. |
+| `flow_done` | `bool` | rules | `true` after the flow has finished. |
+| `me` | `Player` | view | The player looking at the screen. [Section 15.2](#152-view-scope) covers spectators. |
+| `timer` | record | view | The current decision clock: `.remaining_ms`, `.total_ms`, `.running`. Without a `timeout` in the header, or while no decision is pending, all three are `0`, `0`, and `false`. |
+| `width`, `height` | `int` | view `when` | The game viewport size in CSS pixels. |
+
+### 6.5 Built-in functions
+
+`S` is a collection, `f` and `P` are per-element expressions ([section 6.3](#63-implicit-subject)), and `c` is a cell.
+
+| Function | Returns | Meaning |
+| --- | --- | --- |
+| `count(S)`, `count(S, P)` | `int` | The number of elements, or of elements for which `P` holds. |
+| `any(S)`, `any(S, P)` | `bool` | Whether `S` has an element, or an element for which `P` holds. |
+| `all(S, P)` | `bool` | Whether `P` holds for every element. `true` for an empty `S`. |
+| `sum(S, f)` | `int` | The sum of `f` over `S`. |
+| `max_of(S, f)`, `min_of(S, f)` | `int` | The largest or smallest `f`. Takes an optional `default:`. An empty `S` without a default is a rule fault. |
+| `max_by(S, f)`, `min_by(S, f)` | `T` | The first element with the largest or smallest `f`. An empty `S` is a rule fault. |
+| `first(S)`, `last(S)` | `T` | The first or last element. An empty `S` is a rule fault. |
+| `sort_by(S, f)` | `list of T` | `S` sorted by `f` ascending. The sort is stable. |
+| `subsets(S, a..b)` | `list of list of T` | Every sub-list of `S` with a size from `a` to `b`, by size, then in order of first position in `S`. |
+| `min(a, b)`, `max(a, b)`, `abs(a)` | `int` | Integer arithmetic. |
+| `others(p)` | `list of Player` | Every player except `p`, in seat order starting after `p`. |
+| `left_of(p)`, `right_of(p)` | `Player` | The next player clockwise or counterclockwise. |
+| `adjacent(c)` | `list of Cell` | The cells adjacent to `c`, in canonical order. |
+| `lines(z, n)` | `list of list of Cell` | Every straight run of `n` consecutive cells in grid or hex zone `z`. Grids include rows, columns, and both diagonals. Hex zones include the three axes. |
+| `groups(S)` | `list of list of Cell` | `S` split into connected groups, using the adjacency of their zone. Groups are ordered by their first cell. |
+| `connected(a, b, S)` | `bool` | Whether a path of adjacent cells from `S` joins cell `a` to cell `b`. `a` and `b` must be in `S`. |
+| `distance(a, b)` | `int` | The number of adjacency steps between two cells of one grid or hex zone, ignoring contents. |
+| `bottom(z)` | position | The bottom of stack `z`, as a destination for `move`. |
+
+Every built-in runs in time bounded by the sizes of its arguments, and the engine charges its work against the step limit ([section 12.8](#128-step-limit)). New needs are met by adding built-ins. Rules never run creator-supplied code.
+
+## 7. Effects
+
+Effects are the statements in `setup`, `do` blocks, procedures, and triggers. Each effect that changes state raises events ([section 10.1](#101-events)).
+
+| Effect | Meaning |
+| --- | --- |
+| `let x = E` | Binds a local name. Locals cannot be reassigned. |
+| `set L = E`, `set L += E`, `set L -= E` | Assigns a variable, a per-player variable, a variable field of a piece, a cell field, or a map entry. On `int`, `+=` and `-=` add and subtract. On a set, they add and remove an element or each element of a collection. On a list, `+=` appends an element or each element of a collection, and `-=` is a type error. |
+| `move X to D` | Moves a piece, or each piece of a collection in order, to destination `D`. `D` is a container zone, a cell, or `bottom(z)`. A stack receives the piece on top. A `slots` zone puts it in the lowest empty slot. A full `slots` zone is a rule fault. A spatial zone is not a destination. Name a cell. |
+| `put [N] T(fields) to D` | Creates `N` new pieces (default 1) of component `T` and places them like `move`. Every field without a default must be given. |
+| `draw N from Z to D` | Moves the top piece of stack `Z` to `D`, `N` times. When `Z` is empty, `refill` applies if declared. Otherwise the draw stops early. `N` at or below 0 draws nothing. |
+| `shuffle Z` | Puts the pieces of `Z` in a uniformly random order. |
+| `let x = roll [N] dK` | Rolls `N` dice (default 1) with `K` sides. With no count or the literal `1`, the result is an `int` from 1 to `K`. Any other count gives a `list of int`. Every player sees the result. |
+| `let x = random N from S` | Chooses `N` distinct elements of `S` uniformly at random. `N` given as the literal `1` returns one element. Any other `N` returns a list in the order of `S`. `N` larger than `S.count` is a rule fault. The choice is not announced. |
+| `reveal X to P` | Shows piece `X` (or each piece of a collection) to player `P` (or each player of a collection). The reveal lasts until the piece moves to another container or its zone is shuffled. |
+| `remove X` | Destroys a piece, or each piece of a collection. |
+| `end turn` | Ends the turn once the current action finishes ([section 8.3](#83-turns)). The rest of the action still runs. |
+| `let x = ask P: pick ...` | Asks player `P` to choose ([section 7.1](#71-ask)). |
+| `if C: ... elif C: ... else: ...` | Conditional. |
+| `for each x in S: ...` | Runs the block once per element of `S`. The engine takes a snapshot of `S` before the first iteration, so changes inside the loop do not change which elements it visits. |
+| `match E: ...` | Branches on an enum value. Each case lists one or more members. The cases must cover every member, or end with `else` (`E0203`). |
+| `name(args)` | Calls a procedure. |
+
+### 7.1 Ask
+
+```
+let target = ask P: pick COUNT from S
+  label en: "Rob whom?", ja: "誰から奪う?"
+```
+
+`ask` is the only way an effect can wait for a player. It suspends the effect until player `P` answers ([section 12.5](#125-ask-suspension-and-resumption)).
+
+| COUNT | The player chooses | Result type |
+| --- | --- | --- |
+| `1` | exactly one element | `T` |
+| `N` | exactly `N` distinct elements | `list of T` |
+| `a..b` | from `a` to `b` distinct elements | `list of T` |
+| `up to N` | from 0 to `N` distinct elements | `list of T` |
+
+`S` is any finite collection: pieces, cells, players, enum members, or integers. To offer named choices, declare an enum and pick from it, as `pick 1 from Bonus` does in `gem_market.kmj`.
+
+If `S` has fewer elements than the minimum count, the ask is a rule fault. Guard the ask with `if` or with the action's `where` and `when` clauses. If exactly one answer is possible, and the checker proves that the option set and the count read only public data, the engine takes the answer without asking. Otherwise the engine asks even when one answer is possible, so other players cannot learn how many options the asked player had. The log entry of an automatic answer goes to the asked player only.
+
+The binding name identifies the ask. Its full name is `OWNER.NAME`, where `OWNER` is the enclosing action, procedure, or named trigger. A view refers to `play.victim` or `set_bonus.bonus` in a `prompt for` line. An ask inside an unnamed trigger is `E0601`.
+
+## 8. Flow
+
+`flow:` describes the order of play as a tree of nodes. The engine runs the nodes in order. Each node finishes before the next one starts.
+
+```
+flow:
+  rounds 5:
+    phase placement:
+      turns from first_player clockwise until all(players, .pool.count == 0) skip when .pool.count == 0:
+        allow: place
+        actions: 1
+    phase harvest:
+      do:
+        ...
+```
+
+### 8.1 Nodes
+
+| Node | Meaning |
+| --- | --- |
+| `phase NAME:` | Groups nodes under a name. Raises `phase_start(NAME)` and `phase_end(NAME)`. The client shows the phase label. |
+| `rounds N:` | Runs its body `N` times. `N` is evaluated once, when the node starts. Sets `round_number`. Raises `round_start(n)` and `round_end(n)`. |
+| `repeat N:` | Runs its body `N` times without round events. |
+| `repeat until C:` | Checks `C` before each iteration and stops when it is true. |
+| `turns ...:` | Gives turns to players ([section 8.3](#83-turns)). |
+| `do:` | Runs effects. No player is current. The effects may `ask` named players. |
+| `simultaneous A, B [for S]` | Collects one secret move from each player of `S` and then resolves them ([section 12.6](#126-simultaneous-resolution)). `S` defaults to `players`. |
+
+The flow finishes when its last node finishes. `flow_done` then becomes `true` and the engine checks the end conditions ([section 11](#11-end-conditions)).
+
+`repeat until` and `turns` without `once` can run without bound. While they keep producing decisions, the move limit ([section 18](#18-limits)) ends the game. A loop that produces no decision never reaches the move limit, so two more rules apply. A `turns` node finishes after a full cycle in which no player took a turn with a move ([section 8.2](#82-turn-order)). A `repeat until` loop whose iterations reach no decision runs until the step limit, which is a rule fault.
+
+### 8.2 Turn order
+
+```
+turns from E [clockwise | counterclockwise] [once] [until C] [skip when P]:
+  allow: ACTIONS
+  actions: N
+```
+
+- `from E` names the first player. `E` is evaluated when the node starts.
+- The direction defaults to `clockwise`, which is ascending seat order with wrap-around.
+- `once` gives each player one turn, then the node finishes.
+- `until C` is checked before each turn. When `C` is true, the node finishes.
+- `skip when P` is checked for each player before that player's turn, with the player as the subject. A skipped player gets no turn.
+- When a full cycle passes in which every player was skipped or had no legal move, the node finishes.
+
+### 8.3 Turns
+
+A turn belongs to one player, who is `current` during the turn.
+
+1. The engine raises `turn_start(p)` and increments `turn_number`.
+2. The engine evaluates `actions: N` if present.
+3. The player chooses one legal move from the actions in `allow`. Without `allow`, every action that is not `simultaneous` is allowed.
+4. The engine resolves the move ([section 12.4](#124-resolving-a-move)).
+5. The turn ends when any of these is true: the player has performed `N` actions, an effect ran `end turn`, or the player has no legal move. Otherwise the turn continues at step 3.
+6. The engine raises `turn_end(p)` and checks the end conditions.
+
+Without `actions: N`, a turn lasts until `end turn` or until the player has no legal move. A game with such turns usually declares a `pass` action that runs `end turn`.
+
+## 9. Actions
+
+```
+action NAME(x in DOMAIN, y in DOMAIN, ...):
+  label ...
+  when CONDITION
+  do:
+    EFFECTS
+```
+
+An action is a kind of move. Its parameters are its arguments. Each parameter has a domain, which is a finite collection expression. A parameter can use the parameters before it: `action step(src in board where .top?.owner == current, dst in adjacent(src) where .empty)`. Inside its own domain, a parameter's name also refers to the candidate element, so `o in current.hand where o.effect != trade` means the same as `o in current.hand where .effect != trade`.
+
+- `where` inside a domain filters the elements. `.` refers to the candidate element.
+- `when` is a condition over the whole action and all its arguments. It is optional.
+- `do` holds the effects. They run with `current` set to the acting player.
+
+A move `NAME(a, b)` is legal when every argument is in its domain, as evaluated in the current state, and `when` holds. [Section 13](#13-legal-move-enumeration) defines how the engine lists legal moves.
+
+### 9.1 Finite domains
+
+A domain must have a collection type: a zone, a cell, a list, a set, an enum type, a range expression, or `subsets(...)`. A type such as `int` or `bool` is not a domain (`E0302`). Since every collection is finite, every action has finitely many legal moves at any time.
+
+### 9.2 Who may act
+
+A turn action belongs to the current player. Out-of-turn decisions use `ask`.
+
+### 9.3 Simultaneous actions
+
+`simultaneous action` declares an action that players choose in secret during a `simultaneous` flow node. A simultaneous action cannot appear in `allow` (`E0303`). Inside it, `current` is the player who submitted the move.
+
+## 10. Triggers
+
+```
+on EVENT(PATTERNS) [as NAME] [when CONDITION]:
+  EFFECTS
+```
+
+A trigger runs effects when an event matches. [Section 12.4](#124-resolving-a-move) defines when triggers run.
+
+### 10.1 Events
+
+| Event | Parameters | Raised when |
+| --- | --- | --- |
+| `enter(piece, zone)` | the piece, the zone it entered | A piece enters a container zone or a cell of a spatial zone. |
+| `leave(piece, zone)` | the piece, the zone it left | A piece leaves, by moving or by `remove`. |
+| `shuffled(zone)` | the zone | A zone is shuffled, including by `refill`. |
+| `revealed(piece, player)` | the piece, the player | A piece is revealed. |
+| `rolled(total)` | the sum of the dice | Dice are rolled. The projected event also carries each die's value, for display. |
+| `turn_start(p)`, `turn_end(p)` | the player | A turn starts or ends. |
+| `round_start(n)`, `round_end(n)` | the round number | A `rounds` iteration starts or ends. |
+| `phase_start(name)`, `phase_end(name)` | the phase | A phase starts or ends. |
+| `action_done(name, p)` | the action name, the actor | A move finishes resolving. |
+
+A move raises `leave` before `enter`. `draw 3` raises three `leave` and `enter` pairs, in order. `put` raises only `enter`, and `remove` raises only `leave`. Projected events mark both cases, so the client can fade pieces in and out.
+
+### 10.2 Patterns
+
+Each pattern matches one event parameter.
+
+| Pattern | Matches |
+| --- | --- |
+| `_` | Anything. |
+| A new name, such as `g` | Anything, and binds the value to the name. |
+| A zone name, such as `market` | That global zone. |
+| `p.vault` | Any player's zone `vault`, and binds that player to `p`. |
+| An enum member, phase name, or action name | That value. |
+
+The `when` condition is evaluated when the event is raised, with the pattern names bound. If it is false, the trigger does not run for this event.
+
+A trigger that contains an `ask` needs a name (`as set_bonus`), so that views can refer to the ask.
+
+## 11. End conditions
+
+```
+end when CONDITION: winner E
+end when CONDITION: draw
+end when CONDITION: rank by KEY, KEY, ...
+```
+
+- `winner E` makes player `E` the winner, or every player in a collection `E`. Everyone else loses.
+- `draw` ends the game with no winner.
+- `rank by` sorts players by the first key, highest first, then by the next keys to break ties. The subject is the player. Players with equal keys share a rank.
+
+The engine checks the clauses in source order at the check points in [section 12.4](#124-resolving-a-move). The first clause whose condition holds ends the game. An `end when` clause cannot read `current` (`E0301`).
+
+If the flow finishes and no clause holds, the game ends in a draw and the checker has already warned (`W0701`).
+
+## 12. Execution model
+
+### 12.1 State
+
+The engine state of a match is:
+
+- the values of all variables, fields, and map entries,
+- every piece, its container, and its position,
+- the reveal set of each piece,
+- the flow cursor: the path of running flow nodes, with their counters,
+- the continuation stack of a suspended resolution ([section 12.5](#125-ask-suspension-and-resumption)),
+- the pending trigger queue,
+- the secret submissions of a running `simultaneous` node,
+- the random stream key, derived from the seed, and the stream position ([section 12.7](#127-randomness)),
+- the move count, `turn_number`, and `round_number`.
+
+Every part of the state is plain data, so the engine can store a match, send it to another server, and resume it. Because the state holds the stream key and every hidden piece, the state is secret as a whole. The platform stores snapshots encrypted, never sends a state to a client, and sends no state hash to a client before the match ends. A hash of a small hidden state could be matched by trying every possible state.
+
+### 12.2 Decision points
+
+The engine advances on its own until it needs a player. That place is a decision point. There are three kinds.
+
+| Kind | Who decides | Legal moves |
+| --- | --- | --- |
+| Turn decision | `current` | Every legal invocation of an allowed action. |
+| Ask decision | The asked player | Every valid answer to the ask. |
+| Simultaneous decision | Every participant who has not submitted | Every legal invocation of the listed simultaneous actions. |
+
+A move is one of: `act(action, args)` for a turn decision, `answer(ask, choice)` for an ask, and `submit(action, args)` for a simultaneous decision. Each move carries the sequence number of the decision it answers. The engine rejects a move whose number is stale, so a repeated or delayed message has no effect.
+
+### 12.3 The history
+
+The history of a match is the list of accepted moves in order. A timeout move ([section 12.9](#129-timeouts)) is recorded as the move the engine chose. The history, the game version, the setup options (player count), and the seed determine every later state.
+
+### 12.4 Resolving a move
+
+The engine resolves a move in these steps.
+
+1. Check that the move is in the legal move set of the decision. If it is not, reject it. The state does not change.
+2. Run the effects. For an `act` move these are the action's `do` block. For an `answer` move, the engine resumes the suspended effect.
+3. After each effect statement in the action body, run the trigger queue (below).
+4. When the body finishes and the queue is empty, raise `action_done` and run the queue again.
+5. Check the end conditions.
+6. Advance the flow to the next decision point. Along the way, `do` blocks run, events are raised, the trigger queue runs, and the end conditions are checked after each `do` block and each `turn_end`.
+
+**The trigger queue.** The engine keeps one first-in, first-out queue of matched triggers.
+
+- When an event is raised, the engine tests every trigger in source order. Each trigger whose pattern and `when` match is appended to the queue with its bindings.
+- The engine runs the queue after each effect statement of an action body, a flow `do` block, a procedure called from them, or `setup`. It takes the first entry, runs its body to completion, and repeats until the queue is empty.
+- Events raised inside a trigger body are appended to the same queue. They run after the triggers already queued. So triggers resolve breadth-first, in a fixed order.
+- A trigger body that reaches an `ask` suspends the whole resolution, queue included.
+- The events that the flow raises (`turn_start`, `turn_end`, `phase_start`, `phase_end`, `round_start`, `round_end`) are drain points too. The engine runs the queue right after it raises each of them, before any end check that follows.
+- Inside a trigger body, `current` is the player who was current when the event was raised. A trigger whose event can be raised while no player is current may not read `current` (`E0301`).
+
+An `if`, `for each`, or `match` counts as one statement for this purpose only after it completes. Triggers raised inside a loop body run after each statement inside the loop.
+
+**End checks.** End conditions are checked only at these points: after a move resolves completely, after each flow `do` block, after each `turn_end`, and when the flow finishes. An end check never happens while a resolution is suspended at an ask. So a game never ends in the middle of an effect.
+
+### 12.5 Ask suspension and resumption
+
+When an effect reaches `ask`:
+
+1. The engine evaluates the option collection and the count.
+2. If no valid answer exists, it is a rule fault. If exactly one valid answer exists and the option set is public ([section 7.1](#71-ask)), the engine uses it and continues.
+3. Otherwise the engine saves a continuation and creates an ask decision for the asked player.
+
+The continuation is a stack of frames. Each frame records the code location of a block (the IR node id of the statement), the index of the next statement, the local bindings, the current player, and the remaining elements of each running `for each` snapshot. Because Komaji has no recursion, the stack depth is bounded by the nesting depth of the source. The trigger queue is saved with the continuation.
+
+When the answer arrives, the engine binds the answer to the ask's name and continues from the saved location. The state between the ask and the answer is visible to all players as it is, so other players see a partly resolved action. Asks can follow one another and can ask different players, as the `thief` effect in `gem_market.kmj` does.
+
+### 12.6 Simultaneous resolution
+
+A `simultaneous` node runs in these steps.
+
+1. The engine computes the legal moves of each participant against the same state. A participant with no legal move is left out.
+2. Each participant submits one move. The server keeps the move secret. Other players see only that the participant has submitted (`p.submitted` in a view). A submitted move cannot be changed.
+3. When every participant has submitted or timed out, the engine reveals all submissions at once, raising one log entry per submission.
+4. The engine resolves the submissions one at a time in seat order, starting at seat 0. Each resolution is a normal resolution ([section 12.4](#124-resolving-a-move)) with `current` set to the submitter.
+5. Before each resolution, the engine checks the submission against the state at that moment. If it is no longer legal, because an earlier submission changed the state, it is void: the engine skips it and logs that it was void.
+
+Asks inside a simultaneous action run in turn, during step 4.
+
+### 12.7 Randomness
+
+All randomness in a match comes from one stream.
+
+- The server creates a 256-bit seed when the match starts. The seed never leaves the server while the match runs.
+- The stream is ChaCha20, keyed by the seed, with a zero nonce. The state holds the stream position.
+- The stream yields 32-bit words: ChaCha20 blocks with the block counter starting at 0, each block read as sixteen little-endian words in order.
+- `uniform(n)` sets `limit = 2³² − (2³² mod n)`. It takes the next word `x`, takes another while `x ≥ limit`, and returns `x mod n`. When `n` is a power of 2, `limit` is 2³² and no word is rejected.
+- `shuffle` is a Fisher-Yates shuffle: for `i` from `count - 1` down to 1, swap positions `i` and `uniform(i + 1)`. Positions count from the bottom of the zone.
+- `roll dK` returns `1 + uniform(K)` for each die, in order.
+- `random N from S` runs the first `N` steps of the same shuffle on a copy of `S` and returns the chosen elements in the order of `S`.
+
+The engine uses a cryptographic stream because players observe some random results, such as dice. A plain generator would let a player rebuild its state from those results and predict the order of a hidden deck.
+
+At the start of the match, the server publishes the SHA-256 hash of the seed. After the match ends, it publishes the seed. Any player can then replay the history and confirm that the server did not change the random results.
+
+### 12.8 Step limit
+
+A resolution is the work from one accepted move to the next decision point. The engine counts one step for each IR expression node it evaluates, each IR statement it runs, and each element a built-in visits. Counting over IR nodes makes the count the same in every engine ([ir-schema.md](ir-schema.md)). A resolution that exceeds the step limit ([section 18](#18-limits)) is a rule fault.
+
+### 12.9 Timeouts
+
+When the header sets `timeout`, each decision has that many seconds. When a player runs out of time, the engine takes the first legal move in canonical order ([section 13.3](#133-canonical-order)) and records it in the history like any other move, with a mark that a timeout chose it. In a simultaneous node, each participant has their own clock.
+
+Choose the first domain value with care. For example, `bid(amount in 0..current.coins)` makes a timed-out player bid 0.
+
+### 12.10 Rule faults
+
+A rule fault is an error in the rules that the checker could not rule out, such as a `first` of an empty list, an out-of-range assignment, or an exceeded step limit. When a fault happens:
+
+1. The engine discards the partial resolution. The state goes back to the moment before the move.
+2. The match stops with the status `faulted` and no result.
+3. The platform reports the fault, with the history and a trace, to the creator.
+
+Faults should not reach players. The creator tools run random legal playouts before publishing ([PLATFORM.md](PLATFORM.md)) to find them.
+
+## 13. Legal move enumeration
+
+### 13.1 The move tree
+
+The engine represents the legal moves of a decision as a tree.
+
+- For a turn or simultaneous decision, the root has one child per allowed action that has at least one legal move. Each action node has one child per legal value of its first parameter. Each of those has one child per legal value of the second parameter, given the first, and so on. A leaf is one complete legal move.
+- For an ask, the root has one child per valid answer. For an ask of several elements, each child is one valid selection.
+
+The engine removes every branch that has no leaf. So a highlighted element always leads to at least one complete legal move.
+
+### 13.2 How each construct becomes finite
+
+| Construct | Values the engine enumerates |
+| --- | --- |
+| `x in Z` for a container zone | The pieces of `Z`. |
+| `x in Z` for a spatial zone | The cells of `Z`. |
+| `x in E` for an enum | The members of `E`. |
+| `x in a..b` | The integers from `a` to `b`. |
+| `x in players` and other lists | The elements. |
+| `xs in subsets(S, a..b)` | Every sub-list of size `a` to `b`. |
+| `D where P` | The elements of `D` for which `P` holds. |
+| `when C` | Complete argument tuples for which `C` holds. |
+| `pick N from S` | Every `N`-element combination of `S`. |
+| `pick a..b from S`, `pick up to N from S` | Every combination with a size in the range. |
+
+An implementation may evaluate a conjunct of `where` or `when` as soon as the parameters it reads are bound, but the result must equal the full product filtered by every condition.
+
+### 13.3 Canonical order
+
+Moves have a fixed order: actions in declaration order, then each parameter's values in domain order. Domain order is the order of the collection: zone order, cell order, enum order, ascending integers, and for subsets, by size, then by position. Timeouts ([section 12.9](#129-timeouts)) and the move tree use this order.
+
+### 13.4 Budget
+
+Subsets can make a tree large: a 13-card hand has 8,192 subsets. The engine builds the tree lazily. It expands a branch when the client, a bot, or a custom part asks for it, and it checks a full selection directly when a player confirms it. The checker computes an upper bound on each decision from the range types and zone sizes. It warns (`W0304`) when the bound passes the move budget in [section 18](#18-limits).
+
+## 14. Visibility and per-player projection
+
+The server holds the full state. For each viewer it computes a projection: the state as that viewer may see it. The server sends a viewer only its projection and the events in their projected form. A client never receives data that its player may not see. So no view and no custom part can reveal hidden information, because the information is not on the client.
+
+### 14.1 Zone visibility
+
+| Visibility | Owner of the zone or piece | Other players |
+| --- | --- | --- |
+| `public` | Every piece with every field. | Every piece with every field. |
+| `hidden` | The count, the order, and each piece as a handle with its public fields. | The same. |
+| `owner_only` | Every piece with every field. | As `hidden`. |
+| `count_only` | The count only. | The count only. |
+
+For a per-player zone, the owner is the player who has the zone. For a global zone declared `owner_only`, the owner of each piece is its `owner` field, and the checker requires every component in the zone to have one (`E0801`). This rule supports boards where each player sees only their own pieces.
+
+`reveal X to P` adds `P` to the reveal set of `X`. A viewer in the reveal set sees `X` as `public`. Moving `X` to another container or shuffling its zone clears the set.
+
+### 14.2 Variable visibility
+
+| Visibility | Who sees the value |
+| --- | --- |
+| `public` | Everyone. |
+| `owner_only` | The owning player of a per-player variable. |
+| `hidden` | Nobody. The rules use it, and the history replay shows it after the match. |
+
+### 14.3 Piece identity in projections
+
+Every piece has a stable id inside the engine. A viewer sees a piece in one of two ways:
+
+- As its id, with its fields, when the piece is visible to that viewer.
+- As a handle, when it is not. A handle is an opaque token, made for that viewer only.
+
+The server gives a piece a new handle for a viewer each time one of these happens: the piece enters a container where the viewer cannot see it, the piece's zone is shuffled, or the piece's reveal for that viewer ends. A handle stays the same while the piece stays in one hidden container. Handles come from a keyed hash of the piece id, the viewer, and a counter, under a per-match secret key. That key is not the game seed.
+
+A handle carries the component type of its piece and the public fields, so the client can choose the `back` look. A zone that holds several component types therefore shows which type each hidden piece is, as differently backed cards do at a real table.
+
+This rule lets the client animate every movement while preventing tracking. A viewer can follow "the card my opponent just drew" while it stays in their hand, as at a real table. A viewer cannot follow a card through a shuffle, because the handles after a shuffle are new and unrelated.
+
+### 14.4 Events and log in projections
+
+The server projects each event for each viewer.
+
+- A move event names the piece by its id or handle, as the viewer saw it before and after the move. A piece drawn from a hidden deck into the viewer's own hand arrives as a handle leaving the deck and an id entering the hand. The client shows this as a card flipping into the hand.
+- A `count_only` zone takes part in events only as a count change.
+- The engine builds the log from projected events. Each player's log shows only what that player could see.
+
+### 14.5 Decisions in projections
+
+- Every viewer sees which players the engine is waiting for.
+- Only the deciding player sees the ask name, its prompt, its options, and its legal move tree. Other players see "waiting for Alice". So the choice of which ask to show does not leak which branch of an effect is running.
+- Every player can see when a turn ends because the player had no legal move, and when a player is left out of a simultaneous node, as at a real table. The checker warns (`W0804`) when either fact depends on hidden information.
+- In a simultaneous node, every viewer sees who has submitted. Only the submitter sees their own submission before the reveal.
+- The seed and the random stream position are never in a projection. The seed hash is public.
+
+### 14.6 The option visibility rule
+
+The legal move set itself can leak information. Suppose an action is legal only when an opponent holds a red card. Then the highlight on that action tells the player what the opponent holds. Komaji forbids this with a static rule:
+
+> Every value that decides a player's options must be visible to that player.
+
+For each action and each ask, the checker collects every state read in the domains, the `where` filters, the `when` condition, the ask's option set and count, and the functions they call. It tags each read with the deciding player: `current` for a turn action or a simultaneous action, and the asked player for an ask. Then it checks the reads against [sections 14.1](#141-zone-visibility) and [14.2](#142-variable-visibility).
+
+| Read | Allowed when |
+| --- | --- |
+| A public variable, a public zone, a public field | Always. |
+| The count of any zone | Always. |
+| A face field of a piece in an `owner_only` zone | The checker can prove the deciding player is the owner, for example `current.hand` in a turn action. |
+| An `owner_only` variable | Same as above. |
+| A face field in a `hidden` or `count_only` zone, or a `hidden` variable | Never. |
+
+The checker treats reveals as absent, because a reveal is a run-time fact. A violation is `E0802`. The rule applies to the option set, not to the effects: an effect may read anything, because effects run on the server and their results reach players only through projections.
+
+### 14.7 Spectators
+
+A spectator is a viewer without a seat. A spectator receives the projection that a player who owns nothing would receive: public data and counts. Platform settings may offer delayed full-information spectating ([PLATFORM.md](PLATFORM.md)).
+
+## 15. Views
+
+### 15.1 Structure
+
+```
+view [NAME] [extends PARENT] [when CONDITION]:
+  layout:
+    NODE
+  look ...
+  on ...
+  prompt for ...
+```
+
+A view has at most one `layout`, any number of `look` declarations, gesture bindings (`on`), and `prompt` lines. Every part of a view is optional. A view without `layout` uses the generated layout ([section 15.9](#159-generated-ui)). A file without any view uses a fully generated UI.
+
+### 15.2 View scope
+
+A view reads the projection of `me`. In a view:
+
+- The checker types every face field of a piece that might be hidden from `me` as optional. For example, in `Hand(p.hand)` for another player `p`, `.suit` has type `Suit?`. In a `back` look ([section 15.4](#154-looks)) the checker allows only public fields.
+- A view may call a rules `fn` only when every read in it is public (`E0803`). `Counter(territory(p))` in `honeycomb.kmj` is allowed because the board is public.
+- A view cannot run effects, roll dice, or declare actions.
+- A spectator has no `me`. The checker still types `me` as `Player`, and the client leaves out every layout node whose expression reads `me`.
+
+The view also has these built-in members, which the rules cannot read:
+
+| Member | Meaning |
+| --- | --- |
+| `p.color` | The seat color the platform assigned to player `p`. |
+| `p.name` | The display name of `p`. |
+| `p.submitted` | Whether `p` has submitted in the running simultaneous node. |
+| `p.connected` | Whether `p` is online. |
+| `timer` | The clock of the current decision ([section 6.4](#64-built-in-names)). |
+
+### 15.3 Layout
+
+`layout:` holds one root node. A node is a part, a container with children, a `for each` node, or an `if` node.
+
+```
+layout:
+  Table:
+    top:
+      Row:
+        for each p in others(me):
+          PlayerArea(p)
+    center:
+      HexGrid(board, orientation: "pointy")
+    bottom:
+      PlayerArea(me):
+        Hand(me.hand)
+```
+
+| Container | Children |
+| --- | --- |
+| `Table` | Named slots `top`, `bottom`, `left`, `right`, `center`. Each slot holds one or more nodes. |
+| `Row` | Children left to right. |
+| `Column` | Children top to bottom. |
+| `Stack` | Children on top of one another, the last on top. |
+| `Free` | Each child gives `x:` and `y:` in layout units, where the container is 1000 units wide. |
+
+A name followed by `:` and children is a slot when the parent container declares that slot, and a part with children otherwise. `PlayerArea(p):` is a part with children. `top:` inside `Table` is a slot. The checker resolves this from the container's declaration (`E0901` for an unknown slot).
+
+`Part(args) as name` names an instance so that a gesture binding can refer to it, as `BidDial(...) as dial` does.
+
+[builtin-parts.md](builtin-parts.md) lists every built-in part, its props, its events, and its default gestures.
+
+### 15.4 Looks
+
+A look says how a piece or a cell is drawn, separate from the rules. An artist can replace every look without touching `rules`.
+
+```
+look Gem as CardFace(title: .color, corner: .cost, image: "art/gem_{.color}.png")
+look Gem back as CardBack(image: "art/gem_back.png")
+look Cell of board as Tile(image: "art/rock.png" if .blocked else "art/grass.png")
+```
+
+- `look T as Template(props)` draws a visible piece of component `T`. The subject is the piece.
+- `look T back as Template(props)` draws a piece of `T` that `me` cannot see. It may read only public fields.
+- `look Cell of Z as Template(props)` draws each cell of spatial zone `Z`. The subject is the cell.
+- A look may write its props as a block of `name: expr` lines instead of an argument list.
+
+A template is a built-in look template ([builtin-parts.md](builtin-parts.md)) or a custom part ([section 16](#16-custom-parts)). Without a look, the client draws a default: a labeled token for pieces in spatial zones and a card for pieces in container zones, with the component label and field values as text.
+
+### 15.5 Gesture bindings
+
+A gesture binding maps a user gesture to an action. The view does not create moves. It fills in action arguments, and the engine decides whether the result is legal.
+
+```
+on tap c in board -> place(c)
+on drag o in me.hand to order_discard -> play(o)
+on drag _ in me.pool to c in board -> place(c)
+on select cards in me.hand, confirm {en: "Swap", ja: "入れ替える"} -> swap(cards)
+on button {en: "Pass", ja: "パス"} -> bid(0)
+on dial.commit(n) -> bid(n)
+```
+
+| Gesture | Meaning |
+| --- | --- |
+| `tap x in S` | The player taps one element of `S`. |
+| `drag a in S to b in T` | The player drags a piece from `S` and drops it on an element of `T`. Either name can be `_`, and either `name in` can be left out. |
+| `select xs in S, confirm TEXT` | The player selects several elements of `S`, then presses a button with `TEXT`. `xs` is the selection, in the order of `S`. |
+| `button TEXT` | The client shows a button in the action bar. |
+| `inst.event(names)` | A custom part instance `inst` emits `event` ([section 16.4](#164-events)). |
+
+A source `S` is an expression of pieces or cells, and a zone stands for its elements ([section 4.8](#48-zones-as-collections)). An element counts as part of a source only where a part in the layout displays it.
+
+Two cases need a rule:
+
+- When the target of `drag` is a container zone written without a name, such as `to order_discard`, the whole area of every part that displays that zone takes the drop, even when the zone is empty.
+- When one tap lands on a piece that sits on a cell, and both a binding on the piece and a binding on the cell are live, the binding on the piece wins.
+
+The arguments on the right side are expressions over the gesture names, `me`, literals, and projected state. Arguments may be left out at the end. When a gesture fills only the first arguments, the client completes the move with a prompt for the rest ([section 15.7](#157-prompts)).
+
+### 15.6 Highlighting and blocking
+
+The client computes highlights from the move tree of the deciding player. The view author writes no highlight code.
+
+- An element `e` of a binding's source is live when the move tree holds a legal move that the binding produces with `e`. The client marks live elements and dims the rest while the player is deciding.
+- For `drag`, picking up a live piece marks the live targets for that piece. Dropping on any other place returns the piece.
+- For `select`, an element is live when some legal selection contains it, given the elements already selected. The confirm button is enabled only when the selection is a legal move.
+- A gesture on an element that is not live does nothing and shows a short "not allowed" cue.
+
+When `me` has a pending ask, the options of the ask become live wherever a part displays them, without any binding. A tap answers a `pick 1`. A larger pick enters selection mode with a confirm button. Options that no part displays, such as enum members, players, and numbers, appear as buttons in the prompt.
+
+### 15.7 Prompts
+
+The `Prompt` part shows the decision `me` is making. It shows the prompt text, the options no part displays, and a confirm or cancel button when needed. If the layout has no `Prompt`, the client places one above the `bottom` slot when the root is a `Table`, and at the end of the root container otherwise.
+
+The prompt text comes from the first match in this list:
+
+1. A `prompt for ACTION.ASK: TEXT` line in the active view, for an ask.
+2. A `prompt for ACTION: TEXT` line, for completing an action's arguments.
+3. The `label` of the ask or the action in `rules`.
+4. The name derived from the identifier.
+
+### 15.8 Automatic animation
+
+Every projected event names pieces by id or handle ([section 14.3](#143-piece-identity-in-projections)). So the client animates without any view code:
+
+- A move event slides the piece from its old place to its new place.
+- A piece that changes from a handle to an id flips face up, and from an id to a handle flips face down.
+- A `shuffled` event plays a shuffle on the zone. The handles change, and the client does not pair old and new handles.
+- A `rolled` event rolls each `Die` part that has no value of its own ([builtin-parts.md](builtin-parts.md)) and lands it on the result.
+- A created piece fades in. A removed piece fades out.
+
+The client queues animations in event order. A player can speed them up or turn them off in the client settings.
+
+### 15.9 Generated UI
+
+When the file has no view, or a view has no layout, the client builds one from the rules:
+
+| Rules | Generated part |
+| --- | --- |
+| `grid` zone | `Grid` |
+| `hex` zone | `HexGrid` |
+| `graph` zone | `Graph` |
+| `stack` zone, `hidden` | `Deck` |
+| `stack` zone, `public` | `Pile` |
+| `set` or `slots` zone, visible to `me` | `Row` |
+| `set` zone, `owner_only`, owned by `me` | `Hand` |
+| `count_only` zone | `Pile` showing the count |
+| Per-player zones and variables | `PlayerArea` for each player |
+| `int` variable | `Counter` |
+| Any other variable | A text line in its `PlayerArea`, or in the `center` slot for a global variable |
+
+The generated `Table` puts global zones in `center`, `PlayerArea(me)` in `bottom`, the other players in `top`, and `Log` in `right`.
+
+Generated bindings, used for every action that the view does not bind:
+
+- An action whose first parameter ranges over a displayed zone or cell gets `tap` on that parameter, and a prompt for the rest.
+- An action without parameters gets a `button` with its label.
+- Any other action gets a button that opens a prompt for all its arguments.
+
+The checker uses the same analysis to warn when an action has no binding and no generated binding can reach it (`W0902`).
+
+### 15.10 Views for screen sizes
+
+A file can declare several named views.
+
+```
+view desktop:
+  ...
+
+view mobile extends desktop when width < 720:
+  layout:
+    ...
+```
+
+The client chooses a view in this order:
+
+1. The view the player forced in the client settings, if any.
+2. The first view in source order whose `when` condition holds for the current viewport.
+3. The first view without a `when` condition.
+
+The client evaluates the choice again when the viewport size changes, so turning a phone or resizing a window can switch views. A file with a single view uses it on every screen.
+
+`extends PARENT` copies the parent's looks, gesture bindings, and prompts. The child must declare its own `layout` and may declare nothing else (`E0903`). If a parent binding names an instance, such as `dial`, and the child layout has no instance with that name, the binding is inactive in the child, and the checker warns (`W0904`).
+
+## 16. Custom parts
+
+A custom part is a TypeScript module that draws something the built-in parts cannot, such as a dial or an animated hourglass. Only views use custom parts. Rules never run creator code.
+
+### 16.1 Declaration
+
+```
+part BidDial from "parts/bid-dial.ts":
+  props:
+    coins: int
+    sealed: bool
+  events:
+    commit(amount: int)
+  fallback: Counter(coins)
+```
+
+- `from` gives the module path inside the game package.
+- `props` are the inputs. They are read-only inside the part.
+- `events` are the outputs, with typed parameters.
+- A custom part takes named props only, never a positional argument.
+- `fallback` names a built-in part to use when the custom part cannot run ([section 16.7](#167-fallback)). Its arguments may read the props.
+
+The Komaji declaration is the whole contract. What the module draws, and how, is up to the creator. The platform generates TypeScript types for the props, the events, and the host API from the declaration. [parts-api.d.ts](parts-api.d.ts) defines the host API.
+
+Prop and event parameter types are the Komaji types. Pieces, cells, and players reach the part as references that carry an id or handle and the fields `me` can see.
+
+### 16.2 Lifecycle
+
+1. The client creates a sandboxed frame for each instance and loads the module.
+2. The client calls `mount` on the module's default export with the root element, the first props, and the host object.
+3. The client calls `update` with new props whenever a prop value changes. It batches changes once per animation frame.
+4. The client calls `resize` when the space given to the part changes.
+5. The client calls `unmount` when the instance leaves the layout, then destroys the frame.
+
+### 16.3 Props
+
+The client evaluates the prop expressions in the view against the projection of `me`. So props hold only information that `me` may see. Props are plain data, copied into the frame.
+
+### 16.4 Events
+
+The part calls `host.emit(name, args)`. The client finds the `on inst.event(...) -> action(...)` binding, builds the move, and sends it to the engine. `emit` returns a promise that resolves to `accepted` or `rejected`. The part cannot call actions any other way, and it cannot create moves that the engine has not checked.
+
+### 16.5 Legal targets
+
+The host gives the part the slice of the move tree that its bindings reach:
+
+- `host.legalTargets(event, partial)` returns every legal value of the next event parameter, given the values in `partial`.
+- `host.isLegal(event, args)` tests one complete set of arguments.
+- `host.onLegalChange(callback)` reports when the move tree changes.
+
+`BidDial` uses `legalTargets("commit", {})` to grey out the amounts above the player's coins.
+
+The host can compute legal targets only for an event parameter that a binding passes unchanged as an action argument, as `n` in `on dial.commit(n) -> bid(n)`. For a parameter used inside a larger expression, such as `bid(n + 1)`, `legalTargets` returns `null`, and the part must test values with `isLegal`. The move tree belongs to `me`, and the option visibility rule ([section 14.6](#146-the-option-visibility-rule)) applies to it, so legal targets hold no hidden information.
+
+### 16.6 Sandbox
+
+- Each instance runs in an `<iframe sandbox="allow-scripts">` without `allow-same-origin`, or in a Worker that draws to an `OffscreenCanvas`.
+- The content security policy blocks all network access: `default-src 'none'`. The host passes package assets to the part as blob URLs.
+- The part has no access to cookies, storage, the parent page, other instances, or navigation.
+- The host and the part talk only through structured-clone messages. [parts-api.d.ts](parts-api.d.ts) wraps them in the host API.
+- The host watches each instance. An instance that does not answer the host's heartbeat within 2 seconds, or that exceeds its memory budget, is stopped and replaced by its fallback.
+
+### 16.7 Fallback
+
+The client shows the fallback part instead of the custom part when:
+
+- the module fails to load, or throws in `mount`, `update`, or `resize`,
+- the watchdog stops the instance,
+- the player turned on "built-in parts only" in the client settings, for example for accessibility.
+
+The fallback receives the props through the expressions in `fallback:`. Bindings on the instance's events stop working, and the actions they targeted become reachable through generated prompts ([section 15.9](#159-generated-ui)). Without `fallback:`, the client shows an empty box with the part label.
+
+## 17. Static checks and error messages
+
+The checker runs these checks before a game can be published. Errors block publishing. Warnings do not.
+
+| Code | Check |
+| --- | --- |
+| `E0101` | `rules` names something that only views can see. |
+| `E0102` | A name is unknown. |
+| `E0103` | A declaration shadows a built-in name. |
+| `W0106` | An identifier mixes scripts. |
+| `E0104` | A bare enum member name is ambiguous. |
+| `E0105` | Two declarations in `rules` have the same name. |
+| `E0201` | A type mismatch, including `.` on an optional value. |
+| `E0202` | `.name` or `it` is used where no subject exists. |
+| `E0203` | A `match` does not cover every member. |
+| `W0205` | An increment can push a range-typed value past its range. |
+| `E0301` | `current` is used where no player is current. |
+| `E0302` | An action parameter has no finite domain. |
+| `E0303` | A simultaneous action is in `allow`, or a turn action is in a `simultaneous` node. |
+| `W0304` | A decision can have more legal moves than the move budget. |
+| `E0402` | `setup` contains an `ask`. |
+| `E0501` | A function or procedure calls itself, directly or indirectly. |
+| `E0601` | An `ask` is inside an unnamed trigger. |
+| `W0602` | Triggers can raise each other in a cycle. |
+| `W0701` | The flow can finish while no end clause holds. |
+| `W0702` | An action is never allowed: no `turns` node allows it and no `simultaneous` node lists it. |
+| `E0801` | An `owner_only` global zone holds a component without an `owner` field. |
+| `E0802` | An action's or ask's options depend on information the deciding player cannot see. |
+| `E0803` | A view calls a rules function that reads non-public state. |
+| `W0804` | Hidden information decides whether an `ask` happens, whether a turn ends for lack of a legal move, or whether a player is left out of a simultaneous node. Other players can see each of these. |
+| `E0901` | A layout uses an unknown slot. |
+| `W0902` | An action has no gesture binding and no generated binding can reach it. |
+| `E0903` | A view with `extends` declares something other than `layout`. |
+| `E0905` | A part call passes a prop that the part does not declare. |
+| `E0906` | A layout gives children to a part that takes none. |
+| `W0904` | An inherited binding names an instance the child layout does not have. |
+
+The sample messages below come from broken variants of the examples. Line numbers refer to the variant. Each message names the problem, points at the source, and says how to fix it.
+
+**A parameter without a finite domain:**
+
+```
+error[E0302]: action parameter `amount` has no finite domain
+  --> sealed_bids.kmj:36:37
+   |
+36 |   simultaneous action bid(amount in int):
+   |                                     ^^^ `int` is a type, not a collection
+   |
+   = note: the engine must list every legal move, so each parameter needs a finite collection
+   = help: use a range, for example `amount in 0..current.coins`
+```
+
+**A type error with an optional value:**
+
+```
+error[E0201]: `.owner` cannot be read from `Stone?`
+  --> honeycomb.kmj:27:52
+   |
+27 |   fn mine(p: Player) -> list of Cell = board where .top.owner == p
+   |                                                    ^^^^ `.top` is `Stone?` because a cell can be empty
+   |
+   = help: write `.top?.owner`, which is `none` for an empty cell
+```
+
+**An action that no flow allows** (a variant that adds `action rest():` before `def resolve`):
+
+```
+warning[W0702]: action `rest` is never allowed
+  --> harvest_hall.kmj:69:10
+   |
+69 |   action rest():
+   |          ^^^^ no `turns` node allows `rest`
+   |
+   = note: the only `turns` node is at line 45, and it says `allow: place`
+   = help: add `rest` to that `allow` line, or delete the action
+```
+
+**Options that leak hidden information** (a variant that adds `action peek` before `action swap`):
+
+```
+error[E0802]: the options of `peek` depend on cards that `current` cannot see
+  --> gem_market.kmj:85:46
+   |
+85 |   action peek(p in others(current) where any(p.hand, .effect == thief)):
+   |                                              ^^^^^^ `p.hand` is `owner_only` and `p` is not `current`
+   |
+   = note: highlighting `peek` would tell `current` which players hold a Thief
+   = help: let any opponent be chosen, then test the hand inside `do`
+```
+
+**A back look that reads a face field:**
+
+```
+error[E0201]: field `value` is hidden when the card is face down
+  --> lead_and_follow.kmj:96:37
+   |
+96 |   look Card back as CardBack(title: .value)
+   |                                     ^^^^^^ only public fields can appear in a `back` look
+   |
+   = help: declare `public value: 1..10` if every player may see it, or remove it from the back
+```
+
+**A rules reference to the view:**
+
+```
+error[E0101]: `me` is not available in rules
+  --> honeycomb.kmj:22:48
+   |
+22 |   action claim(c in board where .top?.owner != me):
+   |                                                ^^ `me` exists only in views
+   |
+   = help: rules speak about `current`, the player who is acting
+```
+
+## 18. Limits
+
+| Limit | Default | Header key | When exceeded |
+| --- | --- | --- | --- |
+| Steps per resolution | 100,000 | `max_steps` | Rule fault. |
+| Moves per match | 5,000 | `max_moves` | The match ends in a draw with the reason "move limit". |
+| Pieces per match | 10,000 | none | Rule fault. |
+| Move budget: move tree nodes per decision | 50,000 | none | The engine builds and sends the tree in pages. The checker warns (`W0304`) when a decision can exceed it. |
+| Continuation depth | Set by the source nesting | none | Cannot be exceeded. |
+| Custom part heartbeat | 2 seconds | none | The instance is replaced by its fallback. |
+
+## 19. Reference examples
+
+The examples in [examples/](../examples/) were written before this specification and drove its design. Each line says which features the example tests.
+
+| File | Game | Features |
+| --- | --- | --- |
+| [tic_tac_toe.kmj](../examples/tic_tac_toe.kmj) | Tic-tac-toe | The smallest game. `grid`, `lines`, implicit subject, `end when` with `winner` and `draw`, a view without a layout. |
+| [gem_market.kmj](../examples/gem_market.kmj) | Gem Market | `owner_only` hands, `slots` market, `refill from`, `ask` in the middle of an effect, asks to another player, a named trigger with an `ask`, `subsets` with `select`, `drag`, `prompt for`, full desktop layout. |
+| [harvest_hall.kmj](../examples/harvest_hall.kmj) | Harvest Hall | Worker placement. `rounds` and `phase`, `turns ... until ... skip when`, `graph` zone, `map` variables, enums with data, `roll`, asks from a flow `do` block, `rank by` with a tie-break. |
+| [lead_and_follow.kmj](../examples/lead_and_follow.kmj) | Lead and Follow | Trick taking. Must-follow in a `where` domain, `turns from leader ... once`, the trick winner leads the next trick, `count_only` zones, dealing with `draw`. |
+| [sealed_bids.kmj](../examples/sealed_bids.kmj) | Sealed Bids | `simultaneous action`, resolution after the reveal, `timeout`, two custom parts (`BidDial` with events and `legalTargets`, `Hourglass` without events), `fallback`, `view desktop` and `view mobile extends desktop`. |
+| [honeycomb.kmj](../examples/honeycomb.kmj) | Honeycomb | `hex` zone, cell fields, `random` in setup, `groups` for connected regions, `actions:` with an expression, `look Cell of`, a view calling a public `fn`. |

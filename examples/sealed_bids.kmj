@@ -1,0 +1,113 @@
+game sealed_bids:
+  label en: "Sealed Bids", ja: "封印入札"
+  version: "0.1.0"
+  players: 3..5
+  timeout: 45
+
+rules:
+  component Treasure:
+    value: 1..6
+
+  zone treasure_deck: stack of Treasure, hidden
+  zone lot: slots 1 of Treasure, public
+  zone lost: stack of Treasure, public
+
+  per player:
+    zone won: set of Treasure, public
+    var coins: 0..20 = 15
+    var bid: 0..20 = 0
+
+  setup:
+    for each v in 1..6:
+      put 2 Treasure(value: v) to treasure_deck
+    shuffle treasure_deck
+
+  flow:
+    rounds 8:
+      phase offer:
+        do:
+          draw 1 from treasure_deck to lot
+      phase bidding:
+        simultaneous bid
+      phase payout:
+        do:
+          settle()
+
+  simultaneous action bid(amount in 0..current.coins):
+    label en: "Seal a bid", ja: "入札額を封印する"
+    do:
+      set current.bid = amount
+
+  def settle():
+    let top = max_of(players, .bid)
+    let leaders = players where .bid == top
+    if top > 0 and leaders.count == 1:
+      let buyer = first(leaders)
+      set buyer.coins -= top
+      move lot to buyer.won
+    else:
+      move lot to lost
+
+  end when flow_done: rank by sum(.won, .value), .coins
+
+part BidDial from "parts/bid-dial.ts":
+  props:
+    coins: int
+    sealed: bool
+  events:
+    commit(amount: int)
+  fallback: Counter(coins)
+
+part Hourglass from "parts/hourglass.ts":
+  props:
+    remaining_ms: int
+    total_ms: int
+  fallback: Timer(remaining_ms: remaining_ms, total_ms: total_ms)
+
+view desktop:
+  layout:
+    Table:
+      top:
+        Row:
+          for each p in others(me):
+            PlayerArea(p):
+              Counter(p.coins, title: {en: "Coins", ja: "コイン"})
+              Counter(p.bid, title: {en: "Last bid", ja: "前回の入札"})
+              if p.submitted:
+                Token(shape: "seal")
+              Row(p.won)
+      center:
+        Row:
+          Deck(treasure_deck)
+          Pile(lot)
+          Pile(lost)
+          Hourglass(remaining_ms: timer.remaining_ms, total_ms: timer.total_ms)
+      bottom:
+        PlayerArea(me):
+          BidDial(coins: me.coins, sealed: me.submitted) as dial
+          Counter(me.coins, title: {en: "Coins", ja: "コイン"})
+          Row(me.won)
+      right:
+        Log()
+  look Treasure as CardFace(title: .value, image: "art/treasure_{.value}.png")
+  look Treasure back as CardBack(image: "art/back.png")
+  on dial.commit(n) -> bid(n)
+  on button {en: "Pass", ja: "パス"} -> bid(0)
+  prompt for bid: {en: "How much will you bid?", ja: "いくら入札する?"}
+
+view mobile extends desktop when width < 720:
+  layout:
+    Column:
+      Row:
+        for each p in others(me):
+          PlayerArea(p, compact: true):
+            Counter(p.coins)
+            if p.submitted:
+              Token(shape: "seal")
+      Row:
+        Pile(lot)
+        Hourglass(remaining_ms: timer.remaining_ms, total_ms: timer.total_ms)
+      BidDial(coins: me.coins, sealed: me.submitted) as dial
+      Row:
+        Counter(me.coins)
+        Row(me.won)

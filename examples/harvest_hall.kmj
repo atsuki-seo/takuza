@@ -1,0 +1,119 @@
+game harvest_hall:
+  label en: "Harvest Hall", ja: "収穫の館"
+  version: "0.1.0"
+  players: 2..4
+
+rules:
+  enum Resource:
+    wood label en: "Wood", ja: "木材"
+    stone label en: "Stone", ja: "石材"
+    grain label en: "Grain", ja: "穀物"
+
+  enum Space:
+    forest label en: "Forest", ja: "森"
+    quarry label en: "Quarry", ja: "石切り場"
+    field label en: "Field", ja: "畑"
+    market label en: "Market", ja: "市場"
+    hall label en: "Town hall", ja: "役場"
+    workshop label en: "Workshop", ja: "工房"
+
+  enum Building(wood: int, stone: int, grain: int, vp: int):
+    cottage(2, 1, 0, 3) label en: "Cottage", ja: "小屋"
+    granary(0, 2, 2, 4) label en: "Granary", ja: "穀物庫"
+    chapel(3, 3, 0, 7) label en: "Chapel", ja: "礼拝堂"
+
+  component Worker:
+    owner: Player
+
+  zone board: graph Space of Worker, public
+
+  per player:
+    zone pool: set of Worker, public
+    var stock: map Resource to int = 0
+    var vp: int = 0
+
+  var first_player: Player = players[0]
+
+  setup:
+    for each p in players:
+      put 3 Worker(owner: p) to p.pool
+      set p.stock[grain] = 2
+
+  flow:
+    rounds 5:
+      phase placement:
+        turns from first_player clockwise until all(players, .pool.count == 0) or not any(board, .count < capacity(.node)) skip when .pool.count == 0:
+          allow: place
+          actions: 1
+      phase harvest:
+        do:
+          for each s in Space:
+            for each w in board[s]:
+              resolve(s, w.owner)
+      phase upkeep:
+        do:
+          for each w in board.pieces:
+            move w to w.owner.pool
+          for each p in players:
+            feed(p)
+
+  fn capacity(s: Space) -> int = 2 if s == field else 1
+
+  fn affordable(p: Player, b: Building) -> bool = p.stock[wood] >= b.wood and p.stock[stone] >= b.stone and p.stock[grain] >= b.grain
+
+  action place(c in board where .count < capacity(.node)):
+    label en: "Send a worker", ja: "労働者を送る"
+    do:
+      move first(current.pool) to c
+
+  def resolve(s: Space, p: Player):
+    match s:
+      forest:
+        set p.stock[wood] += 2
+      quarry:
+        let r = roll d6
+        set p.stock[stone] += 1 + r // 3
+      field:
+        set p.stock[grain] += 2
+      market:
+        let goods = Resource where p.stock[it] >= 2
+        if goods.count > 0:
+          let sold = ask p: pick 1 from goods
+            label en: "Sell 2 of which resource?", ja: "どの資源を2つ売る?"
+          set p.stock[sold] -= 2
+          set p.vp += 2
+      hall:
+        set first_player = p
+        set p.stock[grain] += 1
+      workshop:
+        let plans = Building where affordable(p, it)
+        if plans.count > 0:
+          let plan = ask p: pick 1 from plans
+            label en: "Build what?", ja: "何を建てる?"
+          set p.stock[wood] -= plan.wood
+          set p.stock[stone] -= plan.stone
+          set p.stock[grain] -= plan.grain
+          set p.vp += plan.vp
+
+  def feed(p: Player):
+    let paid = min(p.stock[grain], 3)
+    set p.stock[grain] -= paid
+    set p.vp -= 2 * (3 - paid)
+
+  end when flow_done: rank by .vp, sum(Resource as r, .stock[r])
+
+view:
+  layout:
+    Table:
+      top:
+        Row:
+          for each p in others(me):
+            PlayerArea(p)
+      center:
+        Graph(board, background: "art/board.png")
+      bottom:
+        PlayerArea(me)
+  look Worker as Meeple(color: .owner.color)
+  look Cell of board as Tile(image: "art/space_{.node}.png")
+  on tap c in board -> place(c)
+  on drag _ in me.pool to c in board -> place(c)

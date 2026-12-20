@@ -1,0 +1,97 @@
+game lead_and_follow:
+  label en: "Lead and Follow", ja: "リードとフォロー"
+  version: "0.1.0"
+  players: 3..4
+
+rules:
+  enum Suit:
+    stars label en: "Stars", ja: "星"
+    moons label en: "Moons", ja: "月"
+    suns label en: "Suns", ja: "太陽"
+    clouds label en: "Clouds", ja: "雲"
+
+  component Card:
+    suit: Suit
+    value: 1..10
+
+  zone deck: stack of Card, hidden
+
+  per player:
+    zone hand: set of Card, owner_only
+    zone played: slots 1 of Card, public
+    zone won: stack of Card, count_only
+    var tricks: 0..13 = 0
+    var score: int = 0
+
+  var dealer: Player = players[0]
+  var leader: Player = players[0]
+
+  setup:
+    for each s in Suit:
+      for each v in 1..10:
+        put Card(suit: s, value: v) to deck
+
+  flow:
+    rounds player_count:
+      phase deal:
+        do:
+          for each p in players:
+            move p.won to deck
+          shuffle deck
+          let n = deck.count // player_count
+          for each p in players:
+            draw n from deck to p.hand
+          set leader = left_of(dealer)
+      phase tricks:
+        repeat until all(players, .hand.count == 0):
+          turns from leader clockwise once:
+            allow: play
+            actions: 1
+          do:
+            finish_trick()
+      phase scoring:
+        do:
+          for each p in players:
+            set p.score += p.tricks
+            set p.tricks = 0
+          set dealer = left_of(dealer)
+
+  fn lead_card() -> Card = first(leader.played)
+
+  fn follows(c: Card) -> bool = leader.played.count == 0 or c.suit == lead_card().suit or not any(current.hand, .suit == lead_card().suit)
+
+  action play(c in current.hand where follows(c)):
+    label en: "Play a card", ja: "カードを出す"
+    do:
+      move c to current.played
+
+  def finish_trick():
+    let suit = lead_card().suit
+    let taker = max_by(players where first(.played).suit == suit, first(.played).value)
+    set taker.tricks += 1
+    for each p in players:
+      move p.played to taker.won
+    set leader = taker
+
+  end when flow_done: rank by .score
+
+view:
+  layout:
+    Table:
+      top:
+        Row:
+          for each p in others(me):
+            PlayerArea(p):
+              Hand(p.hand)
+              Row(p.played)
+              Counter(p.tricks, title: {en: "Tricks", ja: "トリック"})
+      center:
+        Deck(deck)
+      bottom:
+        PlayerArea(me):
+          Row(me.played)
+          Counter(me.tricks, title: {en: "Tricks", ja: "トリック"})
+          Hand(me.hand)
+  look Card as CardFace(title: .value, corner: .suit, image: "art/{.suit}.png")
+  look Card back as CardBack(image: "art/back.png")
+  on tap c in me.hand -> play(c)

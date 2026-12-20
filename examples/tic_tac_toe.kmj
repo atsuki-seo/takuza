@@ -1,0 +1,28 @@
+game tic_tac_toe:
+  label en: "Tic-Tac-Toe", ja: "三目並べ"
+  version: "0.1.0"
+  players: 2
+
+rules:
+  component Mark:
+    owner: Player
+
+  zone board: grid 3 by 3 of Mark, public
+
+  flow:
+    turns from players[0] clockwise:
+      actions: 1
+
+  action place(c in board where .empty):
+    label en: "Place a mark", ja: "印を置く"
+    do:
+      put Mark(owner: current) to c
+
+  fn has_line(p: Player) -> bool = any(lines(board, 3), all(it, .top?.owner == p))
+
+  end when any(players, has_line(it)): winner first(players where has_line(it))
+  end when all(board, not .empty): draw
+
+view:
+  look Mark as Token(shape: "cross" if .owner == players[0] else "ring", color: .owner.color)
+  on tap c in board -> place(c)

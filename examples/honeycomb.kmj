@@ -1,0 +1,45 @@
+game honeycomb:
+  label en: "Honeycomb", ja: "ハニカム"
+  version: "0.1.0"
+  players: 2
+
+rules:
+  component Stone:
+    owner: Player
+
+  zone board: hex radius 3 of Stone, public:
+    cell var blocked: bool = false
+
+  setup:
+    let rocks = random 4 from board where .q != 0 or .r != 0
+    for each c in rocks:
+      set c.blocked = true
+
+  flow:
+    turns from players[0] clockwise:
+      actions: 1 if turn_number == 1 else 2
+
+  action claim(c in board where .empty and not .blocked):
+    label en: "Claim a cell", ja: "マスを取る"
+    do:
+      put Stone(owner: current) to c
+
+  fn mine(p: Player) -> list of Cell = board where .top?.owner == p
+
+  fn territory(p: Player) -> int = max_of(groups(mine(p)), .count, default: 0)
+
+  end when all(board, not .empty or .blocked): rank by territory(it), mine(it).count
+
+view:
+  layout:
+    Table:
+      center:
+        HexGrid(board, orientation: "pointy")
+      right:
+        Column:
+          for each p in players:
+            PlayerArea(p):
+              Counter(territory(p), title: {en: "Largest group", ja: "最大の群れ"})
+  look Stone as Token(color: .owner.color, shape: "hex")
+  look Cell of board as Tile(image: "art/rock.png" if .blocked else "art/grass.png")
+  on tap c in board -> claim(c)
