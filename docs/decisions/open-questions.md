@@ -265,6 +265,13 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** The engine offered a move that it cannot resolve, so it cannot continue honestly.
 - **Alternatives.** Reject the move and remove it from the legal set, which keeps the match going but hides the bug.
 
+### The default step limit
+
+- **Status.** Decided in 0.3.
+- **Choice.** The default limit stays at 100,000 steps per resolution. A game that needs more raises `max_steps` in its header. [SPEC.md section 18](../../specs/komaji/SPEC.md#18-limits). Source: defect D12 of the [gap summary](../research/gaps/summary.md#defects-found-while-porting).
+- **Why.** The hand estimates of hold'em, mahjong_calls, chess, go, and diplomacy_orders pass the default. All of them but go raise `max_steps`, up to 2,000,000. The limit guards hosts against rules that run away, and a raised limit in the header shows the cost of a game to its host. The spatial built-ins and `can_act` of draft 0.3 replace many of the board scans behind those estimates, so the games need less than before.
+- **Alternatives.** Raise the default to 1,000,000, which lets the heavy games drop `max_steps` but gives every game ten times the room to run away.
+
 ### Setup options
 
 - **Status.** Changed in 0.2.
