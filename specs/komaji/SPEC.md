@@ -1217,6 +1217,7 @@ These cases need a rule:
 - When the target of `drag` is a container zone written without a name, such as `to order_discard`, the whole area of every part that displays that zone takes the drop, even when the zone is empty.
 - When one tap lands on a piece that sits on a cell, and both a binding on the piece and a binding on the cell are live, the binding on the piece wins.
 - When several `tap` bindings are live on one element, the first of them in written order runs. A binding is live on an element only when it produces a legal move with it ([section 15.6](#156-highlighting-and-blocking)), so a binding without a legal move never takes the tap. Generated bindings ([section 15.9](#159-generated-ui)) come after every written binding, in the order of their actions.
+- When several `drag` bindings are live on one dragged piece and one drop target, the first of them in written order runs. A `drag` binding is live only when it produces a legal move with that piece and that target, so a binding without a legal move never takes the drop.
 - In a `Stack`, a tap goes to the topmost child that has a live element under the pointer, and passes through the children above it ([builtin-parts.md](builtin-parts.md#stack)).
 - When a `tap` binding and a `select` binding share elements, a tap runs the `tap` binding, and a long press or a secondary click starts selection mode for the `select` binding. A drag starts only when the pointer moves past a small threshold, so a long press that does not move never starts a drag.
 
