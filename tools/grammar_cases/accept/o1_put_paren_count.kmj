@@ -1,0 +1,18 @@
+game probe:
+  version: "0.1.0"
+  players: 2
+
+rules:
+  enum Kind(copies: int):
+    knight(14)
+    monopoly(2)
+
+  component Card:
+    kind: Kind
+
+  zone deck: stack of Card, hidden
+
+  setup:
+    for each k in Kind:
+      put (k.copies) Card(kind: k) to deck
+    put (count(Kind)) Card(kind: knight) to deck
