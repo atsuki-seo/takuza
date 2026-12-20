@@ -1,6 +1,6 @@
 # Built-in parts
 
-Draft 0.1. This file is reference for [SPEC.md](SPEC.md). It lists the layout containers ([section 15.3](SPEC.md#153-layout)), the built-in parts, and the look templates ([section 15.4](SPEC.md#154-looks)). For each part it gives the props, the elements the part displays, the gestures it supports, its default gesture in the generated UI ([section 15.9](SPEC.md#159-generated-ui)), how it shows hidden pieces, and how it highlights and animates. Custom parts are in [section 16](SPEC.md#16-custom-parts) and [parts-api.d.ts](parts-api.d.ts).
+Draft 0.2. This file is reference for [SPEC.md](SPEC.md). It lists the layout containers ([section 15.3](SPEC.md#153-layout)), the built-in parts, and the look templates ([section 15.4](SPEC.md#154-looks)). For each part it gives the props, the elements the part displays, the gestures it supports, its default gesture in the generated UI ([section 15.9](SPEC.md#159-generated-ui)), how it shows hidden pieces, and how it highlights and animates. Custom parts are in [section 16](SPEC.md#16-custom-parts) and [parts-api.d.ts](parts-api.d.ts).
 
 ## Contents
 
@@ -8,7 +8,7 @@ Draft 0.1. This file is reference for [SPEC.md](SPEC.md). It lists the layout co
 2. [Layout containers](#2-layout-containers): Table, Row, Column, Stack, Free
 3. [Zone parts](#3-zone-parts): Grid, HexGrid, Graph, Deck, Pile, Hand, Row, Card
 4. [Value and status parts](#4-value-and-status-parts): Counter, Track, Die, Timer, PlayerArea, Log
-5. [Decision parts](#5-decision-parts): Button, Prompt
+5. [Decision parts](#5-decision-parts): Button, ActionBar, Prompt
 6. [Look templates](#6-look-templates): CardFace, CardBack, Token, Meeple, Tile
 7. [Custom parts as look templates](#7-custom-parts-as-look-templates)
 8. [Summary](#8-summary)
@@ -22,7 +22,7 @@ A part call is `Name(positional, name: expr, ...)`. A part takes at most one pos
 
 The client evaluates every argument against the projection of `me` ([section 15.2](SPEC.md#152-view-scope)). A prop without a default in its table is required. A prop whose value is `none` acts as if it were left out.
 
-No prop name is a keyword of [section 3.5](SPEC.md#35-keywords). So the text on a card is `title`, because `label` is a keyword. No prop is named after a built-in name such as `count`, `min`, or `max` either.
+A prop name is never read as a bare name in an expression, so it may be any word, including a keyword of [section 3.5](SPEC.md#35-keywords). The text on a card is `title`. No built-in prop is named after a built-in name such as `count`, `min`, or `max`.
 
 ### 1.2 Prop types
 
@@ -33,7 +33,7 @@ No prop name is a keyword of [section 3.5](SPEC.md#35-keywords). So the text on 
 | `string` | A string literal, with `{expr}` interpolation ([section 3.6](SPEC.md#36-literals)). Asset paths use it, such as `"art/gem_{.color}.png"`. An enum value interpolates as its member name. An asset path is relative to the root of the game package. |
 | `text` | Text that a player reads: a plain string or a localized text literal ([section 3.7](SPEC.md#37-labels-and-localized-text)). An enum value interpolates as its label in the player's language. |
 | `display` | A value shown as text: a `text`, an `int`, or an enum value. An enum value shows as its label in the player's language. |
-| `color` | A seat color, read from `p.color` ([section 15.2](SPEC.md#152-view-scope)). |
+| `color` | A seat color such as `p.color`, a theme color name such as `"accent"`, or a string `"#rrggbb"` ([section 15.2](SPEC.md#152-view-scope)). |
 | `Player` | A player. |
 | `T?` | A piece of component `T`, or `none`. |
 | zone | A zone reference ([section 4.8](SPEC.md#48-zones-as-collections)), such as `market` or `p.hand`. Each part names the zone kinds it accepts. A container zone is a `stack`, `set`, or `slots` zone. |
@@ -50,6 +50,8 @@ A part supports some of these gesture roles for the elements it displays:
 | Drag from | `drag a in S to ...` | The player picks up a displayed piece. |
 | Drop on | `drag ... to b in T` | The player drops a dragged piece on a displayed element of `T`. When `T` is a container zone, such as `to order_discard`, the whole area of a part that displays that zone takes the drop, also when the zone is empty. |
 | Select | `select xs in S, confirm TEXT` | The player toggles displayed elements, then presses the confirm button in the `Prompt`. |
+
+When a `tap` binding and a `select` binding share elements, a tap runs the `tap` binding. A long press, or a secondary click, starts selection mode for the `select` binding ([section 15.5](SPEC.md#155-gesture-bindings)).
 
 The default gesture of every zone part is tap. The generated UI binds `tap` when an action's first parameter ranges over the zone or cell that the part displays. When `me` has a pending ask, a tap on a displayed option answers a `pick 1`, and a larger pick enters selection mode ([section 15.6](SPEC.md#156-highlighting-and-blocking)).
 
@@ -84,6 +86,7 @@ Every zone part follows [section 15.8](SPEC.md#158-automatic-animation). The vie
 - A `shuffled` event plays a shuffle on every part that displays the zone. The client does not pair the old and new handles.
 - A `rolled` event rolls each `Die` part that has no positional value.
 - A created piece fades in. A removed piece fades out.
+- When no part displays the old or the new place of a piece, the piece slides to or from the `PlayerArea` of the zone's owner. For a global zone, or when that `PlayerArea` is not shown, the piece fades instead. A `count_only` zone animates only its count.
 
 The client queues animations in event order. A player can speed them up or turn them off in the client settings.
 
@@ -103,7 +106,7 @@ The root of a table layout. It has five named slots.
 | `right` | Down the right edge | `Log` |
 | `center` | The remaining middle space | The global zones |
 
-Each slot holds one or more nodes. A slot that holds several nodes lays them out as a `Column`. A name that is not one of these slots is `E0901`. If the layout has no `Prompt`, the client places one above the `bottom` slot ([section 15.7](SPEC.md#157-prompts)).
+Each slot holds one or more nodes. A slot that holds several nodes lays them out as a `Column`. A name that is not one of these slots is `E0901`. If the layout has no `Prompt`, the client places one above the `bottom` slot ([section 15.7](SPEC.md#157-prompts)). The action bar sits under the `Prompt` unless the layout has an `ActionBar` ([section 5](#actionbar)).
 
 ### Row
 
@@ -119,12 +122,14 @@ Draws its children on top of one another, the last on top.
 
 ### Free
 
-Places each child at a position. Each child gives `x:` and `y:` as named arguments, in layout units, where the container is 1000 units wide. Every part and container accepts `x:` and `y:` when its parent is `Free`.
+Places each child at a position. Each child gives `x:` and `y:` as named arguments, in layout units, where the container is 1000 units wide. A child can also give `w:` and `h:` in the same units. Without them it takes its natural size. Every part and container accepts these four arguments when its parent is `Free`.
 
 | Prop | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `x` | `int` | 0 | The left edge of the child, in layout units. Only inside `Free`. |
 | `y` | `int` | 0 | The top edge of the child, in layout units. Only inside `Free`. |
+| `w` | `int` | natural width | The width of the child, in layout units. Only inside `Free`. |
+| `h` | `int` | natural height | The height of the child, in layout units. Only inside `Free`. |
 
 ## 3. Zone parts
 
@@ -161,15 +166,17 @@ Draws a `hex` zone as hexagonal cells, with the cell `(0, 0)` at the center.
 
 ### Graph
 
-Draws a `graph` zone as one node per member of its enum.
+Draws a `graph` zone as one node per member of its enum, and one line per declared edge.
 
 | Prop | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | positional | `graph` zone | | The zone to draw. |
 | `background` | `string` | none | An image drawn under the nodes, such as a board picture. |
+| `layout` | `string` | none | The path of a file in the game package that gives the position of each node, such as `"layouts/board.json"`. |
 
 - Generated for: a `graph` zone.
-- Placement: the nodes are placed in enum order on an automatic layout. The graph has no edges in this draft ([section 5.3](SPEC.md#53-zones)), so `Graph` draws none.
+- Placement: with `layout`, each node sits at the position that the file gives, so nodes can line up with `background`. Without `layout`, the nodes are placed in enum order on an automatic layout.
+- Edges: each `edge A, B` of the zone ([section 5.3](SPEC.md#53-zones)) is drawn as a line between the two nodes, under the nodes and the pieces. Edges are undirected, so a line has no arrowhead. A graph without edges draws no lines.
 - Displays, gestures, default gesture, cells, hidden pieces, highlighting, and animation: as `Grid`, with each node as a cell.
 
 ### Deck
@@ -346,9 +353,21 @@ Draws one button.
 | --- | --- | --- | --- |
 | positional | `text` | | The text on the button. |
 
-- Use: the client draws a `Button` in the action bar for each `button` binding and for each generated button ([section 15.9](SPEC.md#159-generated-ui)). A generated button shows the action label.
+- Use: the client draws a `Button` in the action bar ([ActionBar](#actionbar)) for each `button` binding and for each generated button ([section 15.9](SPEC.md#159-generated-ui)). A generated button shows the action label.
 - Highlighting: the button is enabled while the move its binding produces is legal, and dimmed otherwise.
 - In a layout: this draft has no syntax that connects a `Button` node in a layout to an action, so layouts do not name `Button`.
+
+### ActionBar
+
+Shows the buttons of the decision `me` is making.
+
+| Prop | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| None | | | `ActionBar()` takes no arguments. |
+
+- Generated for: nothing. When the layout has no `ActionBar`, the client puts the action bar under the `Prompt` ([section 15.5](SPEC.md#155-gesture-bindings)).
+- Content: a `Button` for each `button` binding and for each generated button ([Button](#button)). The confirm and cancel buttons of a selection or of a prompt belong to the `Prompt`, not to the action bar.
+- Placement: the layout puts `ActionBar()` where the buttons should appear. The `Prompt` is placed on its own ([Prompt](#prompt)).
 
 ### Prompt
 
@@ -362,7 +381,7 @@ Shows the decision `me` is making ([section 15.7](SPEC.md#157-prompts)).
 - Options: the options of a pending ask that no part displays, such as enum members, players, and numbers, appear as buttons.
 - Buttons: the confirm button of a `select` binding, with its `TEXT`, and of a larger pick. A cancel button while the client completes an action's arguments.
 - While another player decides: the players the engine is waiting for, such as "waiting for Alice". Other players never see the ask name or its options ([section 14.5](SPEC.md#145-decisions-in-projections)).
-- Placement: if the layout has no `Prompt`, the client places one above the `bottom` slot when the root is a `Table`, and at the end of the root container otherwise.
+- Placement: if the layout has no `Prompt`, the client places one above the `bottom` slot when the root is a `Table`, and at the end of the root container otherwise. The action bar sits under the `Prompt`, unless the layout has an `ActionBar` ([ActionBar](#actionbar)).
 
 ## 6. Look templates
 
@@ -448,7 +467,10 @@ view:
 - The prop has the component type, here `gem: Gem`. The part receives a piece reference ([section 16.1](SPEC.md#161-declaration)). In `look T`, the reference holds the id and the fields. In `look T back`, it is a handle with the public fields only, so the back look cannot pass hidden information.
 - For `look Cell of Z`, the prop has type `Cell`, and the look passes `it`. The part receives a cell reference with the cell's coordinates and its cell fields. The look passes any other value the part needs, such as `.top`, as its own prop.
 - Every prop is evaluated against the projection of `me` ([section 16.3](SPEC.md#163-props)), as in any look.
-- A look has no `as NAME`, so no `on inst.event` binding can name a look instance. Its `host.emit` calls resolve to `rejected`, and its legal targets are empty. The zone part around it handles the gestures, the highlighting, and the animation.
+- A look has no `as NAME`, so no `on inst.event` binding can name a look instance. Its `host.emit` calls resolve to `rejected`, and its legal targets are empty.
+- A custom part used as a look gets no pointer input. The zone part around it handles the gestures, the highlighting, and the animation.
+- A view shows at most 64 custom look instances at once ([section 18](SPEC.md#18-limits)). A piece or cell beyond that limit uses the fallback of its part.
+- A prop can have the view type `text` or `color` ([section 15.2](SPEC.md#152-view-scope)). The part receives a `text` prop as a string in the player's language.
 - The fallback ([section 16.7](SPEC.md#167-fallback)) should be a look template, so that the piece or cell still draws when the part cannot run.
 
 ## 8. Summary
@@ -470,6 +492,7 @@ view:
 | `PlayerArea` | `Player` | each player | through children | | | | |
 | `Log` | | `right` slot | | | | | |
 | `Button` | `text` | `button` bindings, parameterless actions | | | | | |
+| `ActionBar` | | | | | | | |
 | `Prompt` | | above `bottom` when missing | ask options as buttons | | | | |
 | `Token`, `Meeple` | | default look in spatial zones (`Token`) | | | | | |
 
