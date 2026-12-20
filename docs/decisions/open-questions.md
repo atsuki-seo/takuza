@@ -1,6 +1,6 @@
 # Open questions
 
-This file lists every choice that the drafts made without a final decision. Draft 0.2 settled most language questions. Each entry starts with its status: decided in 0.1, changed in 0.2, deferred, or open. Each entry gives the provisional choice, the reason for it, the alternatives, and the place in [specs/komaji/SPEC.md](../../specs/komaji/SPEC.md) or [docs/architecture.md](../architecture.md) that depends on it. Entries are grouped by area. The first group holds the points where the fixed design rules pulled against each other.
+This file lists every choice that the drafts made without a final decision. Draft 0.2 settled most language questions, and draft 0.3 settled the rest: no entry in the language sections is open or deferred. Each entry starts with its status: decided in 0.1, 0.2, or 0.3, changed in 0.2 or 0.3, deferred, or open. Open entries remain only in the Platform section. Each entry gives the provisional choice, the reason for it, the alternatives, and the place in [specs/komaji/SPEC.md](../../specs/komaji/SPEC.md) or [docs/architecture.md](../architecture.md) that depends on it. Entries are grouped by area. The first group holds the points where the fixed design rules pulled against each other.
 
 ## Conflicts between fixed rules
 
@@ -292,9 +292,10 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Logs
 
-- **Status.** Deferred.
-- **Choice.** The engine builds the log from events. Draft 0.2 has no `log` statement.
-- **Deferred.** A `log TEXT` effect whose interpolated values the checker tests against the visibility of the log's audience. It needs the information-flow check of CHECKER.md applied to text.
+- **Status.** Decided in 0.3.
+- **Choice.** The engine builds the log from events, and Komaji has no `log` statement. SPEC.md section 14.4.
+- **Why.** A text log would put strings into the rules state, which "No strings in rules state" rules out, and its values would need the information-flow check of CHECKER.md applied to text. The events already carry every change that a log line would describe, each projected for its viewer.
+- **Alternatives.** A `log TEXT` effect whose interpolated values the checker tests against the visibility of the log's audience.
 
 ### Answers from several players at once
 
@@ -504,17 +505,6 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Why.** `apply(state, move)` must be a pure function. A hash of a small hidden state could be matched by trying every possible state.
 - **Alternatives.** Keep the key outside the state and pass it to `apply`, which keeps snapshots free of secrets.
 
-### Full-information spectators
-
-- **Status.** Open, platform.
-- **Choice.** Spectators get the public projection. A match may offer a delayed full-information stream. architecture.md section 5.
-- **Open.** The right default delay, and whether eliminated players may watch with full information.
-
-### Bot determinization
-
-- **Status.** Open, platform.
-- **Open.** A bot samples hidden states that match its projection. To fill hidden zones, the sampler must know which pieces exist. In most games the created pieces follow from `setup` and the IR. In games that create pieces during play, the sampler needs a public record of what was created. A projected `enter` event from a `put` already gives that record, but the draft does not say whether it reveals the component type of a piece created into a hidden zone.
-
 ### Visibility for a set of seats
 
 - **Status.** Changed in 0.3.
@@ -636,8 +626,10 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### Track
 
-- **Status.** Open until an example uses it.
-- **Open.** The platform list requires `Track`, but no example uses it. Its props in builtin-parts.md are provisional until a racing or scoring-track example exists.
+- **Status.** Decided in 0.3.
+- **Choice.** `Track` keeps the props of [builtin-parts.md](../../specs/komaji/builtin-parts.md#track). pandemic_lite.kmj shows its outbreak count with `Track(outbreaks.count, length: 9, title: ...)`.
+- **Why.** The entry waited for an example, and the stress games of draft 0.3 gave one.
+- **Alternatives.** Leave scoring tracks to `Counter` and custom parts.
 
 ### Parts found missing by the stress games
 
@@ -655,12 +647,6 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ## Custom parts
 
-### Watchdog and budgets
-
-- **Status.** Open, platform.
-- **Choice.** A 2-second heartbeat. The memory budget is not set yet.
-- **Revisit when.** The client prototype can measure typical parts.
-
 ### Parts as look templates
 
 - **Status.** Changed in 0.2.
@@ -673,6 +659,23 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Choice.** Custom part props can have the view type `text`. The host resolves the text to the player's language before it sends the props.
 
 ## Platform
+
+### Full-information spectators
+
+- **Status.** Open, platform.
+- **Choice.** Spectators get the public projection. A match may offer a delayed full-information stream. architecture.md section 5.
+- **Open.** The right default delay, and whether eliminated players may watch with full information.
+
+### Bot determinization
+
+- **Status.** Open, platform.
+- **Open.** A bot samples hidden states that match its projection. To fill hidden zones, the sampler must know which pieces exist. In most games the created pieces follow from `setup` and the IR. In games that create pieces during play, the sampler needs a public record of what was created. A projected `enter` event from a `put` already gives that record, but the draft does not say whether it reveals the component type of a piece created into a hidden zone.
+
+### Watchdog and budgets
+
+- **Status.** Open, platform.
+- **Choice.** A 2-second heartbeat. The memory budget is not set yet.
+- **Revisit when.** The client prototype can measure typical parts.
 
 ### Implementation languages
 
