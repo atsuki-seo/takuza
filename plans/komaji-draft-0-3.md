@@ -570,7 +570,7 @@ The plan covers what a command can decide. The owner reviews the rest.
 
 Only these four kinds of line.
 
-- Start: (P0-2: commit, and the counts of `G-03-CHECK`)
+- Start: `draft-0.3` cut from `main` at `a48b38a` on 2026-12-20. `G-03-CHECK` passes with `33/33 as expected` and `10/10 as expected`. `java` and `mise` are absent, and the six pstack skill files exist.
 - Phase gates: (P1-G to P4-G: push commit and CI run id, with the jobs that passed)
 - Changed outputs: (P5-3: files changed outside section 4.9, expected none)
 - End: (P5-3: merge commit, one-line result)
