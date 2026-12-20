@@ -34,7 +34,7 @@ Go down the list. Skip a step only when the change does not touch that file, and
 9. `docs/decisions/open-questions.md`: the entry of step 1, if the work changed it.
 10. `tools/grammar_cases/accept/` and `tools/grammar_cases/reject/`: one case for each new form, and one for each form the change makes invalid. A parse with two readings fails the check.
 11. `tools/vectors/`: when the state encoding, randomness, or handles change, recompute the vectors and update SEMANTICS.md with the new values.
-12. The model in `tools/model/`: when SEMANTICS sections 6 to 9 change, update the model, run `tools/model/check.sh` in all three modes, and set the sync commit in the formal verification skill in `.claude/skills/`.
+12. The model in `tools/model/`: when SEMANTICS.md changes, follow `execution-model-verification` (`.claude/skills/execution-model-verification/SKILL.md`). It says whether the change touches the model, how to update it, and when to move its sync commit.
 13. `examples/`: when a construct is removed or renamed, rewrite every example that uses it in the same commit.
 
 ## 3. Run the checks

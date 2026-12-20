@@ -22,6 +22,7 @@ This repository holds the design of Komaji, a language for board games, and Taku
 
 - [.claude/skills/komaji-port-game/SKILL.md](.claude/skills/komaji-port-game/SKILL.md) writes a published game in Komaji and reports the gaps of the language.
 - [.claude/skills/komaji-spec-change/SKILL.md](.claude/skills/komaji-spec-change/SKILL.md) changes the specs in order and keeps the dependent files in step.
+- [.claude/skills/execution-model-verification/SKILL.md](.claude/skills/execution-model-verification/SKILL.md) checks the execution model of SEMANTICS.md against its TLA+ model with TLC.
 
 ## Checks
 
@@ -33,6 +34,12 @@ python3 -m venv .venv && .venv/bin/pip install -r tools/requirements.txt
 
 ```bash
 tools/check.sh
+```
+
+When SEMANTICS.md or `tools/model/` changes, also run the model check. It needs Java 21 and `tla2tools.jar` v1.8.0, found through `JAVA` and `TLA2TOOLS`. CI runs it in the job `model`.
+
+```bash
+tools/model/check.sh && tools/model/check.sh --mutants && tools/model/check.sh --witnesses
 ```
 
 ## Writing
