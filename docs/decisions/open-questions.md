@@ -410,9 +410,10 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 ### A move another player refuses
 
-- **Status.** Open.
-- **Choice.** An answer that removes the move that asked, as if it had not been made. Source: [gap summary S27](../research/gaps/summary.md#s27).
-- **Alternatives.** Keep a consent ask and give the action back by hand.
+- **Status.** Decided in 0.3.
+- **Choice.** The specs do not change. A move that needs another player's consent asks that player with an enum such as `Consent` ([SPEC.md section 7.1](../../specs/komaji/SPEC.md#71-ask)), and the body does nothing on a refusal. A game that gives the action back on a refusal names the sharing actions in `free:` ([SPEC.md section 8.3](../../specs/komaji/SPEC.md#83-turns)) and counts the actions by hand. Source: [gap summary S27](../research/gaps/summary.md#s27).
+- **Why.** The answer is public before the move would be undone. Undoing a move after it has shown an answer makes the meaning of the history and the execution model harder, because the history would hold a move with no effect on the state but with effects on what players know. One source game needs it, and `free:` with a hand count expresses it. The `after` clause of [legality after the move](#legality-after-the-move) cannot express it either, because the refusal is a later private answer.
+- **Alternatives.** `cancel`, an answer that removes the move that asked, as if it had not been made. Or keep the consent ask and accept that a declined share uses an action, as `pandemic_lite.kmj` does.
 
 ### Free negotiation and table talk
 
