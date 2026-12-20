@@ -499,7 +499,7 @@ Findings of the audit in P5-2 that are not taken, with the reason:
 
 | Id | Task | Done when |
 | --- | --- | --- |
-| P3-1 | Write an open-questions entry for every summary row, with Status Open and the three lines of S18, and link each row to it. | `research_check.py summary` passes without `--allow-pending` on everything except the Status check of S17, which P3-3 completes. |
+| P3-1 | Write an open-questions entry for every summary row, with Status Open and the three lines of S18, and link each row to it. | `research_check.py summary` without `--allow-pending` reports only `R011`, the Status check of S17 that P3-3 completes, and `R015`, the arena link of S19 that P3-2 completes. |
 | P3-2 | Run `/arena` once per row with `Fork` equal to `yes`, at most five runs. Save each report to `docs/research/arena/<fork>.md` and link it from its open-questions entry. | `research_check.py arena` passes on every report, and `G-03-CHECK` passes. |
 | P3-3 | Apply the decisions with `komaji-spec-change`, one fork per commit. Each commit rewrites the examples that the change affects, recomputes the vectors when the state encoding changes, and sets the entry's Status to "Changed in 0.3" or "Decided in 0.3". | `G-03-CHECK` passes after each commit, and `G-03-RESEARCH` passes at the end. |
 | P3-4 | Rewrite the stress games to use the new features, add their rows to SPEC section 19, and add the section 19 check to `tools/check.sh`. | `G-03-CHECK` and `G-03-RESEARCH` pass. |

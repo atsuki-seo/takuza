@@ -92,6 +92,24 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Choice.** Lowercase BCP 47 primary subtags as names, with `_` for longer tags: `zh_Hant`.
 - **Alternatives.** Quoted tags such as `"zh-Hant"`. Or labels in separate translation files, which suits community translation.
 
+### Local names in functions
+
+- **Status.** Open.
+- **Choice.** A `fn` body may be a block of `let` lines that ends with the result expression. Source: [gap summary S12](../research/gaps/summary.md#s12).
+- **Alternatives.** Keep single-expression bodies and repeat subexpressions.
+
+### An empty statement
+
+- **Status.** Open.
+- **Choice.** A statement that does nothing, so that a block such as a `match` case may be empty. Source: [gap summary S13](../research/gaps/summary.md#s13).
+- **Alternatives.** Keep `if` chains, which lose the coverage check of `match`.
+
+### Naming the element of a filter
+
+- **Status.** Open.
+- **Choice.** `S as x where P`, so that `P` can name the element inside a nested built-in. Source: [gap summary S22](../research/gaps/summary.md#s22).
+- **Alternatives.** Keep a helper function.
+
 ## Types
 
 ### Integer width and range violations
@@ -113,6 +131,24 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Status.** Decided in 0.1.
 - **Choice.** Rules state holds no strings. Text exists only in labels and views.
 - **Why.** Display names and translations stay out of the deterministic state.
+
+### Cell types of a named zone
+
+- **Status.** Open.
+- **Choice.** A type `Cell of Z` for parameters and results, and `.position` typed as a cell of `Z` when only `Z` can hold the component. Source: [gap summary S04](../research/gaps/summary.md#s04).
+- **Alternatives.** A built-in `cell_of(x, Z)`. Or infer the zone of a written `Cell` from the body of a function.
+
+### Narrowing with `is`
+
+- **Status.** Open.
+- **Choice.** `x is C` narrows a local to a piece of `C` in the true branch, as `x != none` narrows an optional. Source: [gap summary S07](../research/gaps/summary.md#s07).
+- **Alternatives.** Keep separate zones per component, or one component with optional fields.
+
+### Ranges that fault
+
+- **Status.** Open.
+- **Choice.** A range type whose overflow is a rule fault instead of a clamp, so that the checker can use its bounds. Source: [gap summary S20](../research/gaps/summary.md#s20).
+- **Alternatives.** Keep `int` and accept `W0304`. Or keep clamping ranges and accept `W0205`.
 
 ## Rules semantics
 
@@ -248,6 +284,120 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 - **Choice.** The engine builds the log from events. Draft 0.2 has no `log` statement.
 - **Deferred.** A `log TEXT` effect whose interpolated values the checker tests against the visibility of the log's audience. It needs the information-flow check of CHECKER.md applied to text.
 
+### Answers from several players at once
+
+- **Status.** Open.
+- **Choice.** A statement that asks a set of players in secret and binds every answer, so that claims, discards, and trade answers need no chain of public asks. Source: [gap summary S01](../research/gaps/summary.md#s01).
+- **Alternatives.** Keep asking one player at a time in seat order, which shows each answer before the next. Or split the turn into flow nodes with a `simultaneous` node, which cannot run inside an effect.
+
+### A turn for one named player
+
+- **Status.** Open.
+- **Choice.** A flow node `turn E:` that gives one turn to the player that `E` names, with the items of `turns`. Source: [gap summary S02](../research/gaps/summary.md#s02).
+- **Alternatives.** Keep `turns from E once skip when it != E`. Or let `turns` take a player expression instead of an order.
+
+### Shared turns and actions outside the count
+
+- **Status.** Open.
+- **Choice.** A `turns` item `shared by S` for team turns, and an item `free:` that names actions that `actions: N` does not count. Source: [gap summary S03](../research/gaps/summary.md#s03).
+- **Alternatives.** Keep one seat moving for its team and a manual action counter.
+
+### Legality after the move
+
+- **Status.** Open.
+- **Choice.** An action clause that the engine checks on the state after the body, and that removes the move from the legal set when it fails. Source: [gap summary S05](../research/gaps/summary.md#s05).
+- **Alternatives.** Keep predicting the result in the domain. Or reject the move after the body as a rule fault, which stops the match.
+
+### Repeated positions
+
+- **Status.** Open.
+- **Choice.** Lists of equality types compare with `==`, and a built-in tests whether a zone held the same contents at an earlier decision point. Source: [gap summary S06](../research/gaps/summary.md#s06).
+- **Alternatives.** Keep a position key in a list variable. Or leave repetition to the move limit.
+
+### Per-player options
+
+- **Status.** Open.
+- **Choice.** Options declared inside `per player`, set by the lobby for each seat and read as fields of the player, such as a team or a role. Source: [gap summary S09](../research/gaps/summary.md#s09).
+- **Alternatives.** Derive teams and roles from seat numbers.
+
+### Cooperative results
+
+- **Status.** Open.
+- **Choice.** An end outcome that records one shared score, and `winner []` typed as an empty list of players. Source: [gap summary S10](../research/gaps/summary.md#s10).
+- **Alternatives.** Keep `rank by` with equal keys, which drops the score, and a function that returns an empty list.
+
+### Where end clauses are checked
+
+- **Status.** Open.
+- **Choice.** An end clause may name the phase after which it is checked, and may read `current`. Source: [gap summary S11](../research/gaps/summary.md#s11).
+- **Alternatives.** Keep a global `active` variable and conditions that hold only between hands.
+
+### Collection built-ins
+
+- **Status.** Open.
+- **Choice.** A small set of collection built-ins that covers folding, mapping to a list, joining, distinct values, several sort keys, and seats from a player. Source: [gap summary S15](../research/gaps/summary.md#s15).
+- **Alternatives.** Add one built-in per need. Or add none and keep the workarounds.
+
+### Spatial built-ins
+
+- **Status.** Open.
+- **Choice.** `between`, `neighbors`, `group_of`, and `distance` on graph zones. Source: [gap summary S16](../research/gaps/summary.md#s16).
+- **Alternatives.** Keep whole-board scans, which cost steps in every candidate move.
+
+### Corners, sides, and edge sets
+
+- **Status.** Open.
+- **Choice.** Corner and side cells for hex zones, and named edge sets for graph zones. Source: [gap summary S17](../research/gaps/summary.md#s17).
+- **Alternatives.** Keep enums and extra graph zones that stand for corners, sides, and second adjacencies.
+
+### Orders for each unit
+
+- **Status.** Open.
+- **Choice.** A simultaneous submission made of one choice for each element of a set. Source: [gap summary S18](../research/gaps/summary.md#s18).
+- **Alternatives.** Keep fixed order slots. Or let a player submit several moves in one simultaneous node.
+
+### Testing for a legal move
+
+- **Status.** Open.
+- **Choice.** A built-in that reports whether an action has a legal move for a player. Source: [gap summary S19](../research/gaps/summary.md#s19).
+- **Alternatives.** Keep rescanning every move with functions.
+
+### Asks for an ordering
+
+- **Status.** Open.
+- **Choice.** An ask whose answer is an ordering of a collection, offered one position at a time. Source: [gap summary S21](../research/gaps/summary.md#s21).
+- **Alternatives.** Keep one `pick 1` ask per element.
+
+### Multiset domains
+
+- **Status.** Open.
+- **Choice.** A domain built-in for the multisets of a collection up to a size. Source: [gap summary S23](../research/gaps/summary.md#s23).
+- **Alternatives.** Keep offers of one item.
+
+### Precision of `W0804`
+
+- **Status.** Open.
+- **Choice.** Fact 5 of `W0804` reads only the places that the listed actions can write, and zone counts get lower bounds. Source: [gap summary S24](../research/gaps/summary.md#s24).
+- **Alternatives.** Keep the warnings, which an author cannot silence.
+
+### A move another player refuses
+
+- **Status.** Open.
+- **Choice.** An answer that removes the move that asked, as if it had not been made. Source: [gap summary S27](../research/gaps/summary.md#s27).
+- **Alternatives.** Keep a consent ask and give the action back by hand.
+
+### Free negotiation and table talk
+
+- **Status.** Open.
+- **Choice.** Out of scope by D3. Trades are fixed offers and clues come from fixed sets. Source: [gap summary S28](../research/gaps/summary.md#s28).
+- **Alternatives.** Free text in the rules state, which breaks enumerable moves.
+
+### Answers that cannot change the result
+
+- **Status.** Open.
+- **Choice.** Out of scope by D3. Every opponent answers every claim window, so that answers leak nothing. Source: [gap summary S29](../research/gaps/summary.md#s29).
+- **Alternatives.** Ask only the players who can call, which shows who holds a call.
+
 ## Visibility
 
 ### Owner of pieces in global zones
@@ -286,6 +436,18 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 - **Status.** Open, platform.
 - **Open.** A bot samples hidden states that match its projection. To fill hidden zones, the sampler must know which pieces exist. In most games the created pieces follow from `setup` and the IR. In games that create pieces during play, the sampler needs a public record of what was created. A projected `enter` event from a `put` already gives that record, but the draft does not say whether it reveals the component type of a piece created into a hidden zone.
+
+### Visibility for a set of seats
+
+- **Status.** Open.
+- **Choice.** A zone visibility that names a set of seats, such as everyone except the owner, that the option visibility rule reads as visible to those seats. Source: [gap summary S08](../research/gaps/summary.md#s08).
+- **Alternatives.** Keep `hidden` zones with reveals, which the checker ignores. Or let the option rule track reveals.
+
+### Reveals across hidden moves
+
+- **Status.** Open.
+- **Choice.** A move between two `hidden` or `owner_only` containers keeps the reveal set of the piece. Source: [gap summary S14](../research/gaps/summary.md#s14).
+- **Alternatives.** Keep clearing the reveal set, and reveal the piece again by hand.
 
 ## Views
 
@@ -354,6 +516,18 @@ TASK.md asks each example to begin with a note on what it tests. The project own
 
 - **Status.** Open until an example uses it.
 - **Open.** The platform list requires `Track`, but no example uses it. Its props in builtin-parts.md are provisional until a racing or scoring-track example exists.
+
+### Parts found missing by the stress games
+
+- **Status.** Open.
+- **Choice.** A `Text` part, a slider for an integer range in `Prompt`, `flip` on `Grid`, players as elements of `PlayerArea`, and `group_by` on `Row`. Source: [gap summary S25](../research/gaps/summary.md#s25).
+- **Alternatives.** Leave each to a custom part.
+
+### Optional values in views
+
+- **Status.** Open.
+- **Choice.** `display` props and string interpolation accept `T?`, and `none` shows as nothing. Source: [gap summary S26](../research/gaps/summary.md#s26).
+- **Alternatives.** Keep integer stand-ins for optional values.
 
 ## Custom parts
 
