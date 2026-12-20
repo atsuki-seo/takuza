@@ -1,3 +1,8 @@
 target/
 .venv/
 __pycache__/
+# TLC output
+states/
+*.st
+*_TTrace_*.tla
+*_TTrace_*.bin
