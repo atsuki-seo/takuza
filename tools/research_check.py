@@ -65,6 +65,7 @@ ERRORS = {
     'R026': 'row has the wrong number of cells',
     'R027': 'hand trace section has no link to SPEC.md, CHECKER.md, or SEMANTICS.md',
     'R028': 'new construct is neither a pattern in backticks nor rule-only',
+    'R029': 'base is not the label of a candidate',
 }
 
 MISSING = None
@@ -352,8 +353,14 @@ def families(cell):
     return {f.strip().lower() for f in re.findall(r'\(([^)]+)\)', cell)}
 
 
+def candidate_labels(cell):
+    return {piece.split()[0] for piece in re.split(r'\([^)]+\)\s*,?', cell) if piece.strip()}
+
+
 def check_arena(path, root, rep, allow_pending):
     for where, row in table_rows(path, 'arena', rep):
+        if row['Base'] not in candidate_labels(row['Candidates']):
+            rep.add('R029', where, row['Base'])
         if not re.search(r'\bD3\b', row['Rubric']):
             rep.add('R016', where)
         judge = row['Judge family'].strip().lower()
