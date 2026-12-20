@@ -124,7 +124,7 @@ sequenceDiagram
 1. **Create.** Before the match starts, the lobby shows each `option` that the game declares ([SPEC 5.8](SPEC.md#58-options)), with its label and its default, and offers every value of its type. The lobby sends the package hash, the options (the player count and the value of every declared option), and the seat assignments. The host loads the IR from the registry and rejects a value that is outside the type of its option. The player who creates the match chooses the option values, and the values are fixed once the match starts.
 2. **Commit.** The host draws the seed and the handle key from the operating system's secure random source. It publishes the SHA-256 of the seed.
 3. **Initialize.** The host calls `init` and sends each seat its projection.
-4. **Play.** For each decision, the host sends every client the projected events and the list of players it waits for. It sends each deciding player the first page of that player's move tree. It accepts the first valid move with the current sequence number and rejects the rest. In a `simultaneous` node, the decision stays open until the reveal. The host accepts a later move from a player who has already submitted, and the new submission replaces the old one ([SPEC 12.6](SPEC.md#126-simultaneous-resolution)). The host tells other players only that the player has submitted. It tells the submitter about each replacement.
+4. **Play.** For each decision, the host sends every client the projected events and the list of players it waits for. It sends each deciding player the first page of that player's move tree. It accepts the first valid move with the current sequence number and rejects the rest. In a `simultaneous` node, the decision stays open until the reveal. The host accepts a later move from a player who has already submitted, and the new submission replaces the old one ([SPEC 12.6](SPEC.md#126-simultaneous-resolution)). Each submission carries the player's own counter, and the engine ignores one whose counter is not above the last accepted one ([SPEC 12.2](SPEC.md#122-decision-points)). The host tells other players only that the player has submitted. It tells the submitter about each replacement.
 5. **Finish.** When `decision` returns `Finished`, the host sends the result, publishes the seed, and writes the final record.
 6. **Fault.** On a rule fault, the host stops the match with the status `faulted`, records no result, and files a report for the creator with the history and the engine trace.
 
@@ -136,8 +136,8 @@ Client to server:
 
 | Message | Fields | Meaning |
 | --- | --- | --- |
-| `hello` | `match`, `token`, `last_event` | Join or rejoin. `last_event` is the last event number the client has. |
-| `move` | `seq`, `move` | Submit a move for decision `seq`. |
+| `hello` | `match`, `token`, `last_event` | Join or rejoin. `last_event` is the last event number the client has in its own stream. |
+| `move` | `seq`, `move` | Submit a move for decision `seq`. `move` is a move record of [ir-schema.md section 14.2](ir-schema.md#142-move-records). A `submit` carries `counter`. |
 | `expand` | `seq`, `path` | Ask for a deeper page of the move tree. |
 | `ping` | | Keep the connection alive and measure latency. |
 
@@ -146,16 +146,18 @@ Server to client:
 | Message | Fields | Meaning |
 | --- | --- | --- |
 | `snapshot` | `event`, `projection`, `decision` | The full projection for a fresh or late client. |
-| `events` | `from`, `events`, `decision` | Projected events since event number `from`, and the new decision. |
+| `events` | `from`, `events`, `decision` | Projected events of the client's stream since event number `from`, and the new decision. |
 | `tree` | `seq`, `path`, `children`, `more` | A page of the move tree, sent only to the deciding player. |
-| `move_result` | `seq`, `accepted`, `reason` | The answer to a `move`. |
+| `move_result` | `seq`, `counter`, `accepted`, `reason` | The answer to a `move`. `counter` is present for a `submit`. |
 | `clock` | `player`, `remaining_ms` | The clock of the current decision. |
 | `finished` | `result`, `seed` | The end of the match. |
 
 Rules for the protocol:
 
-- Event numbers are dense and per match. A client that sees a gap sends `hello` with its last number. The host answers with `events` when it still holds them, and with `snapshot` otherwise.
-- `move` is idempotent. The host answers a repeated `move` for an old `seq` with the original `move_result`. While a simultaneous decision is open, a `move` from a player who has submitted is a new submission, and a repeat of the same move changes nothing.
+- Each viewer has its own event stream: one per seat, and one that all spectators share. A stream numbers its events from 1 without gaps, and an event that a viewer does not receive takes no number in that viewer's stream. So the numbers do not show that other viewers received events ([SPEC 14.4](SPEC.md#144-events-and-log-in-projections), [SEMANTICS.md section 11.5](SEMANTICS.md#115-records-and-projected-events)).
+- A client that sees a gap in its stream sends `hello` with its last number. The host answers with `events` from that number when it still holds them, and with `snapshot` otherwise. `snapshot` carries the number of the last event that the projection includes.
+- `move` is idempotent. The host answers a repeated `move` for an old `seq` with the original `move_result`. While a simultaneous decision is open, each `submit` carries the player's counter ([SPEC 12.2](SPEC.md#122-decision-points)). The host answers a repeated `submit` whose counter it accepted with the original `move_result`. It answers a `submit` whose counter is below the last accepted one with `accepted: false` and the reason `superseded`, and the engine ignores it. A client gives each new submission in one node the next counter, starting at 1, also after it reconnects, because its projection holds the last accepted counter.
+- `reason` names a rejection by kind, as `apply` gives it ([SEMANTICS.md section 9.2](SEMANTICS.md#92-the-procedure)): `finished`, `stale`, `wrong_move`, `illegal`, `replace_limit`, or `superseded`. A move that names a piece by an id that the player does not see as an id gets `illegal`, as any illegal move does ([SPEC 14.3](SPEC.md#143-piece-identity-in-projections)).
 - The host never sends one player's `tree` or `decision` details to another player.
 
 ## 7. Storage and recovery
@@ -168,7 +170,7 @@ The match store keeps for each match:
 - a snapshot of the state every 50 moves,
 - after the end: the seed, the result, and the final state hash.
 
-Each move is written before the host sends its events. If a host stops, a new host loads the latest snapshot, replays the moves after it, checks the state hashes, and continues. The seed and the handle key are stored encrypted, and only match hosts can read them during the match.
+Each move is written before the host sends its events. If a host stops, a new host loads the latest snapshot, replays the moves after it, checks the state hashes, and continues. The record keeps, with each snapshot, the number of the last event of each viewer stream. The new host continues each stream from there, so a client that reconnects with `hello` gets the same numbers that the old host would have sent. The numbers follow from the history, so a host can also recount them by replaying the history from the start. The seed and the handle key are stored encrypted, and only match hosts can read them during the match.
 
 ## 8. Clocks, disconnects, and bots
 
@@ -232,7 +234,9 @@ The fuzzer runs on the platform before publishing, with a fixed number of matche
 | A client tracks a card through a shuffle | Handles change on every shuffle and every hide, and come from a keyed hash with a per-match key (SPEC.md section 14.3). |
 | A player predicts random results | The seed stays on the server. The stream is ChaCha20, so observed results do not reveal its state (SPEC.md section 12.7). |
 | The server rigs random results | The seed hash is published at the start and the seed at the end, so anyone can replay and compare. |
-| A client sends illegal or repeated moves | The engine checks every move against the legal set. Decision sequence numbers make repeats harmless. |
+| A client sends illegal or repeated moves | The engine checks every move against the legal set. Decision sequence numbers make repeats harmless, and submit counters keep a delayed old submission from replacing a newer one (SPEC.md section 12.2). |
+| A client probes for hidden pieces by id | The host accepts an id only for a piece that the player sees as an id now, and checks this before anything else. Every rejection of that kind gives the same reason as any illegal move, so the answer shows nothing that the player does not already see (SPEC.md section 14.3). |
+| A client counts other players' events | Each viewer's event stream numbers only its own events, without gaps (SPEC.md section 14.4). |
 | A custom part steals data or calls home | The part runs in a sandboxed frame with no network, no storage, and no access to the page. It receives only `me`'s projection. |
 | A custom part freezes the client | The watchdog stops it and shows the fallback. |
 | Rules exhaust the server | The step limit bounds each resolution. The move limit bounds each match. Rules contain no creator code. |
