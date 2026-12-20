@@ -528,4 +528,26 @@ Progress ==
     /\ st.cx.steps <= StepBound
     /\ st.busy = "rest" /\ st.status = "running" => Decision(st).kind # "none"
 
+(***************************************************************************)
+(* Witnesses, S30. Each is written to be violated. A violation shows that *)
+(* the model reaches the behavior.                                        *)
+(***************************************************************************)
+
+\* A simultaneous node resolved every order and reaches its end check.
+SimultaneousResolved ==
+    ~(st.cursor # << >> /\ Top(st).kind = "sim" /\ Top(st).stage = "Resolve"
+      /\ Top(st).i = Len(Top(st).participants))
+
+\* Every seat answered an ask each, and the do block resumes.
+AskAnswered ==
+    ~(st.cx.resumed /\ st.exec.frames # << >> /\ XTop(st).block = "do")
+
+\* The move limit ended the match.
+EndedByMoveLimit == ~(st.status = "finished" /\ st.reason = "limit")
+
+\* A trigger body ran its last statement.
+TriggerRan ==
+    ~(st.exec.frames # << >> /\ XTop(st).trigger # 0
+      /\ XTop(st).next = Len(Blocks[XTop(st).block]))
+
 =============================================================================
