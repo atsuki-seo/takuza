@@ -1,5 +1,7 @@
 # Takuza
 
+`CLAUDE.md`, `AGENTS.md`, and the tool-specific rules and skills are generated from `.rulesync/` by `npx --yes rulesync@55.0.0 generate`. Edit `.rulesync/` and regenerate; do not edit the generated files.
+
 This repository holds the design of Komaji, a language for board games, and Takuza, the platform that runs them. It is a draft. Nothing is implemented yet.
 
 ## Where things go
@@ -20,9 +22,11 @@ This repository holds the design of Komaji, a language for board games, and Taku
 
 ## Skills
 
-- [.claude/skills/komaji-port-game/SKILL.md](.claude/skills/komaji-port-game/SKILL.md) writes a published game in Komaji and reports the gaps of the language.
-- [.claude/skills/komaji-spec-change/SKILL.md](.claude/skills/komaji-spec-change/SKILL.md) changes the specs in order and keeps the dependent files in step.
-- [.claude/skills/execution-model-verification/SKILL.md](.claude/skills/execution-model-verification/SKILL.md) checks the execution model of SEMANTICS.md against its TLA+ model with TLC.
+The skill sources are under `.rulesync/skills/`. Claude loads `.claude/skills/`; Grok loads `.grok/skills/`.
+
+- `komaji-port-game` writes a published game in Komaji and reports the gaps of the language.
+- `komaji-spec-change` changes the specs in order and keeps the dependent files in step.
+- `execution-model-verification` checks the execution model of SEMANTICS.md against its TLA+ model with TLC.
 
 ## Checks
 
